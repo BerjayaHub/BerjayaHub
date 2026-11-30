@@ -11097,3 +11097,99 @@ berkas — sel kosong berarti "tidak disebut", bukan "gratis".
 yang berbeda sekaligus, supaya jawabannya tidak perlu dipercaya begitu saja.
 
 - [x] **Input manual & hapus massal** (`0191`) — tes PGlite 53 + 72 pemeriksaan, tes murni 35, audit 1 berkas, 33 sabotase
+
+## Rekap NBM kurang untuk admin outlet (`0192`)
+
+> "iis BU cafe dengan scope admin outlet, tarik rekap NBM outlet Central
+>  Kitchen … Riyan 2 hari tidak absen di lokasi basis dia yaitu central
+>  kitchen, tetapi dia absen di lokasi awal bermula serpong, tidak tercatat …
+>  tapi saat saya tarik dengan scope super admin, jumlahnya sesuai"
+
+Bug, dan bentuknya yang paling mahal: **angka yang lebih kecil, bukan galat.**
+
+### Satu baris, dua outlet — dan yang menentukan bukan yang sama
+
+Sejak `0011` tiap baris presensi memegang dua outlet:
+
+| kolom | artinya |
+|---|---|
+| `outlet_id` | tempat orangnya **benar-benar absen** hari itu |
+| `nbm_outlet_id` | outlet **basis** — yang membayar NBM-nya |
+
+Rekap NBM memakai yang **kedua**; seluruh layarnya konsisten memakai
+`coalesce(nbm_outlet_id, outlet_id)`.
+
+RLS-nya tidak. Hanya ada dua pintu:
+
+```
+attendance_select_admin      -> is_admin_of_outlet(uid, outlet_id)       (FISIK)
+attendance_select_admin_nbm  -> is_bu_admin(uid, nbm_business_unit_id)   (BU saja)
+```
+
+Untuk admin **outlet**, keduanya meleset pada kasus yang sangat biasa: staff
+basis Central Kitchen yang hari itu membantu di Serpong. Barisnya
+fisik-Serpong (pintu pertama tertutup) dan Iis bukan admin BU (pintu kedua
+tertutup). Dua hari Riyan hilang → Rp88.000, bukan Rp132.000.
+
+### Kenapa ini tidak pernah terlihat sebagai galat
+
+Penolakan RLS pada `select` **bukan error** — ia mengembalikan baris lebih
+sedikit. Rekapnya tetap tampil, nama Riyan tetap ada, kolomnya tetap rapi.
+Tidak ada tanda, tidak ada baris merah, tidak ada yang bisa ditunjuk. Dan
+karena super admin melihat angka yang **benar**, selisihnya hanya ketahuan
+kalau ada yang kebetulan membandingkan dua layar yang sama dari dua akun yang
+berbeda — persis yang akhirnya terjadi.
+
+Yang membuatnya mahal: NBM adalah **uang yang dibayarkan**. Rekap yang kurang
+dua hari dipakai menggaji orang, dan yang dirugikan tidak punya cara melihat
+bahwa ia kurang.
+
+### Perbaikannya: satu pintu lagi, sempit
+
+```sql
+create policy attendance_select_admin_outlet_basis on attendance_records
+  for select using (
+    nbm_outlet_id is not null and is_admin_of_outlet(auth.uid(), nbm_outlet_id)
+  );
+```
+
+Persis definisi rekapnya sendiri, tidak lebih luas: admin CK tetap **tidak**
+bisa membaca presensi orang yang basisnya di outlet lain, walau orang itu
+kebetulan absen di CK (§2 tesnya menuntut itu).
+
+**Fotonya ikut dibuka.** Path selfie berawalan outlet FISIK, jadi tanpa bagian
+itu barisnya muncul dan fotonya tidak — dan kolom foto yang kosong terbaca
+persis seperti *"orangnya tidak mengirim foto"*: satu-satunya kolom yang
+dipakai menilai kecurangan absen berubah jadi tuduhan kosong. Pelajaran yang
+sama dengan `0179`: penunjuk yang benar tanpa izin yang ikut dibuka tidak
+memperbaiki apa pun.
+
+**Hak tulis sengaja tidak ikut melebar.** Mengoreksi jam presensi tetap milik
+admin outlet tempat absennya. Batas itu aman dibiarkan berbeda karena ia gagal
+dengan **berisik**: jalur koreksi memeriksa jumlah baris terpengaruh dan
+melempar "Koreksi tidak tersimpan — kamu bukan admin outlet presensi ini".
+
+### Bugnya dibuktikan dulu, baru diperbaiki
+
+§0 tesnya menjalankan skenario itu di atas policy **sebelum** 0192 dan menuntut
+hasilnya **3 dari 5 hari**. Tanpa itu, §1–§7 bisa hijau untuk perbaikan yang
+tidak memperbaiki apa pun.
+
+### Apakah ada yang sejenis di modul lain?
+
+`audit-rls-dua-outlet.cjs` menjawabnya secara struktural, bukan dengan
+ingatan: ia mendaftar **setiap** tabel yang punya lebih dari satu kolom outlet
+penentu kepemilikan, lalu menuntut semua kolom itu ikut diperiksa di policy
+select-nya — tapi **hanya** untuk tabel yang izinnya per-OUTLET.
+
+Tabel yang izinnya per-BU (`asset_transfer`, `dispatches`, `stock_orders`,
+`stock_movements`) tidak kena aturan ini: admin outlet mana pun di BU itu sudah
+bisa membaca seluruh barisnya, jadi tidak ada baris yang bisa hilang diam-diam.
+
+Hasil sapuan pertamanya: **`attendance_records` satu-satunya** yang berbentuk
+begitu. Kolom yang bukan penentu kepemilikan (`nbm_outlet_changed_by`,
+`photo_outlet_id`, `ref_outlet_id`) dikecualikan satu per satu **beserta
+alasannya** — daftar pengecualian tanpa alasan akan tumbuh tiap kali auditnya
+merah, lalu berhenti menjaga apa pun.
+
+- [x] **Presensi terlihat admin outlet basis** (`0192`) — tes PGlite+RLS 22 pemeriksaan, audit struktural, 6 sabotase
