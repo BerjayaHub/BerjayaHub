@@ -83,7 +83,8 @@ await db.exec(`
   );
   create table outlet_menu_prices (
     id uuid primary key default gen_random_uuid(),
-    outlet_id uuid, product_id uuid, selling_price numeric, packaging_cost numeric default 0
+    outlet_id uuid, product_id uuid, selling_price numeric, packaging_cost numeric default 0,
+    effective_from date not null default current_date, effective_to date, is_available boolean default true
   );
 
   create role authenticated;
@@ -97,8 +98,16 @@ await db.exec(`
   create or replace function is_bu_admin(p_uid uuid, p_bu uuid) returns boolean language sql stable as $$
     select exists (select 1 from membership_scopes where user_id = p_uid and business_unit_id = p_bu and role in ('bu_admin','super_admin'));
   $$;
+  -- Tiruan SETIA dari 0096: harga ber-effective-dating. Versi lama di tes ini
+  -- mengabaikan tanggal, dan itu membuat seluruh kasus "harga telat
+  -- didaftarkan" — yang justru dilaporkan pemakai — tidak bisa diperagakan.
   create or replace function harga_outlet_aktif(p_outlet uuid, p_product uuid, p_date date) returns outlet_menu_prices language sql stable as $$
-    select * from outlet_menu_prices where outlet_id = p_outlet and product_id = p_product limit 1;
+    select * from outlet_menu_prices
+     where outlet_id = p_outlet and product_id = p_product
+       and coalesce(is_available, true)
+       and effective_from <= p_date
+       and (effective_to is null or effective_to >= p_date)
+     order by effective_from desc limit 1;
   $$;
 `);
 
@@ -108,6 +117,7 @@ const jalankan = async (b) =>
 await jalankan('0101_ubah_hapus_penjualan.sql');
 await jalankan('0112_koreksi_penjualan_berjejak.sql');
 await jalankan('0193_penjualan_susulan.sql');
+await jalankan('0194_pesan_harga_belum_berlaku.sql');
 
 // =====================================================================
 // DATA — Nasi Goreng: 1 porsi = 200 g beras. Harga 25.000.
@@ -135,16 +145,20 @@ const MENU_LUAR = (await satu(`insert into products (business_unit_id, name) val
 const RESEP = (await satu(
   `insert into recipes (product_id, mode, yield_qty) values ($1,'standalone',1) returning id`, [MENU])).id;
 await q(`insert into recipe_items (recipe_id, ingredient_product_id, qty) values ($1,$2,200)`, [RESEP, BERAS]);
-await q(`insert into outlet_menu_prices (outlet_id, product_id, selling_price) values
-  ($1,$2,25000), ($1,$3,8000)`, [OUT, MENU, TANPA_RESEP]);
+// Harga dipasang BERLAKU SEJAK LAMA. Kalau dibiarkan `default current_date`,
+// seluruh pemeriksaan "tanggal lampau" di bawah akan gagal oleh sebab yang
+// berbeda — harga yang belum berlaku — dan tesnya berhenti menguji hal yang
+// dimaksud.
+await q(`insert into outlet_menu_prices (outlet_id, product_id, selling_price, effective_from) values
+  ($1,$2,25000,'2026-01-01'), ($1,$3,8000,'2026-01-01')`, [OUT, MENU, TANPA_RESEP]);
 // ============ HARGANYA SENGAJA DIISI UNTUK KASUS "BU LAIN" ============
 //
 // Tanpa baris ini, outlet BU lain & menu BU lain tetap ditolak — tapi oleh
 // pemeriksaan HARGA, bukan oleh penjagaan BU-nya. Tesnya lalu tetap hijau
 // walau penjagaan BU dibuang seluruhnya, dan itu persis jenis tes yang
 // terlihat menjaga sesuatu tanpa menjaga apa pun.
-await q(`insert into outlet_menu_prices (outlet_id, product_id, selling_price) values
-  ($1,$2,25000), ($3,$4,30000)`, [LUAR, MENU, OUT, MENU_LUAR]);
+await q(`insert into outlet_menu_prices (outlet_id, product_id, selling_price, effective_from) values
+  ($1,$2,25000,'2026-01-01'), ($3,$4,30000,'2026-01-01')`, [LUAR, MENU, OUT, MENU_LUAR]);
 
 const hariIni = (await satu(`select (now() at time zone 'Asia/Jakarta')::date d`)).d;
 const tgl = (v) => new Date(v).toISOString().slice(0, 10);
@@ -288,10 +302,52 @@ cek('§8 seluruh pemakaiannya dikembalikan', (await stokBeras()) - stokSebelum8,
 console.log('§9 Dijalankan dua kali tetap aman');
 // ===============================================================
 const n9 = await jumlahSales();
+// KEDUANYA, berurutan — itu yang terjadi kalau seseorang menjalankan ulang
+// seluruh folder migrasi. Menjalankan 0193 sendirian akan menimpa fungsi
+// versi 0194 dengan versi lamanya, tanpa satu pun galat: persis jebakan
+// urutan yang sama dengan yang sudah menggigit di 0189 -> 0191.
 await jalankan('0193_penjualan_susulan.sql');
+await jalankan('0194_pesan_harga_belum_berlaku.sql');
 cek('§9 datanya tidak berubah', await jumlahSales(), n9);
 await sebagai(ADMIN);
 benar('§9 masih bisa dipakai', Number((await susulan({ tanggal: HARI_INI, alasan: null })).omzet) === 50000);
+
+// ===============================================================
+console.log('§10 Harga yang TELAT didaftarkan (0194)');
+// ===============================================================
+//
+// Kasus yang dilaporkan: menunya terjual tanggal 3, harganya baru disetting
+// tanggal 4. Penolakannya BENAR — mengarang harga untuk tanggal yang tidak
+// punya harga adalah cara omzet periode lama bergeser tanpa diminta. Yang
+// salah adalah kalimatnya: ia menyuruh "isi harga" ke layar yang harganya
+// SUDAH terisi, lalu orangnya kembali tanpa jalan.
+const TELAT = (await satu(`insert into products (business_unit_id, name) values ($1,'Salmon en Croute') returning id`, [BU])).id;
+await q(`insert into outlet_menu_prices (outlet_id, product_id, selling_price, effective_from) values ($1,$2,185000,$3::date)`,
+  [OUT, TELAT, HARI_INI]);
+
+await sebagai(ADMIN);
+const e10 = await galat(() => q(`select catat_penjualan_susulan($1,$2,$3::date,$4,1,'telat')`, [BU, OUT, KEMARIN, TELAT]));
+benar('§10 tetap ditolak', e10 !== null);
+benar('§10 pesannya menyebut sejak kapan harganya berlaku', /baru berlaku sejak/.test(e10 ?? ''), e10 ?? '');
+benar('§10 beserta nama menunya', /Salmon en Croute/.test(e10 ?? ''), e10 ?? '');
+benar('§10 dan harganya', /185.000|185000/.test(e10 ?? ''), e10 ?? '');
+// INTI 0194: kalimatnya menunjuk TOMBOL yang menyelesaikannya, bukan menyuruh
+// mengisi harga yang sudah terisi.
+benar('§10 menunjuk tombol Perbaiki', /Perbaiki/.test(e10 ?? ''), e10 ?? '');
+benar('§10 dan menyebut "Berlaku mulai"', /Berlaku mulai/.test(e10 ?? ''), e10 ?? '');
+benar('§10 TIDAK lagi menyuruh mengisi harga yang sudah ada', !/belum disetting/.test(e10 ?? ''), e10 ?? '');
+
+// Menu yang benar-benar belum punya harga sama sekali tetap mendapat kalimat
+// lama — di kasus itu "isi harganya" memang jawabannya.
+const e10b = await galat(() => q(`select catat_penjualan_susulan($1,$2,$3::date,$4,1,'x')`, [BU, OUT, KEMARIN, TANPA_HARGA]));
+benar('§10 tanpa harga sama sekali: kalimat lama', /belum disetting/.test(e10b ?? ''), e10b ?? '');
+benar('§10 dan tidak menyebut Perbaiki', !/Perbaiki/.test(e10b ?? ''), e10b ?? '');
+
+// Sesudah tanggal mulainya dimundurkan — persis yang dilakukan tombol
+// Perbaiki — penjualannya bisa dicatat.
+await q(`update outlet_menu_prices set effective_from = $1::date where outlet_id=$2 and product_id=$3`, [KEMARIN, OUT, TELAT]);
+const h10 = await susulan({ produk: TELAT, qty: 1, alasan: 'harga telat didaftarkan' });
+cek('§10 sesudah dimundurkan, penjualannya masuk', Number(h10.omzet), 185000);
 
 console.log(`\n${gagal === 0 ? '✅' : '❌'} test-migrasi-0193: ${gagal === 0 ? 'semua' : gagal + ' GAGAL —'} pemeriksaan`);
 process.exit(gagal === 0 ? 0 : 1);

@@ -63,6 +63,9 @@ const tanpaKomentarSql = (sql) =>
     .join('\n');
 
 const MIG = 'supabase/migrations/0193_penjualan_susulan.sql';
+const MIG194 = 'supabase/migrations/0194_pesan_harga_belum_berlaku.sql';
+const HARGA_PAGE = 'js/modules/menu/harga-outlet.admin.js';
+const HARGA_SVC = 'js/modules/menu/harga-outlet.service.js';
 const PAGE = 'js/modules/sales/sales.admin.page.js';
 const SVC = 'js/modules/sales/sales.service.js';
 const TES = 'tools/test-migrasi-0193.mjs';
@@ -149,6 +152,88 @@ if (svc) {
   }
   if (!/susulan_alasan/.test(svc)) {
     salah(`${SVC}: \`susulan_alasan\` tidak ikut diambil — penandanya ada di database tapi tidak pernah sampai ke layar.`);
+  }
+}
+
+// =====================================================================
+// 0194 — PENOLAKAN YANG MENUNJUK JALAN KELUARNYA
+// =====================================================================
+//
+// Penolakannya benar; kalimatnyalah yang membuat orang mentok. "Isi di Menu >
+// Harga per Outlet" mengirimnya ke layar yang harganya SUDAH terisi — yang
+// perlu diubah tanggal mulainya, dan tombolnya dulu tidak ada.
+const m194 = baca(MIG194);
+const s194 = m194 ? tanpaKomentarSql(m194) : null;
+if (s194) {
+  const i = s194.indexOf('function catat_penjualan_susulan(');
+  const f = i < 0 ? '' : s194.slice(i, s194.indexOf('\n$$;', i));
+  if (!f) {
+    salah(`${MIG194}: fungsinya tidak ditulis ulang di sini.`);
+  } else {
+    if (!/baru berlaku sejak/.test(f)) {
+      salah(`${MIG194}: pesan penolakan tidak menyebut sejak kapan harganya berlaku — tanpa tanggal itu, orangnya tidak tahu seberapa jauh harus memundurkannya.`);
+    }
+    if (!/Perbaiki/.test(f) || !/Berlaku mulai/.test(f)) {
+      salah(`${MIG194}: pesan penolakan tidak menunjuk tombol yang menyelesaikannya — "isi harga" mengirim orang ke layar yang sudah terisi, lalu ia kembali tanpa jalan.`);
+    }
+    // Dua keadaan, dua kalimat: menu yang BELUM pernah punya harga memang
+    // jawabannya "isi harganya".
+    if (!/belum disetting untuk outlet ini pada tanggal itu/.test(f)) {
+      salah(`${MIG194}: kalimat untuk menu yang benar-benar belum berharga ikut hilang.`);
+    }
+    // Versi 0194 inilah yang BERLAKU di database — ia menimpa 0193. Jadi
+    // aturan intinya diperiksa DI SINI juga, bukan cuma di berkas 0193:
+    // memeriksa berkas yang sudah ditimpa sama saja dengan tidak memeriksa.
+    if (!/harga_outlet_aktif\(p_outlet, p_product, p_date\)/.test(f)) {
+      salah(`${MIG194}: harga tidak diambil dari tanggal kejadiannya — berkas inilah yang berlaku, karena ia menimpa 0193.`);
+    }
+    if (!/-\(r\.qty \* p_qty \/ v_recipe\.yield_qty\)/.test(f)) {
+      salah(`${MIG194}: pemakaian bahan tidak dikalikan qty di versi yang berlaku.`);
+    }
+    if (!/order by effective_from\s*\n?\s*limit 1/.test(f)) {
+      salah(`${MIG194}: harga TERAWAL tidak dicari — pesannya tidak bisa menyebut sejak kapan harganya berlaku.`);
+    }
+    // Harga terawal itu HANYA untuk menyusun kalimat. Dipakai sebagai harga
+    // pengganti, penjualan tanggal 3 akan masuk memakai harga yang belum
+    // berlaku — dan omzet periode lama bergeser tanpa ada yang memintanya.
+    if (/v_harga := .*v_harga_awal|selling_price := v_harga_awal/.test(f)) {
+      salah(`${MIG194}: harga terawal dipakai sebagai pengganti — penolakannya hilang, dan omzet periode lama bergeser diam-diam.`);
+    }
+  }
+  if (!/Migration 0193 belum dijalankan/.test(s194)) {
+    salah(`${MIG194}: tidak memeriksa bahwa 0193 sudah dijalankan.`);
+  }
+}
+
+// ---- Tanggal mulai harga bisa dimundurkan ----
+const hargaSvc = bacaKode(HARGA_SVC, ['perbaikiHarga', 'pasangHargaBaru']);
+if (hargaSvc) {
+  const i = hargaSvc.indexOf('export async function perbaikiHarga(');
+  const f = i < 0 ? '' : hargaSvc.slice(i, hargaSvc.indexOf('\n}', i));
+  if (!/effective_from: effectiveFrom/.test(f)) {
+    salah(`${HARGA_SVC}: \`perbaikiHarga\` tidak bisa mengubah tanggal mulai — harga yang telat didaftarkan mengunci penjualan tanggal sebelumnya selamanya.`);
+  }
+  // Dikirim HANYA kalau diisi: `null` melanggar `not null` dan menggagalkan
+  // perbaikan harga biasa.
+  if (!/\.\.\.\(effectiveFrom \? \{ effective_from: effectiveFrom \} : \{\}\)/.test(f)) {
+    salah(`${HARGA_SVC}: tanggal mulai dikirim tanpa syarat — \`null\` akan menggagalkan perbaikan harga yang tidak menyentuh tanggalnya.`);
+  }
+}
+
+const hargaPage = bacaKode(HARGA_PAGE, ['bukaPerbaiki', 'bukaUbahHarga']);
+if (hargaPage) {
+  const i = hargaPage.indexOf('async function bukaPerbaiki(');
+  const f = i < 0 ? '' : hargaPage.slice(i, hargaPage.indexOf('\n}', i));
+  if (!/name: 'effective_from'/.test(f)) {
+    salah(`${HARGA_PAGE}: dialog Perbaiki tidak punya kotak "Berlaku mulai" — satu-satunya jalan membetulkan harga yang telat didaftarkan tidak ada di layar mana pun.`);
+  }
+  // MUNDUR saja: memajukannya membuat penjualan yang sudah dicatat di antara
+  // dua tanggal itu kehilangan harga yang melandasinya.
+  if (!/nilai\.effective_from > mulaiLama/.test(f)) {
+    salah(`${HARGA_PAGE}: tanggal mulai boleh dimajukan — penjualan yang sudah tercatat di antara dua tanggal itu kehilangan harga yang melandasinya, dan laporan menemukan lubang yang tidak bisa dijelaskan.`);
+  }
+  if (!/effectiveFrom: nilai\.effective_from/.test(f)) {
+    salah(`${HARGA_PAGE}: tanggalnya tidak ikut dikirim — kotaknya ada, isinya tidak pernah sampai ke server.`);
   }
 }
 

@@ -22,10 +22,13 @@ const AKAR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const P = (rel) => path.join(AKAR, rel);
 
 const MIG = 'supabase/migrations/0193_penjualan_susulan.sql';
+const MIG194 = 'supabase/migrations/0194_pesan_harga_belum_berlaku.sql';
 const PAGE = 'js/modules/sales/sales.admin.page.js';
 const SVC = 'js/modules/sales/sales.service.js';
+const HARGA_PAGE = 'js/modules/menu/harga-outlet.admin.js';
+const HARGA_SVC = 'js/modules/menu/harga-outlet.service.js';
 
-const BERKAS = [MIG, PAGE, SVC];
+const BERKAS = [MIG, MIG194, PAGE, SVC, HARGA_PAGE, HARGA_SVC];
 const asli = new Map();
 for (const rel of BERKAS) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
@@ -127,7 +130,7 @@ console.log('\nSTOK YANG TIDAK IKUT TERPOTONG');
 
 sabotase(
   'penjualan susulan tidak memotong stok bahan',
-  MIG,
+  MIG194,
   '  v_recipe := resep_penjualan(p_outlet, p_product);\n  if v_recipe.id is not null and v_recipe.yield_qty > 0 then',
   '  v_recipe := resep_penjualan(p_outlet, p_product);\n  if false then',
   PG
@@ -135,7 +138,7 @@ sabotase(
 
 sabotase(
   'bahan dipotong sebesar resep, bukan dikali qty',
-  MIG,
+  MIG194,
   '        -(r.qty * p_qty / v_recipe.yield_qty), v_sale_id,',
   '        -(r.qty / v_recipe.yield_qty), v_sale_id,',
   PG
@@ -149,7 +152,7 @@ console.log('\nHARGA DARI TANGGAL YANG SALAH');
 // sudah ditutup — dan selisihnya tidak bisa dijelaskan oleh satu pun baris.
 sabotase(
   'harga diambil dari hari ini, bukan tanggal kejadiannya',
-  MIG,
+  MIG194,
   '  v_harga := harga_outlet_aktif(p_outlet, p_product, p_date);',
   "  v_harga := harga_outlet_aktif(p_outlet, p_product, (now() at time zone 'Asia/Jakarta')::date);",
   AUDIT
@@ -157,14 +160,87 @@ sabotase(
 
 sabotase(
   'menu tanpa harga tetap masuk dengan harga nol',
-  MIG,
-  `  if v_harga.id is null then
-    select name into v_nama from products where id = p_product;
-    raise exception 'Harga jual belum disetting untuk outlet ini pada tanggal itu: %. Isi di Menu > Harga per Outlet.',
+  MIG194,
+  `    raise exception 'Harga jual belum disetting untuk outlet ini pada tanggal itu: %. Isi di Menu > Harga per Outlet.',
       coalesce(v_nama, p_product::text);
   end if;`,
-  '',
+  '  end if;',
   PG
+);
+
+// =====================================================================
+console.log('\nPESAN YANG MENUNJUK JALAN KELUARNYA (0194)');
+// =====================================================================
+
+// "Isi di Menu > Harga per Outlet" mengirim orang ke layar yang harganya
+// SUDAH terisi. Itu jalan buntu, dan jalan buntu terbaca sebagai fitur rusak.
+sabotase(
+  'pesan untuk harga yang telat didaftarkan hilang',
+  MIG194,
+  `    if v_mulai is not null and v_mulai > p_date then`,
+  '    if false then',
+  PG
+);
+
+sabotase(
+  'pesannya tidak lagi menunjuk tombol Perbaiki',
+  MIG194,
+  'buka Menu > Harga per Outlet, tekan "Perbaiki" pada menu ini, lalu mundurkan "Berlaku mulai" ke % atau lebih awal.',
+  'hubungi admin.',
+  AUDIT
+);
+
+// Godaan yang paling masuk akal, dan paling merusak: "kan harganya ada,
+// pakai saja yang terawal". Penjualan tanggal 3 lalu masuk memakai harga yang
+// baru berlaku tanggal 4 — omzet periode lama bergeser, dan tidak ada satu pun
+// baris yang menjelaskan kenapa.
+sabotase(
+  'harga terawal dipakai sebagai pengganti, bukan untuk menjelaskan',
+  MIG194,
+  '    if v_mulai is not null and v_mulai > p_date then',
+  `    if v_mulai is not null and v_mulai > p_date then
+      v_harga := (select p from outlet_menu_prices p
+                   where p.outlet_id = p_outlet and p.product_id = p_product
+                   order by p.effective_from limit 1);
+      return jsonb_build_object('id', null, 'menu', coalesce(v_nama, '?'), 'qty', p_qty,
+        'omzet', v_harga.selling_price * p_qty, 'stok_disesuaikan', false, 'bahan', 0, 'lampau', true);`,
+  PG
+);
+
+// =====================================================================
+console.log('\nTANGGAL BERLAKU HARGA');
+// =====================================================================
+
+sabotase(
+  'tanggal mulai tidak bisa dibetulkan lagi',
+  HARGA_SVC,
+  '      ...(effectiveFrom ? { effective_from: effectiveFrom } : {})',
+  '',
+  AUDIT
+);
+
+sabotase(
+  'kotak "Berlaku mulai" hilang dari dialog Perbaiki',
+  HARGA_PAGE,
+  "        name: 'effective_from',\n        label: 'Berlaku mulai',",
+  "        name: 'tidak_dipakai',\n        label: 'Berlaku mulai',",
+  AUDIT
+);
+
+sabotase(
+  'tanggal mulai boleh dimajukan',
+  HARGA_PAGE,
+  '  if (nilai.effective_from > mulaiLama) {',
+  '  if (false) {',
+  AUDIT
+);
+
+sabotase(
+  'tanggalnya tidak ikut dikirim ke server',
+  HARGA_PAGE,
+  '      notes: nilai.notes,\n      effectiveFrom: nilai.effective_from',
+  '      notes: nilai.notes,\n      effectiveFrom: null',
+  AUDIT
 );
 
 // =====================================================================
@@ -173,7 +249,7 @@ console.log('\nJEJAK & PENJAGAAN');
 
 sabotase(
   'barisnya tidak menandai diri sebagai susulan',
-  MIG,
+  MIG194,
   '    v_alasan, now(), v_uid',
   '    null, null, null',
   PG
@@ -181,7 +257,7 @@ sabotase(
 
 sabotase(
   'alasan tidak wajib untuk tanggal lampau',
-  MIG,
+  MIG194,
   `  if p_date < v_hari_ini and v_alasan is null then
     raise exception 'Alasan wajib diisi untuk penjualan tanggal lampau — angka yang sudah dibaca orang akan berubah.';
   end if;`,
@@ -191,7 +267,7 @@ sabotase(
 
 sabotase(
   'tanggal masa depan diterima',
-  MIG,
+  MIG194,
   `  if p_date > v_hari_ini then
     raise exception 'Tanggal penjualan tidak boleh di masa depan.';
   end if;`,
@@ -201,7 +277,7 @@ sabotase(
 
 sabotase(
   'siapa pun bisa mencatat penjualan susulan',
-  MIG,
+  MIG194,
   `  if not is_bu_admin(v_uid, p_bu) then
     raise exception 'Hanya Admin BU yang bisa mencatat penjualan susulan.';
   end if;`,
@@ -211,7 +287,7 @@ sabotase(
 
 sabotase(
   'outlet BU lain diterima',
-  MIG,
+  MIG194,
   `  if not exists (select 1 from outlets o where o.id = p_outlet and o.business_unit_id = p_bu) then
     raise exception 'Outlet itu bukan milik BU ini.';
   end if;`,
@@ -221,7 +297,7 @@ sabotase(
 
 sabotase(
   'menu BU lain diterima',
-  MIG,
+  MIG194,
   `  if not exists (select 1 from products p where p.id = p_product and p.business_unit_id = p_bu) then
     raise exception 'Menu itu bukan milik BU ini.';
   end if;`,
@@ -231,7 +307,7 @@ sabotase(
 
 sabotase(
   'qty nol/minus diterima',
-  MIG,
+  MIG194,
   `  if p_qty is null or p_qty <= 0 then
     raise exception 'Jumlah terjual harus lebih dari nol.';
   end if;`,

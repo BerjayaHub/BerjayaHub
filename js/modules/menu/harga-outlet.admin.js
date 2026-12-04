@@ -318,9 +318,26 @@ async function bukaPerbaiki(baris, namaMenu, muatUlang) {
 
   const nilai = await formDialog({
     title: `Perbaiki — ${namaMenu.get(baris.product_id) ?? ''}`,
+    description:
+      'Termasuk tanggal mulainya. Pakai itu kalau harganya TELAT didaftarkan — ' +
+      'menu yang sudah terjual tanggal 3 tapi harganya baru diisi tanggal 4 tidak bisa dicatat penjualannya ' +
+      'sampai tanggal mulainya dimundurkan. Transaksi yang sudah tercatat tidak ikut berubah.',
     submitText: 'Simpan perbaikan',
     fields: [
       { name: 'selling_price', label: 'Harga jual', type: 'money', required: true, value: baris.selling_price },
+      {
+        name: 'effective_from',
+        label: 'Berlaku mulai',
+        type: 'date',
+        required: true,
+        value: String(baris.effective_from ?? '').slice(0, 10),
+        // MUNDUR saja, dan itu disengaja. Memajukan tanggal mulai membuat
+        // penjualan yang SUDAH dicatat di antara dua tanggal itu kehilangan
+        // harga yang melandasinya — barisnya tetap ada dengan `unit_price`
+        // potretnya, tapi laporan mana pun yang membaca ulang harga aktif
+        // akan menemukan lubang yang tidak bisa dijelaskan.
+        help: 'Boleh dimundurkan, tidak boleh dimajukan. Untuk kenaikan harga pakai "Ubah harga".'
+      },
       { name: 'packaging_cost', label: 'Biaya kemasan', type: 'money', value: baris.packaging_cost },
       { name: 'fee_online_percent', label: 'Fee marketplace (%)', type: 'number', value: baris.fee_online_percent },
       { name: 'promo_percent', label: 'Promo (%)', type: 'number', value: baris.promo_percent },
@@ -329,15 +346,29 @@ async function bukaPerbaiki(baris, namaMenu, muatUlang) {
   });
   if (!nilai) return;
 
+  const mulaiLama = String(baris.effective_from ?? '').slice(0, 10);
+  if (nilai.effective_from > mulaiLama) {
+    return toast(
+      `Tanggal mulai hanya boleh dimundurkan dari ${mulaiLama}. Untuk memberlakukan harga baru mulai tanggal lebih maju, pakai "Ubah harga".`,
+      'warning'
+    );
+  }
+
   try {
     await perbaikiHarga(baris.id, {
       sellingPrice: nilai.selling_price,
       packagingCost: nilai.packaging_cost || 0,
       feeOnlinePercent: Number(nilai.fee_online_percent) || 0,
       promoPercent: Number(nilai.promo_percent) || 0,
-      notes: nilai.notes
+      notes: nilai.notes,
+      effectiveFrom: nilai.effective_from
     });
-    toast('Harga diperbaiki.', 'success');
+    toast(
+      nilai.effective_from === mulaiLama
+        ? 'Harga diperbaiki.'
+        : `Harga diperbaiki, berlaku mulai ${nilai.effective_from}. Penjualan sejak tanggal itu sekarang bisa dicatat.`,
+      'success'
+    );
     await muatUlang();
   } catch (error) {
     toast(error.message ?? 'Gagal memperbaiki harga.', 'error');

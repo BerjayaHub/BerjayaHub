@@ -103,7 +103,29 @@ export async function pasangHargaBaru({
  * namanya supaya perbedaannya tidak hilang saat dibaca sekilas: yang satu
  * menambah babak baru, yang satu membetulkan babak yang sedang berjalan.
  */
-export async function perbaikiHarga(id, { sellingPrice, packagingCost, feeOnlinePercent, promoPercent, notes = null }) {
+/**
+ * Betulkan baris harga yang sedang berlaku — termasuk TANGGAL MULAINYA.
+ *
+ * ============ KENAPA TANGGALNYA IKUT BISA DIBETULKAN ============
+ *
+ * Harga yang baru disetting tanggal 4 tidak berlaku untuk tanggal 3. Itu benar
+ * sebagai aturan, dan salah sebagai KENYATAAN: menunya memang sudah terjual
+ * tanggal 3, cuma harganya telat didaftarkan. Tanpa cara memundurkan tanggal
+ * mulainya, penjualan tanggal 3 tidak akan pernah bisa dicatat — rekapnya
+ * kurang selamanya, dan satu-satunya jejaknya adalah ingatan orang.
+ *
+ * `effective_from` SENGAJA dipisahkan dari `pasangHargaBaru`: yang di sana
+ * membuat baris baru (harga naik, histori bertambah), yang di sini membetulkan
+ * baris yang sama (salah ketik, termasuk salah tanggal). Digabung, kenaikan
+ * harga akan menghapus harga lama tanpa ada yang memintanya.
+ *
+ * Transaksi yang SUDAH tercatat tidak ikut berubah: `sales.unit_price` adalah
+ * potret harga saat dicatat, bukan rujukan ke baris ini.
+ */
+export async function perbaikiHarga(
+  id,
+  { sellingPrice, packagingCost, feeOnlinePercent, promoPercent, notes = null, effectiveFrom = null }
+) {
   // `.select()` WAJIB — PostgREST tidak menganggap penolakan RLS sebagai error.
   // UPDATE yang ditolak pulang sukses dengan nol baris, dan layar berikutnya
   // menampilkan angka lama seolah penyimpanannya berhasil.
@@ -114,7 +136,10 @@ export async function perbaikiHarga(id, { sellingPrice, packagingCost, feeOnline
       packaging_cost: packagingCost,
       fee_online_percent: feeOnlinePercent,
       promo_percent: promoPercent,
-      notes: notes?.trim() || null
+      notes: notes?.trim() || null,
+      // Hanya dikirim kalau memang diisi: mengirim `null` akan melanggar
+      // `not null` dan menggagalkan perbaikan harga biasa.
+      ...(effectiveFrom ? { effective_from: effectiveFrom } : {})
     })
     .eq('id', id)
     .select('id');

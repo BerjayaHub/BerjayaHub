@@ -11283,3 +11283,57 @@ tidak berubah — itu benar untuk air botolan dan salah untuk menu yang resepnya
 belum diisi, dan yang tahu bedanya cuma orangnya.
 
 - [x] **Penjualan susulan & lingkup `bolehKoreksi`** (`0193`) — tes PGlite 9 bagian, audit 2 berkas (termasuk pemeriksaan lingkup lintas fungsi di 267 berkas), 17 sabotase
+
+## Harga yang telat didaftarkan mengunci penjualan tanggal sebelumnya (`0194`)
+
+> "salmon en croute tanggal 3 terjual, tapi tanggal 4 baru disetting harganya
+>  … sedangkan di harga per outlet tidak bisa mengubah tanggal berlaku harga
+>  ke tanggal 3 agar bisa input penjualan tanggal 3"
+
+Harga di `outlet_menu_prices` **ber-effective-dating** (`0096`): yang dipakai
+mencatat penjualan adalah harga yang berlaku **pada tanggal transaksinya**.
+Itu benar, dan itu yang menjaga omzet bulan lalu tidak bergeser setiap kali
+harga naik.
+
+Tapi harga yang didaftarkan tanggal 4 mulai berlaku tanggal 4. Penjualan
+tanggal 3 ditolak — dengan benar — dan **tidak ada cara memperbaikinya**:
+
+- "Ubah harga" membuat baris baru; memundurkannya bertabrakan dengan baris
+  yang sudah ada dan ditolak trigger;
+- "Perbaiki" menyunting baris yang berlaku, tapi **tidak memperlihatkan
+  `effective_from`** sama sekali.
+
+Jadi orangnya dikirim ke layar yang harganya sudah terisi, lalu kembali tanpa
+jalan. Rekap tanggal 3 kurang selamanya, dan satu-satunya jejaknya adalah
+ingatan orang.
+
+### Dua perbaikan, dan keduanya perlu
+
+**1. "Perbaiki" sekarang memuat "Berlaku mulai".** Mundur saja. Memajukannya
+ditolak layar: penjualan yang sudah dicatat di antara dua tanggal itu akan
+kehilangan harga yang melandasinya — barisnya tetap ada dengan `unit_price`
+potretnya, tapi laporan mana pun yang membaca ulang harga aktif menemukan
+lubang yang tidak bisa dijelaskan. Untuk memberlakukan harga baru mulai
+tanggal lebih maju, "Ubah harga" memang tempatnya.
+
+Transaksi yang **sudah** tercatat tidak ikut berubah: `sales.unit_price`
+adalah potret harga saat dicatat, bukan rujukan ke baris harga.
+
+**2. Penolakannya menunjuk jalan keluarnya.** Kalimat lama — *"Isi di Menu >
+Harga per Outlet"* — mengirim orang ke layar yang harganya sudah ada. Sekarang
+ada dua kalimat untuk dua keadaan yang berbeda:
+
+| keadaan | kalimatnya |
+|---|---|
+| harga **belum pernah** ada | "Harga jual belum disetting… Isi di Menu > Harga per Outlet." |
+| harga ada tapi **mulainya kesiangan** | "Harga X baru berlaku sejak 04-12-2026 (Rp185.000)… tekan **Perbaiki**, lalu mundurkan **Berlaku mulai** ke 03-12-2026 atau lebih awal." |
+
+### Yang sengaja TIDAK dilakukan
+
+Memakai harga terawal sebagai pengganti saat tanggalnya belum tercakup.
+Itu godaan yang paling masuk akal — *"kan harganya ada"* — dan paling merusak:
+penjualan tanggal 3 masuk memakai harga yang baru berlaku tanggal 4, omzet
+periode lama bergeser, dan tidak ada satu pun baris yang menjelaskan kenapa.
+Ada sabotase khusus untuk itu, dan tesnya menuntut penolakannya tetap berdiri.
+
+- [x] **Tanggal berlaku harga & pesan yang menunjuk jalan** (`0194`) — §10 di tes PGlite 0193, audit diperluas, 24 sabotase
