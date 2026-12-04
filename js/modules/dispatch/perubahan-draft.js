@@ -125,3 +125,72 @@ export function pesanGabung(hasil, dikirim) {
 
   return `${bagian.join(', ')}.${ekor}`;
 }
+
+// =====================================================================
+// SURAT JALAN — aturannya BERBEDA dari draft order, di dua hal
+// =====================================================================
+//
+// Fungsi di atas dipakai draft ORDER. Draft KIRIMAN tidak bisa memakainya apa
+// adanya, dan menyalinnya tanpa dua perubahan ini akan menghapus data:
+//
+//   1. NOL ADALAH JAWABAN, bukan ketiadaan. "Diminta 10, dikirim 0" adalah
+//      kalimat yang justru paling perlu dibaca outlet (0132). `petaQty` di
+//      atas membuang baris ber-qty nol — dipakai di sini, setiap baris
+//      "tidak dikirim" akan masuk ke daftar HAPUS dan lenyap dari surat jalan.
+//
+//   2. KETERANGAN PER BARIS ikut bisa disunting di draft (0157). Baris yang
+//      qty-nya sama tapi keterangannya baru diketik harus tetap terkirim,
+//      kalau tidak kalimat yang akan tercetak di surat jalan tidak pernah
+//      sampai ke server.
+//
+// Sisanya sama, termasuk alasan terpentingnya: baris yang CUMA TERLIHAT di
+// layar — tidak disentuh orang ini — tidak ikut dikirim, supaya penyimpanan
+// satu orang tidak mengembalikan angka yang baru saja diketik orang lain.
+
+/** Peta product_id -> {qty, keterangan}. Nol DIPERTAHANKAN. */
+function petaBarisKiriman(baris) {
+  const peta = new Map();
+  for (const b of Array.isArray(baris) ? baris : []) {
+    const id = teks(b?.product_id).trim();
+    if (!id) continue;
+    const q = angka(b?.qty);
+    // `null` (kotak dikosongkan) dianggap 0: di surat jalan, kotak yang
+    // dikosongkan berarti "tidak dikirim", bukan "baris ini hilang".
+    if (peta.has(id)) continue;
+    peta.set(id, { qty: q === null ? 0 : q, keterangan: teks(b?.keterangan).trim() });
+  }
+  return peta;
+}
+
+/**
+ * Selisih isi draft KIRIMAN antara saat panel dibuka dan isi layar sekarang.
+ *
+ * @param {{product_id: string, qty: number|string, keterangan?: string}[]} awal
+ * @param {{product_id: string, qty: number|string, keterangan?: string}[]} sekarang
+ * @returns {{ubah: Array, hapus: string[], adaPerubahan: boolean}}
+ */
+export function susunPerubahanKiriman(awal, sekarang) {
+  const lama = petaBarisKiriman(awal);
+  const baru = petaBarisKiriman(sekarang);
+
+  const ubah = [];
+  for (const [id, b] of baru) {
+    const l = lama.get(id);
+    // Baris baru, atau jumlahnya berubah, atau keterangannya berubah.
+    if (!l || l.qty !== b.qty || l.keterangan !== b.keterangan) {
+      // `keterangan` SELALU ikut saat barisnya dikirim: server membedakan
+      // kunci yang ADA (pakai nilainya, termasuk kosong) dari kunci yang
+      // TIDAK ADA (pertahankan yang lama) — lihat 0157. Mengirim barisnya
+      // tanpa kunci itu akan membuat keterangan yang sengaja dihapus hidup
+      // lagi.
+      ubah.push({ product_id: id, qty: b.qty, keterangan: b.keterangan });
+    }
+  }
+
+  const hapus = [];
+  for (const id of lama.keys()) {
+    if (!baru.has(id)) hapus.push(id);
+  }
+
+  return { ubah, hapus, adaPerubahan: ubah.length > 0 || hapus.length > 0 };
+}

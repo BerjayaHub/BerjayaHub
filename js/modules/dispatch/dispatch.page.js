@@ -12,6 +12,7 @@ import { ringkasCek, teksKemajuan, pengecekTerakhir, muatanCek } from './cek-kir
 import {
   buatDraftKiriman,
   ubahDraftKiriman,
+  ubahDraftKirimanRinci,
   hapusDraftKiriman,
   kirimDraftKiriman,
   listDraftKiriman,
@@ -38,7 +39,7 @@ import {
   getOrderItems
 } from './dispatch.service.js';
 import { buildSuratJalanPDF, suratJalanWaText } from './dispatch-pdf.js';
-import { susunPerubahan, pesanGabung } from './perubahan-draft.js';
+import { susunPerubahan, susunPerubahanKiriman, pesanGabung } from './perubahan-draft.js';
 import { listMyOutlets, PESAN_TANPA_OUTLET } from '../../core/my-outlets.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { bukaDokumen } from './dokumen-ui.js';
@@ -1401,6 +1402,14 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
       return true;
     };
 
+    // Isi draft SAAT PANEL DIBUKA. Jadi acuan selisihnya — tanpa ini tidak ada
+    // cara membedakan "baris yang saya isi" dari "baris yang cuma saya lihat".
+    const isiAwalKiriman = items.map((i) => ({
+      product_id: i.product_id,
+      qty: i.sent_qty,
+      keterangan: i.keterangan
+    }));
+
     body.querySelector('.drf-save').addEventListener('click', sekaliJalan(async () => {
       const daftar = ambilItem();
       if (!daftar.length) {
@@ -1410,9 +1419,35 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         return;
       }
       if (tertahanDuplikat()) return;
+
+      // ============ YANG DIKIRIM CUMA YANG DISENTUH ORANG INI ============
+      //
+      // Satu draft surat jalan diisi beberapa orang sekaligus — CK mengisi
+      // sayuran, yang lain mengisi kemasan, ke nomor SJ yang sama. Dulu layar
+      // ini mengirim SELURUH daftarnya, dan server menghapus isi lama lalu
+      // mengisi ulang. Yang menyimpan belakangan mengembalikan baris yang baru
+      // saja diketik yang pertama — tanpa satu pun galat, dan keduanya melihat
+      // "Draft diperbarui".
+      //
+      // Pola ini sudah dipakai draft order sejak 0145; 0195 membawanya ke sini.
+      const { ubah, hapus, adaPerubahan } = susunPerubahanKiriman(isiAwalKiriman, daftar);
+      const catatanBaru = body.querySelector('.drf-notes').value;
+      const catatanLama = draft.notes ?? '';
+      const catatanBerubah = String(catatanBaru ?? '').trim() !== String(catatanLama ?? '').trim();
+      if (!adaPerubahan && !catatanBerubah) {
+        toast('Tidak ada yang berubah.', 'info');
+        return;
+      }
       try {
-        await ubahDraftKiriman({ dispatchId: draft.id, items: daftar, notes: body.querySelector('.drf-notes').value });
-        toast('Draft diperbarui. Stok masih belum bergerak.', 'success');
+        const hasil = await ubahDraftKirimanRinci({
+          dispatchId: draft.id,
+          ubah,
+          hapus,
+          // `null` = jangan sentuh. Mengirim isi kotak yang tidak diubah akan
+          // menimpa catatan yang baru ditulis orang lain.
+          notes: catatanBerubah ? catatanBaru : null
+        });
+        toast(`${pesanGabung(hasil, ubah.length)} Stok masih belum bergerak.`, 'success');
         showTab();
       } catch (error) {
         toast(error.message ?? 'Gagal menyimpan draft.', 'error');
@@ -1439,7 +1474,17 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         // Perubahan yang belum disimpan ikut dikirim. Tanpa ini, angka yang
         // baru saja diperbaiki di layar akan berangkat dengan jumlah lama —
         // dan tidak ada yang menyadarinya sampai barangnya sampai.
-        await ubahDraftKiriman({ dispatchId: draft.id, items: daftar, notes: body.querySelector('.drf-notes').value });
+        //
+        // Lewat SELISIH juga, bukan seluruh daftar: menekan Kirim tidak boleh
+        // menghapus baris yang baru saja diisi orang lain, justru pada
+        // langkah yang membuat isinya permanen.
+        const { ubah: ubahKirim, hapus: hapusKirim } = susunPerubahanKiriman(isiAwalKiriman, daftar);
+        await ubahDraftKirimanRinci({
+          dispatchId: draft.id,
+          ubah: ubahKirim,
+          hapus: hapusKirim,
+          notes: body.querySelector('.drf-notes').value
+        });
         await kirimDraftKiriman(draft.id);
 
         // PDF baru dicetak SEKARANG, saat barangnya benar-benar berangkat.

@@ -11337,3 +11337,99 @@ periode lama bergeser, dan tidak ada satu pun baris yang menjelaskan kenapa.
 Ada sabotase khusus untuk itu, dan tesnya menuntut penolakannya tetap berdiri.
 
 - [x] **Tanggal berlaku harga & pesan yang menunjuk jalan** (`0194`) — §10 di tes PGlite 0193, audit diperluas, 24 sabotase
+
+## Dua orang mengisi satu draft kiriman, yang satu hilang (`0195`)
+
+> "user a input lalu simpan perubahan, user b juga input lalu simpan
+>  perubahan, waktunya hampir sama, tapi user a lebih dulu, baru user b,
+>  sedangkan yang masuk hanya inputan user b, apakah karena scope user b lebih
+>  tinggi dari user a … atau karena memang hanya bug saja"
+
+Bug. Dan **bukan soal wewenang** — `boleh_kelola_draft` cuma menjawab
+boleh/tidak, dan keduanya boleh. Yang menentukan hasilnya adalah **siapa yang
+menyimpan terakhir**.
+
+### Cara menyimpannya yang salah
+
+`ubah_draft_kiriman` menerima **seluruh daftar** dari layar penyimpannya, lalu:
+
+```sql
+delete from dispatch_items where dispatch_id = ...;
+insert ...   -- seluruh baris dari p_items
+```
+
+Layar B dibuka **sebelum** A menyimpan, jadi salinan di layar B masih memuat
+Tomat = 0:
+
+```
+11:29:40  A simpan  -> Tomat 300 masuk
+11:29:53  B simpan  -> seluruh isi dihapus, diisi ulang dari layar B
+                       (Tomat kembali 0, Bayam 375 masuk)
+```
+
+Tidak ada galat. Keduanya melihat "Draft diperbarui". Satu-satunya yang tahu
+ada yang hilang adalah A — kalau ia kebetulan membuka draftnya lagi dan ingat
+apa yang ia ketik.
+
+### Perbaikannya sudah ada di rumah sendiri
+
+Draft **order** pernah punya bug yang sama persis, dan sudah diperbaiki di
+`0145`: yang dikirim bukan seluruh daftar, melainkan **selisihnya** — baris
+yang benar-benar disentuh orang itu. Baris yang cuma terlihat di layarnya
+tidak ikut, jadi ia tidak bisa mengembalikan angka yang baru diketik orang
+lain. `0195` membawa pola itu ke draft kiriman.
+
+Dua hal berbeda dari draft order, dan keduanya menghapus data kalau disalin
+mentah:
+
+| | draft order | draft kiriman |
+|---|---|---|
+| qty 0 | barisnya tidak ada | **jawaban**: "diminta 10, dikirim 0" (`0132`) |
+| keterangan per baris | tidak ada | ada, bisa disunting (`0157`) |
+
+Jadi `susunPerubahanKiriman` mempertahankan nol dan ikut membandingkan
+keterangan. Memakai `petaQty` milik draft order akan membuang setiap baris
+"tidak dikirim" ke daftar **hapus**.
+
+Catatan draft ikut: `null` berarti "jangan sentuh", jadi penyimpanan satu orang
+tidak menimpa catatan yang baru ditulis orang lain.
+
+Fungsi lama sengaja **dibiarkan hidup** — tab yang sudah terbuka di HP masih
+memanggilnya, dan membuangnya membuat layar itu gagal total di tengah
+penyusunan surat jalan. Ia berhenti dipakai sendirinya setelah semua orang
+memuat ulang.
+
+### Bugnya dibuktikan dulu
+
+§0 tesnya menjalankan skenario dua pengguna itu di atas fungsi **sebelum**
+`0195` dan menuntut Tomat kembali 0. Tanpa itu, §1–§8 bisa hijau untuk
+perbaikan yang tidak memperbaiki apa pun.
+
+### Di modul lain?
+
+`audit-timpa-serentak.cjs` mencarinya secara struktural: setiap fungsi yang
+menerima daftar `jsonb`, menghapus **seluruh** baris anak satu dokumen, lalu
+mengisinya ulang. Enam ditemukan, dan audit ini **tidak melarang polanya** —
+ia menuntut tiap pemakainya terdaftar beserta **alasan tertulis** kenapa
+menimpa aman untuknya:
+
+| fungsi | alasannya |
+|---|---|
+| `ubah_draft_kiriman` | jalur lama; jalur baru berbasis selisih (`0195`) |
+| `update_stock_order` | jalur lama; jalur baru `ubah_draft_order` (`0145`) |
+| `simpan_resep_utuh` | satu resep, satu penyunting |
+| `ubah_nota_terima` | satu nota, satu penginput; `items` boleh `null` |
+| `ubah_transfer_aset` | revisi satu admin atas dokumen yang sudah dikirim |
+| `simpan_invoice_korporat` | satu invoice, satu dialog |
+| impor bengkel (3) | mengganti isi per dokumen memang maksudnya |
+
+Fungsi baru berbentuk sama akan merah sampai seseorang menuliskan alasannya —
+itulah gunanya: memaksa pertanyaan *"kalau dua orang membukanya sekaligus?"*
+ditanyakan sekali, bukan ditemukan di lapangan.
+
+Yang **sudah aman** dan diperiksa ikut: order ke CK (selisih sejak `0145`),
+dan cek/terima kiriman di outlet (`simpan_cek_kiriman`, `0142`) yang memang
+sudah menulis per baris — judul migrationnya sendiri berbunyi "cek kiriman
+bisa dicicil".
+
+- [x] **Draft kiriman berbasis selisih** (`0195`) — tes PGlite 33 pemeriksaan (§0 membuktikan bugnya), tes murni 25, audit struktural, 17 sabotase

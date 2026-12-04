@@ -8,7 +8,7 @@
  * ada di layar.
  */
 import assert from 'node:assert/strict';
-import { susunPerubahan, pesanGabung } from '../js/modules/dispatch/perubahan-draft.js';
+import { susunPerubahan, susunPerubahanKiriman, pesanGabung } from '../js/modules/dispatch/perubahan-draft.js';
 
 let n = 0;
 const ok = (nama) => {
@@ -142,5 +142,90 @@ ok('penghapusan & keadaan tanpa perubahan punya kalimatnya sendiri');
 assert.match(pesanGabung(null, 0), /Tidak ada yang berubah/);
 assert.match(pesanGabung({}, 0), /Tidak ada yang berubah/);
 ok('hasil yang tidak terbaca dari server tidak melempar');
+
+// ===============================================================
+console.log('\n§K Selisih draft KIRIMAN — nol adalah jawaban');
+// ===============================================================
+//
+// Kasus yang dilaporkan: dua orang mengisi satu draft surat jalan, yang
+// menyimpan belakangan mengembalikan baris yang baru diketik yang pertama.
+{
+  // Layar dibuka saat semuanya masih 0; orang ini cuma mengisi Bayam.
+  const awal = [
+    { product_id: 'tomat', qty: 0, keterangan: '' },
+    { product_id: 'bayam', qty: 0, keterangan: '' },
+    { product_id: 'cabe', qty: 0, keterangan: '' }
+  ];
+  const sekarang = [
+    { product_id: 'tomat', qty: 0, keterangan: '' },
+    { product_id: 'bayam', qty: 375, keterangan: '' },
+    { product_id: 'cabe', qty: 0, keterangan: '' }
+  ];
+  const d = susunPerubahanKiriman(awal, sekarang);
+  // INI intinya: Tomat TIDAK ikut dikirim, jadi angka yang sudah diisi orang
+  // lain di server tidak tersentuh.
+  assert.deepEqual(d.ubah, [{ product_id: 'bayam', qty: 375, keterangan: '' }]);
+  assert.deepEqual(d.hapus, []);
+  ok('§K hanya baris yang disentuh yang dikirim');
+}
+
+{
+  // NOL ADALAH JAWABAN (0132): "diminta 10, dikirim 0" harus tetap tersimpan,
+  // bukan dianggap baris yang dihapus.
+  const d = susunPerubahanKiriman(
+    [{ product_id: 'tomat', qty: 300 }],
+    [{ product_id: 'tomat', qty: 0 }]
+  );
+  assert.deepEqual(d.ubah, [{ product_id: 'tomat', qty: 0, keterangan: '' }]);
+  assert.deepEqual(d.hapus, []);
+  ok('§K jumlah yang diturunkan ke nol tetap dikirim, bukan dihapus');
+}
+
+{
+  // Baris yang benar-benar dibuang dari layar DISEBUT eksplisit.
+  const d = susunPerubahanKiriman([{ product_id: 'a', qty: 1 }, { product_id: 'b', qty: 2 }], [{ product_id: 'a', qty: 1 }]);
+  assert.deepEqual(d.ubah, []);
+  assert.deepEqual(d.hapus, ['b']);
+  ok('§K baris yang dibuang masuk daftar hapus');
+}
+
+{
+  // Keterangan ikut disunting di draft (0157): jumlahnya sama, kalimatnya
+  // baru — barisnya tetap harus terkirim.
+  const d = susunPerubahanKiriman(
+    [{ product_id: 'krupuk', qty: 250, keterangan: '' }],
+    [{ product_id: 'krupuk', qty: 250, keterangan: 'besok' }]
+  );
+  assert.deepEqual(d.ubah, [{ product_id: 'krupuk', qty: 250, keterangan: 'besok' }]);
+  ok('§K keterangan yang berubah ikut terkirim walau jumlahnya sama');
+}
+
+{
+  const d = susunPerubahanKiriman(
+    [{ product_id: 'a', qty: 5, keterangan: 'x' }],
+    [{ product_id: 'a', qty: 5, keterangan: 'x' }]
+  );
+  assert.equal(d.adaPerubahan, false);
+  ok('§K tidak ada yang berubah -> tidak ada yang dikirim');
+}
+
+{
+  // Kotak yang dikosongkan = 0 ("tidak dikirim"), bukan baris yang hilang.
+  const d = susunPerubahanKiriman([{ product_id: 'a', qty: 3 }], [{ product_id: 'a', qty: '' }]);
+  assert.deepEqual(d.ubah, [{ product_id: 'a', qty: 0, keterangan: '' }]);
+  assert.deepEqual(d.hapus, []);
+  ok('§K kotak yang dikosongkan jadi 0, bukan hapus');
+}
+
+{
+  const d = susunPerubahanKiriman([], [{ product_id: 'baru', qty: 12, keterangan: '' }]);
+  assert.deepEqual(d.ubah, [{ product_id: 'baru', qty: 12, keterangan: '' }]);
+  ok('§K barang yang ditambahkan CK ikut terkirim');
+}
+
+{
+  assert.equal(susunPerubahanKiriman(null, null).adaPerubahan, false);
+  ok('§K argumen kosong tidak melempar');
+}
 
 console.log(`\n${n} pemeriksaan selisih draft lolos. ✅`);

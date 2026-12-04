@@ -253,6 +253,42 @@ export async function ubahDraftKiriman({ dispatchId, items, notes }) {
   if (error) throw error;
 }
 
+/**
+ * Simpan SELISIH isi draft kiriman (0195) — baris yang tidak disebut tidak
+ * disentuh.
+ *
+ * Menggantikan `ubahDraftKiriman` di jalur baru. Yang lama mengirim SELURUH
+ * daftar dari layar penyimpannya, jadi dua orang yang mengisi satu draft
+ * saling menimpa: yang menyimpan belakangan mengembalikan baris yang baru saja
+ * diketik yang pertama, tanpa satu pun galat.
+ *
+ * `p_hapus` selalu dikirim sebagai larik, termasuk saat kosong — alasannya
+ * sama dengan `ubahDraftOrder`: kunci yang hilang dibuang `argumenRpc`, dan
+ * PostgREST lalu tidak menemukan fungsi yang cocok.
+ *
+ * @returns {{diubah: number, dihapus: number, total: number}}
+ */
+export async function ubahDraftKirimanRinci({ dispatchId, ubah, hapus, notes }) {
+  const { data, error } = await supabase.rpc('ubah_draft_kiriman_rinci', {
+    p_dispatch: dispatchId,
+    p_ubah: (ubah ?? []).map((i) => ({
+      product_id: i.product_id,
+      qty: i.qty,
+      // Kunci `keterangan` dibawa HANYA kalau layarnya memang punya kotaknya
+      // — alasannya sama dengan jalur lama di atas: kunci yang ada berarti
+      // "pakai nilai ini, termasuk kalau kosong", dan mengirim string kosong
+      // dari layar yang tidak punya kotaknya akan menghapus keterangan orang
+      // lain tanpa ada yang tahu.
+      ...(i.keterangan === undefined ? {} : { keterangan: i.keterangan })
+    })),
+    p_hapus: hapus ?? [],
+    // `null` = jangan sentuh catatannya.
+    p_notes: notes ?? null
+  });
+  if (error) throw error;
+  return data ?? { diubah: 0, dihapus: 0, total: 0 };
+}
+
 /** Hapus draft. Hanya bisa selama belum ada stok yang bergerak. */
 export async function hapusDraftKiriman(dispatchId) {
   const { error } = await supabase.rpc('hapus_draft_kiriman', { p_dispatch: dispatchId });
