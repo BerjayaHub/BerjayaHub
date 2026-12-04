@@ -11433,3 +11433,90 @@ sudah menulis per baris — judul migrationnya sendiri berbunyi "cek kiriman
 bisa dicicil".
 
 - [x] **Draft kiriman berbasis selisih** (`0195`) — tes PGlite 33 pemeriksaan (§0 membuktikan bugnya), tes murni 25, audit struktural, 17 sabotase
+
+### Stock opname: sudah aman, dan bukan kebetulan
+
+Pertanyaan yang sama untuk opname — jawabannya **ya, memang bisa diisi
+beberapa orang sekaligus**, dan tidak ada yang hilang. Tiga hal yang
+membuatnya begitu, masing-masing dipasang dengan sengaja:
+
+| penjaga | tanpa itu |
+|---|---|
+| indeks unik parsial: **satu sesi terbuka per outlet** (`0085`) | dua orang membuka dua sesi, keduanya ditutup, penyesuaian stok diterapkan **dua kali** |
+| **satu baris per (sesi, bahan)** + simpan **per bahan** (`catat_hitungan_opname`) | menyimpan berarti mengirim seluruh daftar, dan orang kedua mengembalikan hitungan orang pertama |
+| layar hanya mengirim yang **benar-benar diketik** (`draft`, isian kosong dilewati) | kotak yang terisi dari server ikut terkirim, menulis ulang angka yang baru diketik orang lain |
+
+Tambahan yang membuat tabrakan sungguhan tetap bisa ditelusuri: kalau dua
+orang menghitung **bahan yang sama**, angka yang pertama disimpan ke
+`sebelumnya` — bukan lenyap. Dan hitungan yang terkirim terlambat ke sesi yang
+sudah ditutup ditolak dengan **berisik**: *"Opname ini sudah ditutup — buka
+sesi baru untuk menghitung ulang."*
+
+`buka_opname` juga tidak membuat sesi kedua: kalau sudah ada yang terbuka, ia
+mengembalikan nomor yang sama. Orang kedua otomatis ikut sesi yang sedang
+berjalan.
+
+**Satu jebakan operasional yang tetap ada** (perilaku yang disengaja, bukan
+bug): sejak `0182`, menutup sesi memperlakukan bahan yang **belum diisi**
+sebagai 0 (habis). Kalau satu orang masih menghitung dan belum menekan Simpan
+saat admin menutup sesinya, bahan yang belum tersimpan akan tercatat habis.
+`pratinjau_tutup_opname` menyebutkan jumlahnya sebelum tombol ditekan —
+bacalah angka itu, bukan dilewati.
+
+Ketiga penjaga di atas ikut dijaga `audit-timpa-serentak.cjs` dan punya
+sabotasenya sendiri, karena ketiganya bisa dicabut tanpa memunculkan satu pun
+galat — yang berubah cuma angka stok, beberapa hari kemudian.
+
+### Sesi opname yang dibiarkan terbuka beberapa hari
+
+> "opname diinput tanggal 31, masih berjalan sampai tanggal 2 dan baru
+>  ditutup. Apakah stok yang sudah berubah di tanggal 1 karena penjualan atau
+>  pengiriman akan menyesuaikan, atau berubah sesuai opname yang diinput
+>  tanggal 31?"
+
+Jawabannya **tergantung bahannya sudah dihitung atau belum**, dan dua
+jawabannya sengaja berbeda. `test-opname-sesi-lintas-hari.mjs` menguncinya
+dengan angka.
+
+**Bahan yang DIHITUNG — yang diterapkan SELISIHnya, bukan angkanya.**
+
+```
+30 Nov  stok sistem Tomat          100
+31 Nov  dihitung fisik              92   -> disimpan: potret 100, hitungan 92
+ 1 Des  penjualan −20, kiriman +50       -> stok sistem 130
+ 2 Des  sesi ditutup                     -> koreksi = 92 − 100 = −8
+                                            stok akhir 130 − 8 = 122
+```
+
+Hasilnya **122, bukan 92**. Pergerakan tanggal 1 Des tetap utuh. Angka 92
+adalah kenyataan tanggal 31; menetapkannya sebagai stok tanggal 2 akan
+menghapus penjualan dan kiriman tanggal 1 tanpa satu pun baris yang
+menjelaskannya.
+
+Potretnya **diperbarui tiap kali bahan itu dihitung ulang**, jadi menghitung
+ulang tanggal 2 memakai sistem tanggal 2 — selisihnya tetap sezaman dengan
+hitungannya. Angka hitungan yang lama pindah ke `sebelumnya`, tidak hilang.
+
+**Bahan yang TIDAK dihitung sama sekali — dinolkan dari keadaan TERAKHIR.**
+
+```
+30 Nov  Cabe 25
+ 1 Des  kiriman masuk +15                -> 40
+ 2 Des  ditutup, Cabe tidak pernah dihitung -> koreksi −40, stok 0
+```
+
+Yang dipakai **40 (saat penutupan)**, bukan 25 (saat sesi dibuka) — kiriman
+tanggal 1 ikut terhapus. Itu memang arti "dianggap habis" di `0182`:
+yang dinolkan adalah keadaan terakhir, bukan keadaan saat sesinya dibuka.
+
+**Tanggal koreksinya = tanggal PENUTUPAN.** Saldo per 31 Nov dan 1 Des tidak
+berubah surut; koreksinya muncul di 2 Des. Jadi menutup sesi di bulan
+berikutnya membuat koreksinya jatuh di bulan berikutnya juga — COGS bulan yang
+sudah lewat tidak ikut terkoreksi. (Berbeda dengan **revisi** hasil opname di
+`0155`, yang sengaja bertanggal `closed_at` sesi aslinya.)
+
+**Akibat praktisnya:** makin lama sesi dibiarkan terbuka, makin jauh jarak
+antara potret dan kenyataan — dan yang paling mahal bukan bahan yang dihitung,
+melainkan yang **terlewat**: ia dinolkan berdasarkan stok saat penutupan,
+termasuk barang yang baru masuk kemarin. Baca angka di `pratinjau_tutup_opname`
+sebelum menekan Tutup.

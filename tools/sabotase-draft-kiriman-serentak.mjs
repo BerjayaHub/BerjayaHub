@@ -24,8 +24,11 @@ const MIG = 'supabase/migrations/0195_draft_kiriman_berbasis_selisih.sql';
 const MURNI = 'js/modules/dispatch/perubahan-draft.js';
 const PAGE = 'js/modules/dispatch/dispatch.page.js';
 const SVC = 'js/modules/dispatch/dispatch.service.js';
+const OPN_MIG = 'supabase/migrations/0085_opname_bernomor.sql';
+const OPN_RPC = 'supabase/migrations/0114_opname_stok_sistem_dari_server.sql';
+const OPN_PAGE = 'js/modules/inventory/inventory.page.js';
 
-const BERKAS = [MIG, MURNI, PAGE, SVC];
+const BERKAS = [MIG, MURNI, PAGE, SVC, OPN_MIG, OPN_RPC, OPN_PAGE];
 const asli = new Map();
 for (const rel of BERKAS) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
@@ -275,6 +278,63 @@ sabotase(
   SVC,
   "  const { data, error } = await supabase.rpc('ubah_draft_kiriman_rinci', {",
   "  const { data, error } = await supabase.rpc('ubah_draft_kiriman', {",
+  AUDIT
+);
+
+// =====================================================================
+console.log('\nOPNAME: TIGA PENJAGA YANG MEMBUATNYA AMAN');
+// =====================================================================
+//
+// Opname memang dirancang untuk diisi beberapa orang sekaligus, dan itu
+// bukan kebetulan. Tiap penjaga di bawah bisa dicabut tanpa memunculkan satu
+// pun galat — yang berubah cuma angka stok, beberapa hari kemudian.
+
+sabotase(
+  'dua sesi opname boleh terbuka di satu outlet',
+  OPN_MIG,
+  `create unique index if not exists stock_counts_satu_terbuka
+  on stock_counts(outlet_id) where status = 'open';`,
+  '',
+  AUDIT
+);
+
+sabotase(
+  'satu bahan boleh punya dua baris hitungan dalam satu sesi',
+  OPN_MIG,
+  'create unique index if not exists stock_count_items_uk on stock_count_items(count_id, product_id);',
+  '',
+  AUDIT
+);
+
+sabotase(
+  'hitungan yang terlambat masuk ke sesi yang sudah ditutup',
+  OPN_RPC,
+  `  if v_status <> 'open' then raise exception 'Opname ini sudah ditutup — buka sesi baru untuk menghitung ulang.'; end if;`,
+  '',
+  AUDIT
+);
+
+// Dua orang menghitung bahan yang sama itu wajar; angka pertamanya lenyap
+// tanpa jejak yang tidak boleh.
+sabotase(
+  'angka hitungan sebelumnya tidak disimpan',
+  OPN_RPC,
+  `        sebelumnya = case
+          when v_lama.counted_qty is distinct from p_counted
+          then sebelumnya || jsonb_build_object('qty', v_lama.counted_qty, 'by', v_lama.counted_by, 'at', v_lama.counted_at)
+          else sebelumnya
+        end`,
+  '        sebelumnya = sebelumnya',
+  AUDIT
+);
+
+// Kotak yang terisi dari server tapi tidak disentuh ikut terkirim: ia menulis
+// ulang hitungan orang lain dengan angka yang sudah basi di layarnya.
+sabotase(
+  'seluruh kotak dikirim, bukan cuma yang diketik',
+  OPN_PAGE,
+  "      for (const [pid, raw] of draft.entries()) {\n        if (raw === '') continue;",
+  '      for (const [pid, raw] of tersimpan.entries()) {\n        if (false) continue;',
   AUDIT
 );
 

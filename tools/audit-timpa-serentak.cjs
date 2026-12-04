@@ -226,6 +226,77 @@ if (!fs.existsSync(path.join(AKAR, 'tools/test-migrasi-0195.mjs'))) {
   salah('tools/test-migrasi-0195.mjs tidak ada.');
 }
 
+// =====================================================================
+// OPNAME — aman karena tiga hal, dan ketiganya mudah hilang
+// =====================================================================
+//
+// Stock opname memang dirancang untuk diisi beberapa orang sekaligus: satu
+// orang di chiller, satu di gudang kering, satu nomor sesi. Yang membuatnya
+// aman bukan kebetulan, melainkan tiga penjaga yang masing-masing bisa
+// dicabut tanpa memunculkan galat apa pun:
+//
+//   1. SATU sesi terbuka per outlet (indeks unik parsial). Tanpa ini, dua
+//      orang bisa membuka dua sesi dan keduanya ditutup — penyesuaian stoknya
+//      diterapkan dua kali.
+//   2. Satu baris per (sesi, bahan) + simpan PER BAHAN. Tanpa ini, menyimpan
+//      berarti mengirim seluruh daftar, dan penyimpanan orang kedua
+//      mengembalikan hitungan orang pertama.
+//   3. Layar hanya mengirim yang BENAR-BENAR DIKETIK. Kotak yang terisi dari
+//      server tapi tidak disentuh tidak boleh ikut terkirim — kalau ikut, ia
+//      menulis ulang angka orang lain dengan angka yang sama… sampai orang
+//      lain itu mengubahnya semenit sebelumnya.
+const sqlSemua = berkas
+  .map((f) => tanpaKomentarSql(fs.readFileSync(path.join(AKAR, 'supabase/migrations', f), 'utf8')))
+  .join('\n');
+
+if (!/create unique index if not exists stock_counts_satu_terbuka[\s\S]{0,120}where status = 'open'/.test(sqlSemua)) {
+  salah(
+    'stock_counts: indeks unik "satu sesi terbuka per outlet" hilang — dua orang bisa membuka dua sesi di outlet yang sama, ' +
+      'dan penyesuaian stoknya diterapkan dua kali tanpa satu pun galat.'
+  );
+}
+if (!/create unique index if not exists stock_count_items_uk on stock_count_items\(count_id, product_id\)/.test(sqlSemua)) {
+  salah('stock_count_items: kunci unik (count_id, product_id) hilang — satu bahan bisa punya dua baris hitungan di satu sesi.');
+}
+
+const fnHitung = terakhir.get('catat_hitungan_opname');
+if (!fnHitung) {
+  salah('`catat_hitungan_opname` tidak ada.');
+} else {
+  // Per BAHAN, bukan per daftar: tanda tangannya menerima satu `p_product`.
+  if (/jsonb/.test(fnHitung.args)) {
+    salah(
+      '`catat_hitungan_opname` menerima daftar `jsonb` — simpan per bahan adalah yang membuat dua orang bisa ' +
+        'mengisi satu sesi tanpa saling menimpa. Daftar berarti layar mengirim baris yang tidak ia sentuh.'
+    );
+  }
+  if (!/v_status <> 'open'/.test(fnHitung.badan)) {
+    salah(
+      '`catat_hitungan_opname` tidak menolak sesi yang sudah ditutup — hitungan yang terkirim terlambat akan ' +
+        'masuk ke sesi yang penyesuaian stoknya sudah dihitung, dan selisihnya tidak akan pernah diterapkan.'
+    );
+  }
+  // Angka lama disimpan saat satu bahan dihitung ulang. Dua orang yang
+  // menghitung bahan yang SAMA memang wajar; yang tidak boleh adalah angka
+  // pertamanya lenyap tanpa jejak.
+  if (!/sebelumnya \|\| jsonb_build_object/.test(fnHitung.badan)) {
+    salah(
+      '`catat_hitungan_opname` tidak menyimpan angka sebelumnya — kalau dua orang menghitung bahan yang sama, ' +
+        'angka yang pertama hilang tanpa jejak dan tidak ada cara tahu mana yang benar.'
+    );
+  }
+}
+
+// Layar: hanya yang diketik yang dikirim.
+const HAL_OPNAME = 'js/modules/inventory/inventory.page.js';
+const kodeOpname = tanpaKomentar(fs.readFileSync(path.join(AKAR, HAL_OPNAME), 'utf8'));
+if (!/for \(const \[pid, raw\] of draft\.entries\(\)\)[\s\S]{0,200}if \(raw === ''\) continue;/.test(kodeOpname)) {
+  salah(
+    `${HAL_OPNAME}: hitungan yang dikirim tidak lagi dibatasi pada isian yang DIKETIK di HP ini — ` +
+      `kotak yang terisi dari server lalu ikut terkirim akan menulis ulang hitungan orang lain.`
+  );
+}
+
 console.log('');
 if (gagal === 0) {
   console.log(`${ditemukan} fungsi ganti-seluruh-isi diperiksa; semuanya punya alasan tertulis, dan jalur selisihnya dipakai layar. ✅`);
