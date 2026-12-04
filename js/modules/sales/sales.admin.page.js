@@ -1,5 +1,15 @@
 import { formatNum, formatRupiah } from '../../core/format.js';
-import { listSalesReport, listSalesTransaksi, ubahPenjualan, hapusPenjualan, todayWIB } from './sales.service.js';
+import {
+  listSalesReport,
+  listSalesTransaksi,
+  ubahPenjualan,
+  hapusPenjualan,
+  catatPenjualanSusulan,
+  todayWIB
+} from './sales.service.js';
+import { listProducts } from '../product/product.service.js';
+import { listMenuAktifOutlet } from '../menu/menu-outlet.service.js';
+import { renderSearchSelect, wireSearchSelect } from '../../core/ui.js';
 import { monthRangeWIB } from '../../core/dates.js';
 import { listMyOutlets, PESAN_TANPA_OUTLET } from '../../core/my-outlets.js';
 import { sayaAdminBu } from '../../core/base-scope.js';
@@ -83,7 +93,15 @@ export async function renderSalesAdminPage(container, { businessUnitId }) {
     hasil.innerHTML = loadingHtml('Memuat…', { baris: 5 });
     try {
       if (state.tab === 'rekap') await gambarRekap(hasil, businessUnitId, state);
-      else await gambarTransaksi(hasil, businessUnitId, state, muat);
+      // `bolehKoreksi` & `outlets` DIOPER, bukan dibaca dari lingkup atas.
+      //
+      // `gambarTransaksi` adalah fungsi TINGKAT BERKAS, bukan fungsi bersarang
+      // di dalam `renderSalesAdminPage` — jadi ia tidak melihat variabel yang
+      // dideklarasikan di sana. Membacanya dari sana melempar
+      // "bolehKoreksi is not defined" SAAT TOMBOL TAMPILKAN DITEKAN, bukan
+      // saat berkasnya dimuat: `node --check` hijau, audit sintaks hijau,
+      // dan yang menemukannya adalah orang yang membuka tabnya.
+      else await gambarTransaksi(hasil, businessUnitId, state, muat, { bolehKoreksi, outlets });
     } catch (error) {
       hasil.innerHTML = `<p class="error-text">${esc(error.message ?? error)}</p>`;
     }
@@ -153,7 +171,7 @@ async function gambarRekap(hasil, businessUnitId, state) {
 // =====================================================================
 // TAB 2 — TRANSAKSI & KOREKSI
 // =====================================================================
-async function gambarTransaksi(hasil, businessUnitId, state, muatUlang) {
+async function gambarTransaksi(hasil, businessUnitId, state, muatUlang, { bolehKoreksi = false, outlets = [] } = {}) {
   const rows = await listSalesTransaksi({
     businessUnitId,
     outletId: state.outletId,
@@ -177,6 +195,15 @@ async function gambarTransaksi(hasil, businessUnitId, state, muatUlang) {
       <br /><br />
       Untuk transaksi <strong>tanggal lampau</strong>, alasan koreksi wajib diisi dan akan tersimpan.
     </p>
+    ${
+      // Tombolnya di ATAS tabel, bukan di dalamnya: yang dicari orang saat
+      // menu LUPA dicatat adalah tempat menambah — dan di tabel yang isinya
+      // nol baris (karena memang belum ada yang dicatat) tidak ada satu pun
+      // baris untuk menggantungkan tombol itu.
+      bolehKoreksi
+        ? `<button id="sr-susulan" class="primary" style="max-width:260px;margin-bottom:10px">+ Catat penjualan yang terlewat</button>`
+        : `<p class="report-note" style="margin:0 0 10px">${esc(SEBAB_BUKAN_ADMIN_BU)}</p>`
+    }
     <div class="table-scroll gulir-baris" style="--tinggi-baris:52px">
       <table class="data-table table-freeze-1 kartu-sempit">
         <thead><tr>
@@ -215,6 +242,15 @@ async function gambarTransaksi(hasil, businessUnitId, state, muatUlang) {
                              ${r.dikoreksi_alasan ? `<br />“${esc(r.dikoreksi_alasan)}”` : ''}</div>`
                         : ''
                     }
+                    ${
+                      // Baris SUSULAN menandai dirinya sendiri. Tanpa ini,
+                      // penjualan yang ditambahkan admin tiga minggu kemudian
+                      // tidak bisa dibedakan dari yang dicatat staff hari itu
+                      // — dan "kok omzet Selasa berubah" tidak punya jawaban.
+                      r.susulan_alasan
+                        ? `<div class="sr-jejak">+ dicatat susulan<br />“${esc(r.susulan_alasan)}”</div>`
+                        : ''
+                    }
                   </td>
                   <td data-label="Aksi" style="white-space:nowrap">${
                     // Tombol yang tidak boleh ditekan TETAP DIGAMBAR, mati,
@@ -237,6 +273,11 @@ async function gambarTransaksi(hasil, businessUnitId, state, muatUlang) {
       </table>
     </div>
   `;
+
+  hasil.querySelector('#sr-susulan')?.addEventListener(
+    'click',
+    sekaliJalan(() => dialogSusulan({ businessUnitId, outlets, state, muatUlang }))
+  );
 
   hasil.querySelectorAll('.sr-edit').forEach((btn) =>
     btn.addEventListener(
@@ -333,6 +374,121 @@ async function gambarTransaksi(hasil, businessUnitId, state, muatUlang) {
       })
     )
   );
+}
+
+/**
+ * Catat penjualan yang TERLEWAT — satu menu, satu tanggal.
+ *
+ * ============ KENAPA INI BUKAN "EDIT" ============
+ *
+ * Tiga kesalahan input terlihat mirip di layar dan berbeda di data:
+ *
+ *   salah jumlah     -> Ubah   (barisnya ada, angkanya keliru)
+ *   tidak pernah ada -> Hapus  (barisnya ada, kejadiannya tidak)
+ *   LUPA dicatat     -> ini    (kejadiannya ada, barisnya tidak)
+ *
+ * Yang ketiga tidak punya jalan masuk sama sekali sebelum 0193 — dan
+ * satu-satunya cara menambalnya adalah menaikkan jumlah menu LAIN yang
+ * kebetulan ada barisnya. Omzetnya jadi benar, rekap per menunya salah, dan
+ * tidak ada apa pun yang menandainya.
+ */
+async function dialogSusulan({ businessUnitId, outlets, state, muatUlang }) {
+  const outletAwal = state.outletId || outlets[0]?.id || '';
+  if (!outletAwal) return toast('Pilih outletnya dulu.', 'warning');
+
+  let menu = [];
+  try {
+    const [semua, aktif] = await Promise.all([
+      listProducts(businessUnitId, { type: 'finished' }),
+      listMenuAktifOutlet(outletAwal)
+    ]);
+    // Disaring ke menu yang AKTIF di outlet itu. Menu yang tidak dijual di
+    // sana pasti ditolak server ("harga belum disetting"), dan menawarkannya
+    // berarti orangnya mengisi seluruh form untuk mendapat penolakan.
+    menu = (semua ?? []).filter((p) => !aktif || aktif.has(p.id));
+  } catch (e) {
+    toast(`Daftar menu gagal dimuat: ${e.message ?? e}`, 'error');
+    return;
+  }
+  if (!menu.length) return toast('Belum ada menu aktif di outlet itu.', 'warning');
+
+  const opsiMenu = menu.map((p) => ({ value: p.id, label: p.name }));
+  const hariIni = todayWIB();
+
+  const v = await formDialog({
+    title: 'Catat penjualan yang terlewat',
+    description:
+      'Untuk menu yang LUPA diinput staff. Harga dipakai dari harga yang berlaku pada tanggal itu, ' +
+      'dan stok bahannya ikut terpotong sesuai resep — sama seperti penjualan biasa.',
+    fields: [
+      {
+        name: 'outlet',
+        label: 'Outlet',
+        type: 'select',
+        required: true,
+        value: outletAwal,
+        options: outlets.map((o) => ({ value: o.id, label: o.name }))
+      },
+      { name: 'tanggal', label: 'Tanggal penjualan', type: 'date', required: true, value: state.to || hariIni },
+      { name: 'menu', label: 'Menu', type: 'html', html: `<div class="field" style="margin:0"><label>Menu</label>${renderSearchSelect({
+        name: 'menu_id',
+        options: opsiMenu,
+        placeholder: 'ketik nama menu…'
+      })}</div>` },
+      { name: 'qty', label: 'Jumlah terjual', type: 'number', required: true, min: 1, step: 'any' },
+      {
+        name: 'alasan',
+        label: 'Alasan',
+        type: 'text',
+        placeholder: 'mis. struk tertinggal, staff lupa input',
+        help: 'Wajib untuk tanggal lampau — angka yang sudah dibaca orang akan berubah.'
+      }
+    ],
+    submitText: 'Catat penjualan',
+    onReady: (form, { kumpulkan, setError }) => {
+      wireSearchSelect(form.querySelector('.search-select'), opsiMenu);
+      kumpulkan(() => {
+        const menuId = form.querySelector('.search-select input[type="hidden"]')?.value ?? '';
+        if (!menuId) return 'Menunya belum dipilih.';
+        const tanggal = form.elements.tanggal.value;
+        if (tanggal > hariIni) return 'Tanggal penjualan tidak boleh di masa depan.';
+        // Diperiksa DI SINI juga, bukan hanya di server: orangnya mengisi
+        // enam kotak, dan penolakan yang baru datang sesudah Simpan membuat
+        // seluruh isian itu terasa sia-sia.
+        if (tanggal < hariIni && !String(form.elements.alasan.value ?? '').trim()) {
+          return 'Alasan wajib diisi untuk penjualan tanggal lampau.';
+        }
+        setError('');
+        return { menuId };
+      });
+    }
+  });
+  if (!v) return;
+
+  try {
+    const h = await catatPenjualanSusulan({
+      businessUnitId,
+      outletId: v.outlet,
+      tanggal: v.tanggal,
+      productId: v.menuId,
+      qty: v.qty,
+      alasan: v.alasan
+    });
+    // Angka yang dihasilkan disebut, bukan "tersimpan" saja: kalau harganya
+    // ternyata bukan yang dikira orangnya, ia melihatnya saat itu juga.
+    toast(
+      `${h.menu} ${formatNum(h.qty)} tercatat — omzet ${formatRupiah(h.omzet)}` +
+        // Menu tanpa resep menambah omzet tanpa menyentuh stok. Itu benar
+        // untuk sebagian menu dan salah untuk sebagian lain; yang tahu
+        // bedanya cuma orangnya, jadi dikatakan.
+        (h.stok_disesuaikan ? `, stok ${h.bahan} bahan ikut terpotong.` : '. Menu ini tidak punya resep — stok tidak berubah.'),
+      h.stok_disesuaikan ? 'success' : 'warning'
+    );
+  } catch (e) {
+    toast(e.message ?? 'Gagal mencatat penjualan.', 'error');
+    return;
+  }
+  await muatUlang();
 }
 
 function esc(s) {

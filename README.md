@@ -11193,3 +11193,93 @@ alasannya** — daftar pengecualian tanpa alasan akan tumbuh tiap kali auditnya
 merah, lalu berhenti menjaga apa pun.
 
 - [x] **Presensi terlihat admin outlet basis** (`0192`) — tes PGlite+RLS 22 pemeriksaan, audit struktural, 6 sabotase
+
+## Penjualan: koreksi yang tidak bisa dibuka, dan menu yang tidak bisa ditambah (`0193`)
+
+> "admin portal butuh untuk koreksi atau mengubah, menambahkan mengurangi menu
+>  yang terjual di hari tertentu apabila staff salah input, ini belum bisa"
+
+Dua hal, dan yang pertama menutupi yang kedua.
+
+### 1. `bolehKoreksi is not defined`
+
+Tab **Transaksi & Koreksi** mati seluruhnya — pesan merah, tabel tidak pernah
+tergambar. Sebabnya satu variabel di ruangan yang salah:
+
+```js
+export async function renderSalesAdminPage(...) {
+  const bolehKoreksi = await sayaAdminBu(...);   // dideklarasikan DI SINI
+}
+async function gambarTransaksi(...) {
+  ... bolehKoreksi ? ... : ...                   // dipakai DI SINI
+}
+```
+
+`gambarTransaksi` adalah fungsi **tingkat berkas**, bukan fungsi bersarang —
+jadi ia tidak melihat variabel milik `renderSalesAdminPage`. Berkasnya tetap
+sah sebagai ES module, `node --check` hijau, `audit-syntax` hijau. Gagalnya
+baru saat baris itu **dijalankan**, yaitu ketika orangnya menekan Tampilkan.
+
+#### Kenapa audit yang ada tidak menangkapnya
+
+`audit-nama-tak-dikenal` memang mencari nama tanpa asal-usul, tapi dua
+keterbatasannya bertemu di sini: ia hanya memeriksa nama yang **dipanggil
+sebagai fungsi** (`nama(`), dan ia mengumpulkan deklarasi **se-berkas** tanpa
+memperhatikan lingkup. `bolehKoreksi` bukan panggilan fungsi, dan namanya
+memang ada di berkas itu.
+
+Auditnya sekarang punya **pemeriksaan kedua**: nama yang dideklarasikan
+`const`/`let` di dalam satu fungsi tingkat berkas lalu dipakai di fungsi
+tingkat berkas **lain**. Sempit dengan sengaja — nama yang cuma salah ketik
+tetap urusan pemeriksaan pertama; di sini namanya pasti ada, cuma di ruangan
+yang salah.
+
+Dua hal membuatnya tidak banjir temuan palsu, dan keduanya baru ketahuan saat
+sapuan pertama mengembalikan 33 temuan:
+
+- **kedalaman kurung, bukan indentasi.** `muatMaster()` di `supplier.admin.js`
+  ditulis rata kiri tapi lexically berada di dalam `renderSupplierAdmin()` yang
+  belum ditutup — closure-nya sah, kodenya benar.
+- **daftar parameternya dilewati dulu.** `function listSchedules({ from, to })`
+  membuat `{` pertama adalah kurung **parameter**, bukan badan fungsinya.
+
+Sapuan akhirnya bersih di 267 berkas, dan mengembalikan bugnya membuat auditnya
+merah di baris yang tepat.
+
+### 2. Menambah yang terlewat tidak punya jalan masuk
+
+Yang sudah ada sejak `0101`: **ubah** jumlah (sekaligus "mengurangi"), dan
+**hapus**. Yang tidak ada sama sekali: **menambah** menu yang lupa diinput
+staff.
+
+Tiga kesalahan input terlihat mirip di layar dan berbeda di data:
+
+| yang terjadi | barisnya | perbaikannya |
+|---|---|---|
+| salah jumlah | ada | Ubah |
+| tidak pernah terjadi | ada | Hapus |
+| **lupa dicatat** | **tidak ada** | **ini (`0193`)** |
+
+Tanpa yang ketiga, satu-satunya cara menambalnya adalah menaikkan jumlah menu
+**lain** yang kebetulan punya baris. Omzetnya jadi benar, rekap per menunya
+salah, dan tidak ada apa pun yang menandainya.
+
+`catat_penjualan_susulan` menambah satu baris dengan tiga aturan yang tidak
+boleh dilewati:
+
+- **harga dari tanggal kejadiannya**, bukan harga hari ini — kalau tidak,
+  menambal satu menu bulan lalu menggeser omzet periode yang sudah ditutup,
+  dan selisihnya tidak bisa dijelaskan oleh baris mana pun;
+- **stok bahan ikut terpotong** sesuai resep — menambal omzet tanpa memotong
+  bahan melahirkan selisih *baru* yang baru ketahuan saat opname berikutnya;
+- **alasan wajib untuk tanggal lampau**, dan barisnya **menandai dirinya
+  sendiri** (`susulan_alasan`). Tanpa penanda itu, penjualan yang ditambahkan
+  tiga minggu kemudian tidak bisa dibedakan dari yang dicatat staff hari itu.
+
+Wewenangnya **Admin BU**, sama dengan koreksi tanggal lampau: orang yang tidak
+boleh mengubah 10 jadi 12 tidak masuk akal boleh menambah baris berisi 2.
+Menu tanpa resep tetap boleh dicatat, tapi layarnya **mengatakan** stoknya
+tidak berubah — itu benar untuk air botolan dan salah untuk menu yang resepnya
+belum diisi, dan yang tahu bedanya cuma orangnya.
+
+- [x] **Penjualan susulan & lingkup `bolehKoreksi`** (`0193`) — tes PGlite 9 bagian, audit 2 berkas (termasuk pemeriksaan lingkup lintas fungsi di 267 berkas), 17 sabotase

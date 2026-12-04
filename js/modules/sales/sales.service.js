@@ -94,6 +94,30 @@ export async function ubahPenjualan(saleId, qty, alasan = null) {
   return data;
 }
 
+/**
+ * Tambah SATU penjualan yang terlewat (0193).
+ *
+ * Bukan `recordSales`: jalur itu milik Staff App — ia butuh penanda kiriman,
+ * menulis baris `sales_submissions` seolah ada staff yang mengirim, dan tidak
+ * merekam SEBAB kenapa penjualan tanggal lampau tiba-tiba muncul.
+ *
+ * Harga diambil server dari harga yang BERLAKU pada tanggal kejadiannya, bukan
+ * harga hari ini — kalau tidak, menambal satu menu bulan lalu menggeser omzet
+ * periode yang sudah ditutup.
+ */
+export async function catatPenjualanSusulan({ businessUnitId, outletId, tanggal, productId, qty, alasan }) {
+  const { data, error } = await supabase.rpc('catat_penjualan_susulan', {
+    p_bu: businessUnitId,
+    p_outlet: outletId,
+    p_date: tanggal,
+    p_product: productId,
+    p_qty: Number(qty),
+    p_alasan: alasan?.trim() || null
+  });
+  if (error) throw error;
+  return data ?? {};
+}
+
 /** Balik stok bahannya lalu hapus barisnya. Lihat 0101. */
 export async function hapusPenjualan(saleId, alasan = null) {
   const { data, error } = await supabase.rpc('hapus_penjualan', {
@@ -165,7 +189,7 @@ export async function listSalesTransaksi({ businessUnitId, outletId, dateFrom, d
       .from('sales')
       .select(
         'id, sale_date, product_id, qty, unit_price, revenue, created_at, created_by, ' +
-          'qty_awal, dikoreksi_at, dikoreksi_alasan, ' +
+          'qty_awal, dikoreksi_at, dikoreksi_alasan, susulan_alasan, ' +
           'products(name, category), outlets(name), ' +
           'pencatat:user_profiles!created_by(full_name), pengoreksi:user_profiles!dikoreksi_by(full_name)',
         { count: 'exact' }

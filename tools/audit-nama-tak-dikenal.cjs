@@ -103,6 +103,17 @@ function namaTersedia(src) {
   for (const m of src.matchAll(/[(,]\s*([A-Za-z_$][\w$]*)\s*=(?![=>])/g)) ada.add(m[1]);
   // catch (e)
   for (const m of src.matchAll(/catch\s*\(\s*([A-Za-z_$][\w$]*)/g)) ada.add(m[1]);
+  // ============ DEKLARASI TANPA NILAI AWAL ============
+  //
+  //     let rows, products;
+  //
+  // Pola `const|let|var ... =` di atas menuntut tanda sama dengan, jadi bentuk
+  // ini tidak pernah tercatat. Pemakaiannya di bawah lalu terbaca sebagai nama
+  // yang tidak dideklarasikan — temuan palsu, dan temuan palsu adalah cara
+  // audit ini mati.
+  for (const m of src.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g)) tambah(m[1]);
+  // Destrukturisasi di kepala `for`:  for (const [bid, q] of pakai)
+  for (const m of src.matchAll(/for\s*(?:await\s*)?\(\s*(?:const|let|var)\s+([[{][^\]}]*[\]}])\s+(?:of|in)\b/g)) tambah(m[1]);
   return ada;
 }
 
@@ -267,4 +278,155 @@ if (temuan) {
   console.error(`\n${temuan} nama tidak dikenal. Ini gagal saat DIJALANKAN, bukan saat dimuat — jadi tidak akan tertangkap audit sintaks.`);
   process.exit(1);
 }
-console.log(`${diperiksa} berkas diperiksa. Semua fungsi yang dipanggil punya asal-usul. ✅`);
+
+/**
+ * ============ PEMERIKSAAN KEDUA: NAMA YANG BOCOR LINTAS FUNGSI ============
+ *
+ * Pemeriksaan pertama di atas memeriksa KETERSEDIAAN nama di satu berkas, dan
+ * sengaja tidak memeriksa LINGKUPNYA. Itu melewatkan satu bentuk yang sudah
+ * terjadi dan menghentikan satu tab seluruhnya:
+ *
+ *     export async function renderSalesAdminPage(...) {
+ *       const bolehKoreksi = await sayaAdminBu(...);   // dideklarasikan DI SINI
+ *     }
+ *     async function gambarTransaksi(...) {
+ *       ... bolehKoreksi ? ... : ...                   // dipakai DI SINI
+ *     }
+ *
+ * `gambarTransaksi` adalah fungsi TINGKAT BERKAS, bukan fungsi bersarang —
+ * jadi ia tidak melihat variabel milik `renderSalesAdminPage`. Berkasnya tetap
+ * sah sebagai ES module (`audit-syntax` hijau), namanya memang ADA di berkas
+ * itu (pemeriksaan pertama hijau), dan `bolehKoreksi` bukan pemanggilan fungsi
+ * sehingga tidak pernah diperiksa sama sekali.
+ *
+ * Yang terjadi di layar: "bolehKoreksi is not defined" saat tombol Tampilkan
+ * ditekan. Tabnya kosong, dan satu-satunya yang menemukannya adalah orang yang
+ * membukanya.
+ *
+ * ATURANNYA SEMPIT, DENGAN SENGAJA: hanya nama yang
+ *   (a) dideklarasikan `const`/`let` di dalam SATU fungsi tingkat berkas,
+ *   (b) dipakai di fungsi tingkat berkas LAIN,
+ *   (c) dan tidak tersedia di fungsi pemakainya (bukan parameternya, bukan
+ *       deklarasinya sendiri, bukan nama tingkat modul).
+ *
+ * Nama yang cuma salah ketik BUKAN urusan bagian ini — itu pemeriksaan
+ * pertama. Di sini namanya pasti ada di berkas itu, cuma di ruangan yang salah.
+ */
+
+/** Potong fungsi-fungsi tingkat berkas: { nama, mulai, akhir, teks }. */
+function fungsiTingkatBerkas(bersih) {
+  const hasil = [];
+  const pola = /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm;
+
+  // ============ KEDALAMAN KURUNG, BUKAN INDENTASI ============
+  //
+  // `^function` di awal baris TIDAK berarti fungsi tingkat berkas. Di
+  // `supplier.admin.js`, `muatMaster()` ditulis rata kiri tapi lexically
+  // berada DI DALAM `renderSupplierAdmin()` yang belum ditutup — jadi
+  // closure-nya sah dan kodenya benar. Menganggapnya tingkat berkas
+  // menghasilkan empat temuan palsu, dan temuan palsu adalah cara audit ini
+  // mati: orang berhenti membacanya, lalu berhenti melihat yang sungguhan.
+  const kedalaman = new Array(bersih.length).fill(0);
+  let d = 0;
+  for (let k = 0; k < bersih.length; k++) {
+    if (bersih[k] === '{') d++;
+    kedalaman[k] = d;
+    if (bersih[k] === '}') d--;
+  }
+
+  for (const m of bersih.matchAll(pola)) {
+    if (kedalaman[m.index] !== 0) continue;
+    // ============ LEWATI DAFTAR PARAMETERNYA DULU ============
+    //
+    // Mencari `{` pertama sesudah nama fungsinya SALAH untuk parameter
+    // ber-destrukturisasi: `function listSchedules({ outletId, from, to })`
+    // membuat `{` pertama adalah kurung kurawal PARAMETER, bukan badan
+    // fungsinya. Potongannya lalu berhenti di `}` parameter itu — dan
+    // nama-nama di dalamnya terbaca sebagai PEMAKAIAN tanpa deklarasi.
+    // Itu menghasilkan sepuluh temuan palsu di sapuan pertama, dan temuan
+    // palsu adalah cara audit ini mati.
+    let p = m.index + m[0].length - 1; // posisi `(` pembuka parameter
+    let dalamKurung = 0;
+    for (; p < bersih.length; p++) {
+      if (bersih[p] === '(') dalamKurung++;
+      else if (bersih[p] === ')') {
+        dalamKurung--;
+        if (dalamKurung === 0) break;
+      }
+    }
+    let i = bersih.indexOf('{', p);
+    if (i < 0) continue;
+    let dalam = 0;
+    let j = i;
+    for (; j < bersih.length; j++) {
+      if (bersih[j] === '{') dalam++;
+      else if (bersih[j] === '}') {
+        dalam--;
+        if (dalam === 0) break;
+      }
+    }
+    if (dalam !== 0) continue;
+    hasil.push({ nama: m[1], mulai: m.index, akhir: j, teks: bersih.slice(m.index, j + 1) });
+  }
+  return hasil;
+}
+
+/** `const`/`let` yang dideklarasikan di dalam sebuah potongan teks. */
+function deklarasiBlok(teks) {
+  const keluar = new Set();
+  for (const m of teks.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*[=;]/g)) keluar.add(m[1]);
+  return keluar;
+}
+
+let bocor = 0;
+for (const berkas of berkasJs(AKAR)) {
+  const bersih = buangKomentarDanTeks(fs.readFileSync(berkas, 'utf8'));
+  const fungsi = fungsiTingkatBerkas(bersih);
+  if (fungsi.length < 2) continue;
+
+  // Teks DI LUAR seluruh fungsi tingkat berkas = lingkup modul.
+  let modul = '';
+  let kursor = 0;
+  for (const f of fungsi) {
+    modul += bersih.slice(kursor, f.mulai);
+    kursor = f.akhir + 1;
+  }
+  modul += bersih.slice(kursor);
+  const namaModul = namaTersedia(modul);
+
+  const milik = new Map(); // nama -> fungsi yang mendeklarasikannya
+  for (const f of fungsi) {
+    for (const nama of deklarasiBlok(f.teks)) {
+      if (namaModul.has(nama)) continue; // juga ada di tingkat modul: aman
+      if (!milik.has(nama)) milik.set(nama, f.nama);
+    }
+  }
+
+  for (const f of fungsi) {
+    const tersedia = namaTersedia(f.teks);
+    const dilihat = new Set();
+    for (const m of f.teks.matchAll(/(^|[^\w$.?'"`])([A-Za-z_$][\w$]*)\b(?!\s*:)/g)) {
+      const nama = m[2];
+      if (dilihat.has(nama) || BAWAAN.has(nama)) continue;
+      const pemilik = milik.get(nama);
+      if (!pemilik || pemilik === f.nama) continue;
+      if (tersedia.has(nama) || namaModul.has(nama)) continue;
+      dilihat.add(nama);
+      bocor++;
+      const baris = bersih.slice(0, f.mulai + m.index).split('\n').length;
+      console.error(
+        `❌ ${path.relative(path.join(__dirname, '..'), berkas)}:${baris} — "${nama}" dipakai di \`${f.nama}()\` ` +
+          `tapi dideklarasikan di dalam \`${pemilik}()\`. Keduanya fungsi tingkat berkas, jadi ini ReferenceError saat dijalankan.`
+      );
+    }
+  }
+}
+
+if (bocor) {
+  console.error(
+    `\n${bocor} nama dipakai di luar lingkupnya. Berkasnya tetap sah sebagai ES module — gagalnya baru saat baris itu dijalankan.`
+  );
+  process.exit(1);
+}
+
+console.log(`${diperiksa} berkas diperiksa. Nama yang dipanggil punya asal-usul, dan tidak ada yang dipakai di luar lingkupnya. ✅`);
