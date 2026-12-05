@@ -11520,3 +11520,70 @@ antara potret dan kenyataan — dan yang paling mahal bukan bahan yang dihitung,
 melainkan yang **terlewat**: ia dinolkan berdasarkan stok saat penutupan,
 termasuk barang yang baru masuk kemarin. Baca angka di `pratinjau_tutup_opname`
 sebelum menekan Tutup.
+
+## Kenapa clock out otomatisnya 8 jam untuk satu orang, 10 jam untuk yang lain (`0196`)
+
+> "astried clock out otomatis setelah 8 jam, sedangkan iko permadi setelah 10
+>  jam … apa karena beberapa orang memiliki multi BU sedangkan yang lain hanya
+>  BU Admin saja?"
+
+Bukan multi-BU, dan bukan orangnya. **Yang menentukan adalah setelan outlet
+tempat ia clock in.**
+
+Buktinya ada di data yang dilaporkan sendiri — satu orang, dua hari
+berturut-turut:
+
+| | outlet | masuk | ditutup | durasi |
+|---|---|---|---|---|
+| iko, 1 Des | Cibubur | 12.27 | 20.27 | **8 jam** |
+| iko, 2 Des | Central Kitchen | 06.20 | 16.20 | **10 jam** |
+
+Orang yang sama. Yang berbeda cuma outletnya. Pola yang sama berlaku untuk
+semua nama di layar itu: semua yang absen di Cibubur dapat 8 jam (Astried,
+Mayda, iko), semua yang di Central Kitchen dapat 10 (Seruni, iko).
+
+`tutup_presensi_tertinggal` membaca `setelan_presensi(r.outlet_id)` — outlet
+**fisik**, bukan `nbm_outlet_id`. Itu disengaja: yang menentukan sepanjang apa
+satu hari kerja adalah tempat orangnya benar-benar bekerja; outlet basis
+menentukan siapa yang **membayar**, dan itu pertanyaan yang berbeda.
+
+### Kenapa dugaan "multi-BU" muncul, dan itu salah layar
+
+Layar Setelan yang terbuka saat pertanyaannya muncul menampilkan outlet
+**Admin** dengan jam kerja standar **14** — dan 14 tidak muncul di mana pun
+pada rekap itu, karena tidak seorang pun clock in secara fisik di outlet
+Admin. Outlet Cibubur dan Central Kitchen ada di BU lain, dengan setelannya
+sendiri. Jadi layar yang sedang dibaca memang bukan layar yang menentukan.
+
+### Yang diperbaiki: bukan perilakunya, tapi cara melihatnya
+
+Jam keluarnya, pemicunya, dan seluruh aturannya **persis sama** dengan `0138`.
+Yang berubah hanya kalimatnya — dan sekarang kalimat itu ditulis di barisnya,
+bukan disembunyikan di tooltip:
+
+```
+⏱ otomatis
+ditutup setelah jam kerja standar 8 jam (setelan outlet Cibubur)
+```
+
+```
+⏱ otomatis
+ditutup di jam pulang shift Pagi (15:00)
+```
+
+Outlet yang belum punya setelan mengatakannya apa adanya ("bawaan sistem,
+outlet X belum diatur") — bukan menyebut angka tanpa asal-usul. Panel Setelan
+juga kini menyebut bahwa yang berlaku adalah setelan outlet **tempat absen**,
+bukan outlet basis.
+
+Tooltip lamanya hanya terbaca di desktop, dan hanya kalau kursornya kebetulan
+berhenti di situ; di HP ia tidak pernah terbaca sama sekali.
+
+### Tesnya menutup jalur "kebetulan benar"
+
+§3 memberi outlet basis angka yang mencolok berbeda (14) lalu **menuntut tidak
+satu pun baris ditutup pada 14 jam**. Tanpa pemeriksaan itu, 8 dan 10 bisa
+saja benar karena sebab lain, dan perubahan yang diam-diam memakai outlet
+basis tidak akan ketahuan.
+
+- [x] **Alasan tutup otomatis menyebut angkanya** (`0196`) — tes PGlite 5 bagian, satu orang dua outlet sebagai buktinya

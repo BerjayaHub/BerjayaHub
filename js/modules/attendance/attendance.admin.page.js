@@ -345,6 +345,11 @@ async function renderPresensiTab(container, businessUnitId) {
         Staff yang lupa menekan Kembali otomatis dianggap kembali <strong>2 jam</strong> sesudah mulai.
       </p>
       <p style="font-size:0.8rem;color:var(--color-text-muted);margin-top:8px">
+        <strong>Setelan ini milik OUTLET TEMPAT ORANGNYA CLOCK IN</strong> — bukan outlet basis NBM-nya.
+        Staff berbasis di satu outlet tapi hari itu bekerja di outlet lain akan memakai jam kerja standar
+        <em>outlet tempat ia absen</em>. Karena itu dua orang bisa punya durasi tutup otomatis yang berbeda
+        tanpa ada yang salah; angka &amp; asal setelannya ditulis di bawah penanda ⏱ pada baris rekapnya.
+        <br /><br />
         <strong>Clock out otomatis:</strong> sesi yang menggantung lebih lama dari batas di atas ditutup di
         <strong>jam pulang shift</strong> staff hari itu. Yang tidak punya shift terjadwal ditutup setelah
         <strong>jam kerja standar</strong>. Batas jamnya adalah <em>pemicu</em>, bukan jam pulangnya — jadi yang lupa
@@ -861,9 +866,27 @@ function rowHtml(r, outlet, pushAktif, petaIstirahat = new Map()) {
         // jam 5" terlihat sama persis — dan yang kedua adalah pertanyaan yang
         // justru perlu ditanyakan ke orangnya.
         r.auto_closed_at
-          ? `<div style="font-size:0.7rem;color:var(--color-warning,#8a5800)" title="${escapeHtml(
+          ? // ============ ALASANNYA DITULIS, BUKAN DISEMBUNYIKAN DI HOVER ============
+            //
+            // "⏱ otomatis" saja memunculkan pertanyaan yang tidak bisa
+            // dijawab dari layar ini: kenapa yang satu 8 jam dan yang lain
+            // 10? Jawabannya ada di `auto_closed_reason` sejak 0196 (angka +
+            // outlet setelannya), tapi selama ia cuma `title` ia tidak
+            // terbaca di HP sama sekali — dan di desktop hanya kalau orangnya
+            // kebetulan menghentikan kursor di situ.
+            //
+            // Yang ditampilkan cuma bagian sesudah tanda "—", supaya barisnya
+            // tidak mengulang kata "Lupa clock out" yang sudah jelas dari
+            // penanda ⏱.
+            `<div style="font-size:0.7rem;color:var(--color-warning,#8a5800)" title="${escapeHtml(
               r.auto_closed_reason ?? 'Ditutup otomatis'
-            )}">⏱ otomatis</div>`
+            )}">⏱ otomatis${
+              r.auto_closed_reason
+                ? `<br /><span style="color:var(--color-text-muted)">${escapeHtml(
+                    r.auto_closed_reason.split('—').pop().trim()
+                  )}</span>`
+                : ''
+            }</div>`
           : ''
       }</td>
       <td style="font-size:0.78rem">${
