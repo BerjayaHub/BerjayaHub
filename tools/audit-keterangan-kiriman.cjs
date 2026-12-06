@@ -151,14 +151,37 @@ if (picker) {
 const svc = baca('js/modules/dispatch/dispatch.service.js');
 if (svc) {
   const kode = bersih(svc, 'dispatch.service.js', ['export async function ubahDraftKiriman']);
-  const blok = kode.slice(kode.indexOf('export async function ubahDraftKiriman'), kode.indexOf('export async function hapusDraftKiriman'));
 
-  if (!/\.\.\.\(i\.keterangan === undefined \? \{\} : \{ keterangan: i\.keterangan \}\)/.test(blok)) {
-    salah(
-      'dispatch.service.js `ubahDraftKiriman`: keterangan tidak lagi diteruskan dengan benar. Dibuang = kotaknya di ' +
-        'layar draft terlihat bekerja tapi isinya tidak pernah sampai ke server; dikirim tanpa syarat = layar lain ' +
-        'menghapus keterangan orang lain tanpa ada yang tahu.'
-    );
+  // ============ DUA JALUR, DIPERIKSA TERPISAH ============
+  //
+  // Sejak 0195 ada DUA fungsi yang mengirim keterangan: `ubahDraftKiriman`
+  // (jalur lama, masih hidup untuk tab yang terbuka sebelum 0195) dan
+  // `ubahDraftKirimanRinci` (jalur baru, berbasis selisih).
+  //
+  // Versi pertama pemeriksaan ini memotong satu blok dari `ubahDraftKiriman`
+  // sampai `hapusDraftKiriman` — yang MEMUAT KEDUANYA — lalu mencari polanya
+  // sekali saja. Akibatnya salah satu jalur bisa dirusak seluruhnya dan audit
+  // tetap hijau, karena jalur yang lain masih mencocoki polanya. Sabotase
+  // membuktikannya: dua sabotase lolos.
+  const batas = {
+    ubahDraftKiriman: 'export async function ubahDraftKirimanRinci',
+    ubahDraftKirimanRinci: 'export async function hapusDraftKiriman'
+  };
+  for (const [nama, sesudah] of Object.entries(batas)) {
+    const i = kode.indexOf(`export async function ${nama}(`);
+    const j = kode.indexOf(sesudah);
+    if (i < 0) {
+      salah(`dispatch.service.js: \`${nama}\` tidak ada lagi — jalur yang dijaga audit ini hilang tanpa penggantinya diperiksa.`);
+      continue;
+    }
+    const blok = kode.slice(i, j < 0 ? kode.length : j);
+    if (!/\.\.\.\(i\.keterangan === undefined \? \{\} : \{ keterangan: i\.keterangan \}\)/.test(blok)) {
+      salah(
+        `dispatch.service.js \`${nama}\`: keterangan tidak lagi diteruskan dengan benar. Dibuang = kotaknya di ` +
+          'layar draft terlihat bekerja tapi isinya tidak pernah sampai ke server; dikirim tanpa syarat = layar lain ' +
+          'menghapus keterangan orang lain tanpa ada yang tahu.'
+      );
+    }
   }
 }
 

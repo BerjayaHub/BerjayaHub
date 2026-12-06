@@ -140,11 +140,22 @@ console.log('\nSABOTASE KLAIM "HANYA MEMBACA":');
 // Layar yang dikecualikan sebagai hanya-baca lalu menumbuhkan tombol simpan
 // adalah bentuk kegagalan yang sudah pernah terjadi di berkas ini. Yang
 // membacanya jadi yakin layar itu aman.
+// SASARANNYA BERGESER BERSAMA LAYARNYA, bukan dipertahankan apa adanya.
+//
+// Sampai 0196, dispatch.admin.page.js memang HANYA MEMBACA, dan sabotase di
+// sini menambahkan satu impor fungsi yang menulis untuk membuktikan klaim itu
+// diperiksa. Sejak 0197 layar itu benar-benar menulis (panel "Setelan Order
+// Sayur"), jadi klaimnya berubah menjadi "menulis, tapi dijaga sayaAdminBu()".
+//
+// Yang perlu dibuktikan sekarang adalah klaim yang BARU: penjaganya
+// benar-benar dipanggil, bukan cuma tertulis di alasan pengecualian. Jadi
+// panggilannya yang dicabut — persis cara penjaga diam-diam hilang di dunia
+// nyata: seseorang memindahkan satu blok dan lupa membawanya.
 sabotase(
-  'layar yang diklaim hanya-baca mulai mengimpor fungsi yang MENULIS',
+  'penjaga wewenang dicabut dari layar admin yang MENULIS, alasan pengecualiannya dibiarkan',
   DISPATCH,
-  "import { listDispatchesAdmin, listItemKirimanAdmin, DISPATCH_STATUS } from './dispatch.service.js';",
-  "import { listDispatchesAdmin, listItemKirimanAdmin, DISPATCH_STATUS, cancelStockOrder } from './dispatch.service.js';",
+  '  if (!(await sayaAdminBu(businessUnitId))) {',
+  '  if (false) {',
   AUDIT
 );
 

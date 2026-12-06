@@ -668,6 +668,11 @@ button.primary:active { transform: translateY(1px); }
 .badge-approved { background: #eaf5f0; color: #145c43; border-color: var(--color-primary); }
 .badge-rejected { background: #fdecec; color: #a12727; border-color: var(--color-danger); }
 .badge-cancelled { background: var(--color-bg); color: var(--color-text-muted); }
+/* Order sayur (0197): jalurnya BERBEDA, bukan cuma statusnya — barangnya
+   dibeli ke supplier, tidak diambil dari stok CK. Warnanya sengaja hijau
+   sayur dan bukan salah satu warna status di atas, supaya "jenis dokumen"
+   tidak terbaca sebagai "tahap yang sudah dilewati". */
+.badge-sayur { background: #eef7e8; color: #3d6b22; border-color: #7fae55; }
 
 /* Input nominal yang bisa diedit langsung di tabel (rekap NBM) */
 .nbm-total-input {

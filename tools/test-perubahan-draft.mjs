@@ -228,4 +228,75 @@ console.log('\n§K Selisih draft KIRIMAN — nol adalah jawaban');
   ok('§K argumen kosong tidak melempar');
 }
 
+// =====================================================================
+// §S ORDER SAYUR — keterangan per baris ikut dibandingkan (0198)
+// =====================================================================
+
+{
+  // Bawaannya TIDAK membawa kunci `keterangan` sama sekali. Itu yang menjaga
+  // order reguler: kunci yang ikut berarti "pakai nilai ini", dan nilai kosong
+  // akan menimpa kalimat yang bukan urusannya.
+  const d = susunPerubahan([{ product_id: 'a', qty: 1 }], [{ product_id: 'a', qty: 2 }]);
+  assert.deepEqual(d.ubah, [{ product_id: 'a', qty: 2 }]);
+  assert.equal('keterangan' in d.ubah[0], false);
+  ok('§S order reguler tidak pernah mengirim kunci keterangan');
+}
+
+{
+  // Keterangan berubah, jumlahnya TIDAK. Tanpa ini kalimat yang baru diketik
+  // tidak pernah sampai ke server, dan layarnya berbunyi "tidak ada yang
+  // berubah" tepat sesudah orangnya mengetiknya.
+  const d = susunPerubahan(
+    [{ product_id: 'a', qty: 3, keterangan: '' }],
+    [{ product_id: 'a', qty: 3, keterangan: 'yang matang' }],
+    { denganKeterangan: true }
+  );
+  assert.deepEqual(d.ubah, [{ product_id: 'a', qty: 3, keterangan: 'yang matang' }]);
+  ok('§S keterangan yang berubah ikut terkirim walau jumlahnya sama');
+}
+
+{
+  // Keterangan yang SENGAJA dihapus harus ikut, dengan kuncinya ada dan
+  // nilainya kosong — kalau barisnya tidak dikirim, kalimat lamanya hidup lagi.
+  const d = susunPerubahan(
+    [{ product_id: 'a', qty: 3, keterangan: 'yang matang' }],
+    [{ product_id: 'a', qty: 3, keterangan: '  ' }],
+    { denganKeterangan: true }
+  );
+  assert.deepEqual(d.ubah, [{ product_id: 'a', qty: 3, keterangan: '' }]);
+  ok('§S keterangan yang dihapus terkirim sebagai kunci kosong');
+}
+
+{
+  // Baris yang CUMA TERLIHAT di layar tidak ikut — inti seluruh berkas ini,
+  // dan ia harus tetap berlaku saat keterangannya ikut dibandingkan.
+  const d = susunPerubahan(
+    [
+      { product_id: 'a', qty: 3, keterangan: 'punya rekan' },
+      { product_id: 'b', qty: 1, keterangan: '' }
+    ],
+    [
+      { product_id: 'a', qty: 3, keterangan: 'punya rekan' },
+      { product_id: 'b', qty: 2, keterangan: 'yang muda' }
+    ],
+    { denganKeterangan: true }
+  );
+  assert.deepEqual(d.ubah, [{ product_id: 'b', qty: 2, keterangan: 'yang muda' }]);
+  assert.deepEqual(d.hapus, []);
+  ok('§S baris rekan yang tidak disentuh tetap tidak dikirim');
+}
+
+{
+  // Di draft ORDER, qty 0 berarti "tidak dipesan" — berbeda dari surat jalan.
+  // Keterangan tidak boleh mengubah aturan itu.
+  const d = susunPerubahan(
+    [{ product_id: 'a', qty: 3, keterangan: 'x' }],
+    [{ product_id: 'a', qty: 0, keterangan: 'x' }],
+    { denganKeterangan: true }
+  );
+  assert.deepEqual(d.ubah, []);
+  assert.deepEqual(d.hapus, ['a']);
+  ok('§S qty 0 tetap berarti hapus di draft order');
+}
+
 console.log(`\n${n} pemeriksaan selisih draft lolos. ✅`);

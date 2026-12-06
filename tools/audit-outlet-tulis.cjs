@@ -73,10 +73,18 @@ const PENGECUALIAN = {
   // Justru memakai `listOutletsSayaKelola()` di sini MERUGIKAN: admin outlet
   // kehilangan sisi lawan dari kirimannya sendiri — kiriman dari CK tidak bisa
   // disaring, dan rekapnya bolong tanpa satu pun tanda bahwa ada yang hilang.
+  //
+  // SEJAK 0197 LAYAR INI MENULIS — satu panel, dan alasannya diubah bukan
+  // ditambal: "hanyaBaca" yang dibiarkan `true` adalah persis kesalahan yang
+  // sudah pernah terjadi pada inventory.admin.page.js di atas.
   'dispatch/dispatch.admin.page.js': {
-    hanyaBaca: true,
+    // BUKAN hanyaBaca lagi. Panel "Setelan Order Sayur" menyimpan daftar
+    // sub-kategori; tulisannya berskala BU, bukan outlet, jadi
+    // `listOutletsSayaKelola` (yang berskala outlet) tetap bukan daftar yang
+    // tepat untuk dropdown saringan di layar ini.
+    hanyaBaca: false,
     alasan:
-      'Daftar outletnya hanya untuk saringan "dari/ke" + unduhan rekap. Satu-satunya aksi adalah bukaDokumen() yang membaca & mencetak surat jalan; pengiriman, penerimaan, dan revisinya ada di Staff App.'
+      'Daftar outletnya hanya untuk saringan "dari/ke" + unduhan rekap. Aksi atas DOKUMEN hanya bukaDokumen() yang membaca & mencetak; pengiriman, penerimaan, dan revisinya ada di Staff App. Satu panel MENULIS — Setelan Order Sayur (aturSubkategoriSayur, 0197) — tapi sasarannya setelan tingkat BU, bukan outlet mana pun, jadi daftar outlet di layar ini tidak menentukan apa yang bisa diubah; panelnya dijaga sayaAdminBu() dan ditegakkan is_bu_admin() di server.'
   }
 };
 
@@ -204,6 +212,23 @@ for (const file of daftarFile(MODUL)) {
   if (PENGECUALIAN[rel]) {
     dikecualikan++;
     periksaKlaimHanyaBaca(rel, file, PENGECUALIAN[rel]);
+    // ============ PENGECUALIAN "DIJAGA" IKUT DIBUKTIKAN ============
+    //
+    // `hanyaBaca: false` berarti alasannya mengaku: "layar ini MENULIS, tapi
+    // tulisannya berskala BU dan dijaga `sayaAdminBu()`". Sampai sekarang
+    // pengakuan itu dipercaya begitu saja — satu `continue` dan tidak ada
+    // yang memeriksanya.
+    //
+    // Jadi penjaganya bisa dicabut dari layarnya besok dan audit ini tetap
+    // hijau, karena alasan di berkas INI masih menyebutkannya. Itu bentuk
+    // kegagalan yang sudah pernah terjadi di sini: alasan yang benar saat
+    // ditulis, lalu basi tanpa suara.
+    if (PENGECUALIAN[rel].hanyaBaca === false && !PANGGIL_PENJAGA.test(isi)) {
+      console.error(`✗ js/modules/${rel}`);
+      console.error('  Dikecualikan sebagai "menulis tapi DIJAGA", tapi tidak satu pun penjaga (sayaAdminBu / listOutletsSayaKelola / amISuperAdmin) benar-benar DIPANGGIL di layarnya.');
+      console.error('  Pasang penjaganya, atau ubah alasannya di tools/audit-outlet-tulis.cjs.');
+      masalah++;
+    }
     continue;
   }
   // ============ DUA PENJAGA, DUA SKALA ============

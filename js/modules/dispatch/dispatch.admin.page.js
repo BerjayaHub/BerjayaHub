@@ -1,8 +1,15 @@
-import { listDispatchesAdmin, listItemKirimanAdmin, DISPATCH_STATUS } from './dispatch.service.js';
+import {
+  listDispatchesAdmin,
+  listItemKirimanAdmin,
+  DISPATCH_STATUS,
+  listSubkategoriSayur,
+  aturSubkategoriSayur
+} from './dispatch.service.js';
 import { bukaDokumen } from './dokumen-ui.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { monthRangeWIB, isoFrom, isoTo } from '../../core/dates.js';
 import { listMyOutlets } from '../../core/my-outlets.js';
+import { sayaAdminBu } from '../../core/base-scope.js';
 import { exportSheetsXLSX } from '../../core/xlsx.js';
 import { exportTablePDF } from '../../core/pdf.js';
 import { toast } from '../../core/ui.js';
@@ -49,13 +56,122 @@ export async function renderDispatchAdminPage(container, { businessUnitId }) {
       </span>
     </div>
 
+    <!-- ============ SETELAN ORDER SAYUR (0197) ============
+
+         Di sini, bukan di Master Produk. Yang disetel bukan sifat produknya
+         melainkan JALUR PENGADAANNYA — bahan mana yang dibelikan CK ke
+         supplier, bukan diambil dari stoknya. Itu keputusan modul Pengiriman,
+         dan tempat orang mencarinya adalah layar tempat ordernya hidup.
+
+         Daftarnya SENGAJA tidak hardcode di kode layar. "Bahan Kitchen /
+         fresh food" benar hari ini; begitu ada "sayur beku" atau "buah",
+         saringan yang ditulis di JS akan membuat Admin BU menambah
+         sub-kategori lalu tidak melihat apa pun berubah. -->
+    <div class="inline-card" id="dp-sayur-panel" style="margin-top:10px">
+      <h3 style="margin:0 0 6px">🥬 Setelan Order Sayur</h3>
+      <p class="report-note" style="margin:0 0 10px">
+        Bahan yang boleh masuk <strong>Order Sayur</strong> outlet — yaitu yang <strong>dibelikan CK ke
+        supplier</strong>, bukan diambil dari stok CK. Isi dengan nama <strong>sub-kategori</strong> produk,
+        dipisah koma. Huruf besar/kecil tidak dibedakan.
+        <br /><br />
+        Daftar ini juga dijaga di sisi server: bahan di luar sub-kategori ini <strong>ditolak</strong> walau
+        layarnya ditembus. Mengosongkan daftar berarti <strong>mematikan</strong> fitur Order Sayur di BU ini.
+      </p>
+      <div class="field" style="max-width:520px">
+        <label>Sub-kategori (pisah dengan koma)</label>
+        <input type="text" id="dp-sayur-sub" placeholder="mis. fresh food, sayur, buah" />
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="primary" id="dp-sayur-simpan" style="max-width:200px">Simpan Daftar</button>
+        <span id="dp-sayur-info" style="font-size:0.8rem;color:var(--color-text-muted)"></span>
+      </div>
+      <p class="error-text" id="dp-sayur-error"></p>
+    </div>
+
     <div id="dp-result"></div>
   `;
+  await pasangSetelanSayur(container, businessUnitId);
   const go = () => load(container, businessUnitId);
   container.querySelector('#dp-go').addEventListener('click', go);
   container.querySelector('#dp-xlsx').addEventListener('click', sekaliJalan(() => unduh(container, businessUnitId, 'xlsx'), { teks: 'Menyiapkan…' }));
   container.querySelector('#dp-pdf').addEventListener('click', sekaliJalan(() => unduh(container, businessUnitId, 'pdf'), { teks: 'Menyiapkan…' }));
   await go();
+}
+
+/**
+ * Kotak sub-kategori Order Sayur: muat nilai sekarang, simpan yang baru.
+ *
+ * JUMLAH PRODUK YANG KENA SELALU DISEBUT — dan itu seluruh gunanya fungsi ini
+ * di luar menyimpan teks. Admin mengetik "fresh food" lalu menyimpan; tanpa
+ * angka itu, satu-satunya cara ia tahu daftarnya kena bahan yang benar adalah
+ * menelepon outlet dan menyuruhnya membuka Order Sayur. Salah ketik
+ * ("freshfood") menyimpan dengan sukses dan menghasilkan daftar kosong di
+ * tangan staff, berjam-jam kemudian, tanpa satu pun galat.
+ */
+async function pasangSetelanSayur(container, businessUnitId) {
+  const kotak = container.querySelector('#dp-sayur-sub');
+  const panel = container.querySelector('#dp-sayur-panel');
+  const info = container.querySelector('#dp-sayur-info');
+  const galat = container.querySelector('#dp-sayur-error');
+  if (!kotak) return;
+
+  // ============ PANELNYA HILANG UNTUK YANG TIDAK BOLEH MENYIMPANNYA ============
+  //
+  // `atur_subkategori_sayur` menolak siapa pun selain admin BU (0197), jadi
+  // datanya sudah aman tanpa pemeriksaan di sini. Yang tidak aman adalah
+  // WAKTU orangnya: admin outlet mengetik daftarnya, menekan Simpan, dan baru
+  // di situ tahu ia tidak berhak. Tombol yang dipastikan gagal lebih buruk
+  // daripada tidak ada tombol.
+  //
+  // `sayaAdminBu` gagal = false (lihat base-scope.js): untuk pertanyaan
+  // tentang wewenang, keraguan menutup.
+  if (!(await sayaAdminBu(businessUnitId))) {
+    if (panel) panel.remove();
+    return;
+  }
+
+  const tampilkan = (hasil) => {
+    const jumlah = Number(hasil?.produk ?? hasil?.jumlahProduk ?? 0);
+    const daftar = Array.isArray(hasil?.daftar) ? hasil.daftar : [];
+    if (!daftar.length) {
+      info.textContent = 'Daftar kosong — fitur Order Sayur mati di BU ini.';
+      return;
+    }
+    // Nol DISEBUT sebagai masalah, bukan dibiarkan terbaca sebagai "0 produk".
+    info.textContent = jumlah
+      ? `${daftar.length} sub-kategori, mencakup ${jumlah} bahan.`
+      : `${daftar.length} sub-kategori, tapi TIDAK ada bahan yang cocok — periksa ejaannya di Master Produk.`;
+    info.style.color = jumlah ? 'var(--color-text-muted)' : 'var(--color-danger)';
+  };
+
+  try {
+    const awal = await listSubkategoriSayur(businessUnitId);
+    kotak.value = (awal ?? []).join(', ');
+    // Jumlah produknya belum diketahui sebelum disimpan sekali: yang
+    // memulangkannya adalah `atur_subkategori_sayur`. Dibiarkan kosong, BUKAN
+    // ditulis "0 bahan" — angka yang salah lebih buruk daripada tidak ada.
+    info.textContent = (awal ?? []).length ? `${awal.length} sub-kategori tersimpan.` : 'Belum disetel.';
+  } catch (error) {
+    galat.textContent = `Daftar sub-kategori gagal dimuat: ${error.message ?? error}. Jangan menyimpan sebelum ini berhasil — kotak yang kosong akan MENGHAPUS daftar yang sudah ada.`;
+  }
+
+  container.querySelector('#dp-sayur-simpan')?.addEventListener(
+    'click',
+    sekaliJalan(async () => {
+      galat.textContent = '';
+      const daftar = kotak.value
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      try {
+        const hasil = await aturSubkategoriSayur(businessUnitId, daftar);
+        tampilkan(hasil);
+        toast('Daftar sub-kategori Order Sayur disimpan.', 'success');
+      } catch (error) {
+        galat.textContent = error.message ?? 'Gagal menyimpan daftar.';
+      }
+    })
+  );
 }
 
 /** Saringan yang sedang aktif — dibaca SEKALI, dipakai daftar & unduhan. */

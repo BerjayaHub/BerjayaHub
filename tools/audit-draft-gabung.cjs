@@ -109,13 +109,18 @@ if (mig) {
 // ---------------------------------------------------------------
 const murni = baca('js/modules/dispatch/perubahan-draft.js');
 if (murni) {
-  const kode = bersih(murni, 'perubahan-draft.js', ['export function susunPerubahan']);
+  const kode = bersih(murni, 'perubahan-draft.js', ['const berubah = denganKeterangan']);
 
   for (const f of ['susunPerubahan', 'pesanGabung']) {
     if (!new RegExp(`export function ${f}\\(`).test(kode)) salah(`perubahan-draft.js: \`${f}\` tidak diekspor.`);
   }
   // INTI: hanya yang BERBEDA yang dikirim.
-  if (!/if \(lama\.get\(id\) !== qty\) ubah\.push/.test(kode)) {
+  //
+  // Bentuknya berubah di 0198 (keterangan ikut dibandingkan untuk order
+  // sayur), jadi yang diperiksa adalah PERBANDINGANNYA, bukan satu baris kode
+  // tertentu: `l.qty !== b.qty` harus tetap menjadi syarat ikut-terkirim, dan
+  // `continue` yang membuang baris yang tidak berubah harus tetap ada.
+  if (!/l\.qty !== b\.qty/.test(kode) || !/if \(!berubah\) continue;/.test(kode)) {
     salah(
       'perubahan-draft.js: seluruh baris di layar ikut dikirim, bukan hanya yang berubah. Baris yang cuma TERLIHAT ' +
         'akan mengembalikan nilai lamanya ke baris yang baru saja diubah HP sebelah — bug yang sama, pindah ke ' +
@@ -143,19 +148,43 @@ const svc = baca('js/modules/dispatch/dispatch.service.js');
 if (svc) {
   const kode = bersih(svc, 'dispatch.service.js', ['export async function ubahDraftOrder']);
   if (!/rpc\('ubah_draft_order'/.test(kode)) salah('dispatch.service.js: RPC `ubah_draft_order` tidak pernah dipanggil.');
-  if (!/p_hapus: hapus \?\? \[\]/.test(kode)) {
-    salah('dispatch.service.js: `p_hapus` tidak selalu dikirim sebagai larik — kunci yang hilang membuat PostgREST tidak menemukan fungsinya.');
+
+  // ============ DIPERIKSA DI DALAM FUNGSINYA, BUKAN DI SELURUH BERKAS ============
+  //
+  // `p_hapus: hapus ?? []` muncul DUA kali sejak 0195: di `ubahDraftOrder` dan
+  // di `ubahDraftKirimanRinci`. Mencarinya di seluruh berkas berarti satu
+  // kemunculan sudah cukup untuk hijau — jadi jalur order bisa dirusak
+  // seluruhnya sementara jalur kiriman menutupinya. Sabotase membuktikannya:
+  // polanya dicabut dari `ubahDraftOrder` dan audit ini tetap tenang.
+  const iOrd = kode.indexOf('export async function ubahDraftOrder(');
+  const jOrd = kode.indexOf('\nexport ', iOrd + 1);
+  const blokOrd = iOrd < 0 ? '' : kode.slice(iOrd, jOrd < 0 ? kode.length : jOrd);
+  if (!blokOrd) {
+    salah('dispatch.service.js: `ubahDraftOrder` tidak ada lagi — jalur yang dijaga audit ini hilang.');
+  } else if (!/p_hapus: hapus \?\? \[\]/.test(blokOrd)) {
+    salah('dispatch.service.js `ubahDraftOrder`: `p_hapus` tidak selalu dikirim sebagai larik — kunci yang hilang membuat PostgREST tidak menemukan fungsinya.');
   }
 }
 
 const page = baca('js/modules/dispatch/dispatch.page.js');
 if (page) {
-  const kode = bersih(page, 'dispatch.page.js', ['susunPerubahan(isiAwal, newItems)']);
+  const kodePenuh = bersih(page, 'dispatch.page.js', ['susunPerubahan(isiAwal, newItems,']);
+
+  // HANYA BAGIAN ORDER DARI LAYAR INI.
+  //
+  // Sejak 0195 draft KIRIMAN memakai modul & kalimat yang sama
+  // (`pesanGabung`, `susunPerubahanKiriman`), jadi memeriksa seluruh berkas
+  // membuat jalur kiriman menutupi jalur order yang sudah dirusak — dan
+  // sebaliknya. Yang dijaga audit ini adalah draft ORDER.
+  const iOrd = kodePenuh.indexOf('.btn-edit-order');
+  const jOrd = kodePenuh.indexOf('async function renderIncomingOrders');
+  const kode = iOrd < 0 ? '' : kodePenuh.slice(iOrd, jOrd < 0 ? kodePenuh.length : jOrd);
+  if (!kode) salah('dispatch.page.js: panel edit order (`.btn-edit-order`) tidak ketemu — audit ini kehilangan sasarannya.');
 
   if (!/const isiAwal = items\.map/.test(kode)) {
     salah('dispatch.page.js: isi saat panel dibuka tidak disimpan — tidak ada pembanding, jadi selisihnya tidak bisa dihitung.');
   }
-  if (!/susunPerubahan\(isiAwal, newItems\)/.test(kode)) {
+  if (!/susunPerubahan\(isiAwal, newItems[,)]/.test(kode)) {
     salah('dispatch.page.js: layar tidak menghitung selisih sebelum menyimpan.');
   }
   if (!/await ubahDraftOrder\(\{/.test(kode)) {

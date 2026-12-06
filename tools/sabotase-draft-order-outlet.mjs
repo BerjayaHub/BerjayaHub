@@ -19,11 +19,15 @@ const P = (rel) => path.join(AKAR, rel);
 const MURNI = 'js/modules/dispatch/draft-outlet.js';
 const HAL = 'js/modules/dispatch/dispatch.page.js';
 const MIG = 'supabase/migrations/0111_draft_order_ck.sql';
+// Indeks uniknya DIGANTI di 0197 (ber-`jenis`), jadi yang hidup hari ini ada
+// di berkas itu. Merusak 0111 saja tidak lagi membuktikan apa pun: untuk
+// database baru, jaminannya datang dari 0197.
+const MIG197 = 'supabase/migrations/0197_order_sayur_jalur_supplier.sql';
 const CSS = 'css/styles.css';
 const SVC = 'js/modules/dispatch/dispatch.service.js';
 
 const asli = new Map();
-for (const rel of [MURNI, HAL, MIG, CSS, SVC]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MURNI, HAL, MIG, MIG197, CSS, SVC]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 // ============ JEJAK "SABOTASE SEDANG TERPASANG" ============
 //
@@ -128,10 +132,22 @@ const AUDIT = 'tools/audit-draft-order-outlet.cjs';
 console.log('\n== Jaminan 0111 yang disandari seluruh fitur ini ==');
 
 sabotase(
-  'indeks unik "satu draft per outlet" dilepas — dua nomor draft jadi mungkin lagi',
-  MIG,
-  /create unique index if not exists stock_orders_satu_draft\n  on stock_orders\(from_outlet_id, to_outlet_id\) where status = 'draft';/,
+  'indeks unik "satu draft per outlet-tujuan-jenis" dilepas — dua nomor draft jadi mungkin lagi',
+  MIG197,
+  `create unique index if not exists stock_orders_satu_draft_per_jenis
+  on stock_orders(from_outlet_id, to_outlet_id, jenis) where status = 'draft';`,
   '',
+  AUDIT
+);
+
+// Indeks yang MASIH ADA tapi kehilangan satu syaratnya adalah bentuk kegagalan
+// yang lebih halus daripada indeks yang hilang: ia tetap terbaca sebagai
+// jaminan oleh siapa pun yang membacanya cepat.
+sabotase(
+  'indeks uniknya berhenti parsial — order yang sudah dikirim ikut terhitung, outlet tidak bisa memesan lagi',
+  MIG197,
+  "  on stock_orders(from_outlet_id, to_outlet_id, jenis) where status = 'draft';",
+  '  on stock_orders(from_outlet_id, to_outlet_id, jenis);',
   AUDIT
 );
 
@@ -318,8 +334,11 @@ sabotase(
 sabotase(
   '`to_outlet_id` berhenti diambil — tujuan draft tidak punya sumber untuk dikunci',
   SVC,
-  "'id, code, status, notes, reject_reason, created_at, handled_at, edited_at, to_outlet_id, ' +",
-  "'id, code, status, notes, reject_reason, created_at, handled_at, edited_at, ' +",
+  // `jenis` masuk ke daftar kolom ini di 0197. Yang disabotase tetap sama:
+  // `to_outlet_id` dicabut, sehingga tujuan draft tidak punya sumber untuk
+  // dikunci dan layar terpaksa menawarkan dropdown CK lagi.
+  "'id, code, status, jenis, notes, reject_reason, created_at, handled_at, edited_at, to_outlet_id, ' +",
+  "'id, code, status, jenis, notes, reject_reason, created_at, handled_at, edited_at, ' +",
   AUDIT
 );
 

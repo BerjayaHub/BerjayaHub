@@ -72,9 +72,13 @@ export function createItemPicker(
     // HANYA mengisi yang masih kosong — keterangan pengirim bukan milik
     // penerima. Kalimat yang salah ikut tercetak dan terkunci di sana.
     //
-    // Mati untuk pemakai lain picker ini: order dan nota tidak punya konsep
-    // keterangan per baris, dan kotak yang tidak pernah dibaca siapa pun cuma
-    // menambah lebar baris di layar HP.
+    // Mati untuk pemakai lain picker ini: nota dan order REGULER tidak punya
+    // konsep keterangan per baris, dan kotak yang tidak pernah dibaca siapa pun
+    // cuma menambah lebar baris di layar HP.
+    //
+    // Satu pengecualian sejak 0198: ORDER SAYUR menyalakannya. Di sana
+    // kalimat per barisnya ("yang matang", "pisang kepok") justru yang
+    // menentukan barangnya benar, dan ia ikut ke teks WhatsApp supplier.
     kolomKeterangan = false,
     // Kotak pencarian nama bahan di atas barisnya.
     //

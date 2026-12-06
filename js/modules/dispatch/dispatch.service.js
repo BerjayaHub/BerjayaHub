@@ -84,10 +84,56 @@ export async function siapkanOrderJadiDraft({ orderId, items, notes }) {
  * tidak menambahkan penjagaan "sudah ada belum" sendiri yang justru bisa
  * berbeda hasilnya dari yang di server.
  */
-export async function ambilAtauBuatDraftOrder({ fromOutlet, toOutlet }) {
-  const { data, error } = await supabase.rpc('buat_atau_ambil_draft_order', { p_from: fromOutlet, p_to: toOutlet });
+export async function ambilAtauBuatDraftOrder({ fromOutlet, toOutlet, jenis = 'reguler' }) {
+  // `p_jenis` SELALU dikirim, termasuk untuk order reguler.
+  //
+  // Sejak 0197 fungsinya bertanda tangan tiga parameter dengan default.
+  // Mengirimnya eksplisit membuat pemanggilan ini tidak bergantung pada
+  // resolusi default PostgREST — dan kalau suatu saat defaultnya dicabut,
+  // yang gagal adalah SQL-nya, bukan diam-diam membuat draft jenis lain.
+  const { data, error } = await supabase.rpc('buat_atau_ambil_draft_order', {
+    p_from: fromOutlet,
+    p_to: toOutlet,
+    p_jenis: jenis
+  });
   if (error) throw error;
   return data;
+}
+
+/**
+ * Bahan yang boleh masuk Order Sayur di BU ini (0197).
+ *
+ * Dibaca dari server lewat `produk_sayur`, BUKAN disaring di layar dari
+ * daftar produk yang sudah ada. Penyaring layar dan penjaga server yang
+ * menghitung sendiri-sendiri cepat atau lambat menyimpang — dan yang
+ * terlihat bukan "aturannya berbeda", melainkan bahan yang muncul di
+ * dropdown lalu ditolak saat disimpan.
+ */
+export async function listProdukSayur(businessUnitId) {
+  const { data, error } = await supabase.rpc('produk_sayur', { p_bu: businessUnitId });
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Sub-kategori yang dianggap sayur di BU ini. */
+export async function listSubkategoriSayur(businessUnitId) {
+  const { data, error } = await supabase
+    .from('order_sayur_subkategori')
+    .select('subcategory')
+    .eq('business_unit_id', businessUnitId)
+    .order('subcategory');
+  if (error) throw error;
+  return (data ?? []).map((r) => r.subcategory);
+}
+
+/** ADMIN BU. Ganti seluruh daftar sub-kategori sayur. */
+export async function aturSubkategoriSayur(businessUnitId, daftar) {
+  const { data, error } = await supabase.rpc('atur_subkategori_sayur', {
+    p_bu: businessUnitId,
+    p_daftar: daftar ?? []
+  });
+  if (error) throw error;
+  return data ?? { jumlah: 0, daftar: [], produk: 0 };
 }
 
 /** Kirim draft ke CK. Sesudah ini isinya terkunci. */
@@ -126,7 +172,14 @@ export async function updateStockOrder({ orderId, items, notes }) {
 export async function ubahDraftOrder({ orderId, ubah, hapus, notes }) {
   const { data, error } = await supabase.rpc('ubah_draft_order', {
     p_order: orderId,
-    p_ubah: (ubah ?? []).map((i) => ({ product_id: i.product_id, qty: i.qty })),
+    // Kunci `keterangan` diteruskan HANYA kalau pemanggilnya menyertakannya.
+    // Di server (0198) kunci yang tidak ada berarti "jangan sentuh", jadi PWA
+    // yang cuma mengubah jumlah tidak menghapus catatan rekannya.
+    p_ubah: (ubah ?? []).map((i) => ({
+      product_id: i.product_id,
+      qty: i.qty,
+      ...('keterangan' in i ? { keterangan: i.keterangan } : {})
+    })),
     p_hapus: hapus ?? [],
     // `null` berarti "tidak menyentuh catatan" — bukan "kosongkan". HP yang
     // tidak mengubah catatan tidak boleh menghapus catatan orang lain.
@@ -151,7 +204,11 @@ export async function listIncomingOrders(outletIds) {
   if (!outletIds?.length) return [];
   const { data, error } = await supabase
     .from('stock_orders')
-    .select('id, code, notes, created_at, from_outlet:outlets!from_outlet_id(name), to_outlet:outlets!to_outlet_id(name), user_profiles!created_by(full_name)')
+    // `jenis` ikut sejak 0197: CK harus bisa MEMBEDAKAN order sayur (dibelikan
+    // ke supplier) dari order reguler (diambil dari stoknya sendiri) sebelum
+    // membukanya. Tanpa kolom itu di daftar, pemilahan yang hendak dihapus
+    // fitur ini kembali ke tangan CK — cuma pindah tempat.
+    .select('id, code, jenis, notes, created_at, from_outlet:outlets!from_outlet_id(name), to_outlet:outlets!to_outlet_id(name), user_profiles!created_by(full_name)')
     .eq('status', 'open')
     .in('to_outlet_id', outletIds)
     .order('created_at', { ascending: false });
@@ -183,7 +240,7 @@ export async function listMyOrders(outletIds, { dateFrom, dateTo, limit = 300 } 
       // lagi dari dropdown — dan memilih CK yang BERBEDA membuat nomor order
       // kedua yang sah menurut indeks unik 0111 (yang per pasangan
       // outlet-CK). Persis dobel order yang hendak dicegah.
-      'id, code, status, notes, reject_reason, created_at, handled_at, edited_at, to_outlet_id, ' +
+      'id, code, status, jenis, notes, reject_reason, created_at, handled_at, edited_at, to_outlet_id, ' +
         'pembuat:user_profiles!created_by(full_name), editor:user_profiles!edited_by(full_name), ' +
         'from_outlet:outlets!from_outlet_id(name), to_outlet:outlets!to_outlet_id(name)'
     )
@@ -200,7 +257,9 @@ export async function listMyOrders(outletIds, { dateFrom, dateTo, limit = 300 } 
 export async function getOrderItems(orderId) {
   const { data, error } = await supabase
     .from('stock_order_items')
-    .select('id, qty, product_id, products(name, base_unit)')
+    // `keterangan` ikut sejak 0198: di order sayur, kalimat itulah yang
+    // menentukan barangnya benar, dan ia harus sampai ke teks WhatsApp supplier.
+    .select('id, qty, keterangan, product_id, products(name, base_unit)')
     .eq('order_id', orderId);
   if (error) throw error;
   return data ?? [];

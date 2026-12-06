@@ -61,7 +61,7 @@ function petaQty(baris) {
     // tidak memesannya. (Berbeda dengan surat jalan, tempat "diminta 10,
     // dikirim 0" adalah jawaban — lihat 0132.)
     if (q === null || q <= 0) continue;
-    if (!peta.has(id)) peta.set(id, q);
+    if (!peta.has(id)) peta.set(id, { qty: q, keterangan: teks(b?.keterangan).trim() });
   }
   return peta;
 }
@@ -77,15 +77,35 @@ function petaQty(baris) {
  *   adaPerubahan: boolean
  * }}
  */
-export function susunPerubahan(awal, sekarang) {
+export function susunPerubahan(awal, sekarang, { denganKeterangan = false } = {}) {
   const lama = petaQty(awal);
   const baru = petaQty(sekarang);
 
   const ubah = [];
-  for (const [id, qty] of baru) {
+  for (const [id, b] of baru) {
+    const l = lama.get(id);
     // HANYA yang berbeda. Baris yang nilainya sama persis dengan saat dimuat
     // tidak ikut — lihat catatan panjang di kepala berkas.
-    if (lama.get(id) !== qty) ubah.push({ product_id: id, qty });
+    //
+    // `denganKeterangan` MENAMBAH satu hal yang dibandingkan, bukan mengubah
+    // yang sudah ada. Order reguler tidak punya kotak keterangan di layarnya,
+    // jadi membandingkannya di sana berarti membandingkan dua string kosong —
+    // benar, tapi juga berarti setiap baris order reguler mulai membawa kunci
+    // `keterangan` ke server dan menimpa kolom yang tidak pernah diisi
+    // siapa pun. Sengaja harus diminta.
+    const berubah = denganKeterangan
+      ? !l || l.qty !== b.qty || l.keterangan !== b.keterangan
+      : !l || l.qty !== b.qty;
+    if (!berubah) continue;
+    ubah.push(
+      denganKeterangan
+        ? // Kunci `keterangan` SELALU ikut saat barisnya dikirim: server
+          // membedakan kunci yang ADA (pakai nilainya, termasuk kosong) dari
+          // yang TIDAK ADA (pertahankan yang lama) — 0198. Mengirimnya tanpa
+          // kunci itu membuat keterangan yang sengaja dihapus hidup lagi.
+          { product_id: id, qty: b.qty, keterangan: b.keterangan }
+        : { product_id: id, qty: b.qty }
+    );
   }
 
   const hapus = [];

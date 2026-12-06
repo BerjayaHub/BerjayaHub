@@ -28,6 +28,7 @@ import {
   DISPATCH_STATUS,
   updateStockOrder,
   ubahDraftOrder,
+  listProdukSayur,
   ambilAtauBuatDraftOrder,
   kirimDraftOrder,
   siapkanOrderJadiDraft,
@@ -40,6 +41,7 @@ import {
 } from './dispatch.service.js';
 import { buildSuratJalanPDF, suratJalanWaText } from './dispatch-pdf.js';
 import { susunPerubahan, susunPerubahanKiriman, pesanGabung } from './perubahan-draft.js';
+import { orderSayurWaText, ringkasOrderSayur, catatanOrderSayur } from './pesan-order-sayur.js';
 import { listMyOutlets, PESAN_TANPA_OUTLET } from '../../core/my-outlets.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { bukaDokumen } from './dokumen-ui.js';
@@ -75,6 +77,22 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
   // Order & pengiriman BAHAN: menu (produk jadi) sengaja tidak ditampilkan
   // supaya tidak membingungkan staff.
   const stockProducts = products.filter((p) => p.is_active !== false && p.product_type !== 'finished');
+  // DAFTAR BAHAN SAYUR DIAMBIL DARI SERVER, BUKAN DISARING DI SINI.
+  //
+  // Saringannya ("kategori Bahan Kitchen, sub-kategori fresh food") memang bisa
+  // ditulis dalam satu baris filter di layar — dan itu akan membuat daftar
+  // sub-kategorinya hardcode, persis yang diminta untuk TIDAK terjadi. Admin BU
+  // yang menambah sub-kategori "sayur beku" lalu tidak melihat apa pun berubah
+  // adalah setelan yang berpura-pura bekerja.
+  //
+  // `produk_sayur()` (0197) membacanya dari `order_sayur_subkategori`, jadi
+  // satu-satunya sumber kebenarannya ada di database — dan trigger di sisi
+  // server menolak bahan di luar daftar itu walau layarnya ditembus.
+  let cacheProdukSayur = null;
+  async function produkSayur() {
+    if (!cacheProdukSayur) cacheProdukSayur = await listProdukSayur(businessUnitId);
+    return cacheProdukSayur;
+  }
   const outletsById = new Map(allOutlets.map((o) => [o.id, o]));
   const ckOutlets = allOutlets.filter((o) => o.outlet_role === 'central_kitchen');
   const myOutlets = await listMyOutlets(businessUnitId, allOutlets);
@@ -444,6 +462,66 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
     await muat();
   }
 
+  /**
+   * Tombol "Kirim via WhatsApp" — HANYA pada order jenis sayur.
+   *
+   * Di order reguler tombol ini tidak punya penerima: barangnya diambil dari
+   * stok CK, tidak ada supplier yang perlu dikabari. Tombol yang muncul di
+   * mana-mana lalu menghasilkan teks yang tidak ada gunanya akan membuat yang
+   * di order sayur ikut tidak dipercaya.
+   *
+   * Muncul di SEMUA status, bukan cuma draft. Yang meneruskannya ke supplier
+   * adalah CK sesudah ordernya dikirim — kalau tombolnya hilang begitu
+   * statusnya berpindah, justru hilang tepat saat dipakai.
+   */
+  function tombolWaSayur(o) {
+    if (o?.jenis !== 'sayur') return '';
+    return `<button class="btn-wa-sayur" data-id="${o.id}" data-code="${esc(o.code ?? '')}"
+      data-outlet="${esc(o.from_outlet?.name ?? o.to_outlet?.name ?? '')}"
+      data-tanggal="${esc(o.created_at ?? '')}" data-catatan="${esc(o.notes ?? '')}">📲 Kirim via WhatsApp</button>`;
+  }
+
+  /**
+   * Buka dialog bagikan dengan teks order sayur.
+   *
+   * Isinya diambil ULANG dari server saat tombolnya ditekan, bukan dari daftar
+   * yang sedang tergambar: antara layar dimuat dan tombol ditekan, rekan di HP
+   * lain bisa menambah barang — dan teks yang kurang satu baris akan sampai ke
+   * supplier tanpa ada yang tahu ada yang hilang.
+   */
+  async function bukaWaSayur(btn) {
+    let items;
+    try {
+      items = await getOrderItems(btn.dataset.id);
+    } catch (error) {
+      toast(error.message ?? 'Gagal memuat isi order.', 'error');
+      return;
+    }
+    const baris = items.map((it) => ({
+      nama: it.products?.name,
+      qty: it.qty,
+      satuan: it.products?.base_unit,
+      catatan: it.keterangan
+    }));
+    const ringkas = ringkasOrderSayur(baris);
+    const peringatan = catatanOrderSayur(ringkas);
+    const teks = orderSayurWaText({
+      kode: btn.dataset.code,
+      outlet: btn.dataset.outlet,
+      tanggal: btn.dataset.tanggal ? fmtDateTime(btn.dataset.tanggal) : '',
+      catatan: btn.dataset.catatan,
+      items: baris
+    });
+    await shareDialog({
+      title: `Order Sayur ${btn.dataset.code || ''}`.trim(),
+      // Peringatannya DI SINI, sebelum teksnya berangkat — bukan di layar
+      // sebelumnya. Satuan yang hilang baru ketahuan salah saat barangnya
+      // sampai, sudah dibeli dan sudah dibayar.
+      helper: [`${ringkas.item} barang.`, ...peringatan].join(' '),
+      defaultMessage: teks
+    });
+  }
+
   // ---- Tab: Order ke Central Kitchen (outlet non-CK) ----
   async function renderOrderTab(box) {
     const outlet = outletsById.get(state.outletId);
@@ -466,6 +544,12 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
     // untuk satu dokumen, bukan untuk seluruh daftar.
     const isiDraft = keadaanOrder.draft ? await getOrderItems(keadaanOrder.draft.id).catch(() => null) : null;
     const pesanDraft = pesanKeadaan(keadaanOrder, { jumlahBaris: isiDraft ? isiDraft.length : null });
+
+    // Draft SAYUR dicari terpisah. `keadaanOrderKeCk` menganggap draft apa pun
+    // sebagai draft order reguler; sejak 0197 keduanya hidup berdampingan, dan
+    // menyatukannya akan membuat kartu reguler mengaku sudah punya draft
+    // padahal yang ada cuma draft sayur.
+    const keadaanSayur = { draft: myOrders.find((o) => o.status === 'draft' && o.jenis === 'sayur') ?? null };
 
     box.innerHTML = `
       <div class="inline-card" style="max-width:640px">
@@ -530,6 +614,41 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         }
       </div>
       ${
+        // ============ ORDER SAYUR: KARTU TERSENDIRI ============
+        //
+        // Dipisah dari order reguler, bukan dijadikan centang di dalamnya.
+        // Yang dipindahkan fitur ini adalah KEPUTUSAN "mana yang dibelikan ke
+        // supplier" — dari kepala orang CK ke tangan outlet yang memesannya.
+        // Keputusan itu harus terlihat sebagai dokumen yang berbeda sejak
+        // awal; satu centang di pojok form yang sama akan terlewat, dan
+        // pemilahan kembali jatuh ke CK.
+        ckChoices.length
+          ? `<div class="inline-card" style="max-width:640px;margin-top:14px">
+               <h3 style="margin-top:0">🥬 Order Sayur <span style="font-weight:400;font-size:0.8rem;color:var(--color-text-muted)">— dibelikan CK ke supplier</span></h3>
+               <p class="report-note" style="margin:0 0 10px">
+                 Untuk bahan yang <strong>tidak diambil dari stok CK</strong>, melainkan dibelikan ke supplier.
+                 Dokumennya <strong>terpisah</strong> dari order reguler dan boleh berjalan bersamaan — jadi CK
+                 tidak perlu lagi memilah satu daftar campuran.
+                 <br /><br />
+                 Isinya hanya bahan pada sub-kategori yang disetel Admin BU. Sesudah dikirim, CK meneruskannya
+                 ke supplier lewat tombol <strong>Kirim via WhatsApp</strong>; barangnya tetap sampai ke outlet
+                 lewat surat jalan CK seperti biasa.
+               </p>
+               ${
+                 keadaanSayur.draft
+                   ? `<div class="draft-ada">Draft sayur ${esc(keadaanSayur.draft.code ?? '')} sudah ada${
+                       keadaanSayur.draft.pembuat?.full_name ? ` — dibuat ${esc(keadaanSayur.draft.pembuat.full_name)}` : ''
+                     }. Tombol di bawah membukanya.</div>`
+                   : ''
+               }
+               <button class="primary" id="sy-buka-draft" style="max-width:320px">${
+                 keadaanSayur.draft ? `Buka Draft Sayur ${esc(keadaanSayur.draft.code ?? '')}` : '🥬 Buat Order Sayur'
+               }</button>
+               <p class="error-text" id="sy-error"></p>
+             </div>`
+          : ''
+      }
+      ${
         myOrders.length
           ? `<h3 style="font-size:0.95rem;margin:18px 0 8px">Order Saya</h3>
              <table class="data-table kartu-sempit">
@@ -540,7 +659,11 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                      (o) => `<tr${o.status === 'draft' ? ' class="ord-draft-aktif"' : ''}>
                        <td data-label="No. Order"><button class="btn-dok-order" data-id="${o.id}" title="Lihat & unduh dokumen"
                          style="font-family:ui-monospace,Menlo,monospace;font-size:0.8rem">${esc(o.code ?? o.id.slice(0, 6))}</button></td>
-                       <td data-label="Ke">${esc(o.to_outlet?.name ?? '-')}</td>
+                       <td data-label="Ke">${esc(o.to_outlet?.name ?? '-')}${
+                         o.jenis === 'sayur'
+                           ? ' <span class="badge badge-sayur" title="Dibelikan CK ke supplier">🥬 sayur</span>'
+                           : ''
+                       }</td>
                        <td style="font-size:0.8rem" data-label="Waktu">${fmtDateTime(o.created_at)}</td>
                        <td data-label="Status"><span class="badge ${ORDER_BADGE[o.status] ?? ''}">${ORDER_STATUS[o.status] ?? o.status}</span>
                          ${o.status === 'rejected' && o.reject_reason ? `<div style="font-size:0.74rem;color:var(--color-danger)">${esc(o.reject_reason)}</div>` : ''}</td>
@@ -575,12 +698,15 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                          // dihidupkan lagi dari sisi layar.
                          o.status === 'draft'
                            ? `<button class="btn-edit-order" data-id="${o.id}" data-code="${esc(o.code ?? '')}"
-                                data-pembuat="${esc(o.pembuat?.full_name ?? '')}">Tambah / Edit</button>
-                              <button class="primary btn-kirim-order" data-id="${o.id}" data-code="${esc(o.code ?? '')}">🚚 Kirim ke CK</button>
+                                data-pembuat="${esc(o.pembuat?.full_name ?? '')}" data-jenis="${esc(o.jenis ?? 'reguler')}">Tambah / Edit</button>
+                              <button class="primary btn-kirim-order" data-id="${o.id}" data-code="${esc(o.code ?? '')}">${
+                                o.jenis === 'sayur' ? '🥬 Kirim ke CK' : '🚚 Kirim ke CK'
+                              }</button>
+                              ${tombolWaSayur(o)}
                               <button class="btn-cancel-order" data-id="${o.id}">Hapus draft</button>`
                            : o.status === 'open'
-                             ? `<button class="btn-cancel-order" data-id="${o.id}">Batalkan</button>`
-                             : ''
+                             ? `${tombolWaSayur(o)}<button class="btn-cancel-order" data-id="${o.id}">Batalkan</button>`
+                             : tombolWaSayur(o)
                        }</td>
                      </tr>`
                    )
@@ -598,6 +724,56 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         sekaliJalan(() => bukaDokumen({ jenis: 'order', id: btn.dataset.id, businessUnitId, denganNilai: false }))
       )
     );
+
+    box.querySelectorAll('.btn-wa-sayur').forEach((btn) =>
+      btn.addEventListener('click', sekaliJalan(() => bukaWaSayur(btn)))
+    );
+
+    // ---- Tombol draft SAYUR ----
+    //
+    // Jalurnya sama dengan tombol order reguler di atas, termasuk
+    // `jagaGulir: false` dan alasannya: panel editnya lahir di bawah tabel, dan
+    // menarik layar kembali ke posisi semula membuat tombolnya terlihat rusak.
+    const tombolSayur = box.querySelector('#sy-buka-draft');
+    if (tombolSayur) {
+      tombolSayur.addEventListener('click', sekaliJalan(async () => {
+        const errorEl = box.querySelector('#sy-error');
+        errorEl.textContent = '';
+        // Draft sayur yang sudah hidup MENANG atas setelan — alasan yang sama
+        // dengan order reguler: setelan cuma niat, draft adalah fakta.
+        // Tujuannya: draft sayur yang hidup, lalu setelan outlet, lalu pilihan
+        // di dropdown order reguler, baru CK pertama.
+        //
+        // Dropdown itu ikut dibaca supaya di BU dengan dua CK, outlet yang
+        // belum punya `served_by_outlet_id` tidak diam-diam mengirim order
+        // sayurnya ke CK yang BERBEDA dari yang baru saja ia pilih untuk order
+        // regulernya — dua tujuan dari satu layar, tanpa satu pun kalimat yang
+        // menyebutkannya.
+        const toOutlet =
+          keadaanSayur.draft?.to_outlet_id ??
+          (servedCk ? servedCk.id : box.querySelector('#ord-to')?.value || ckChoices[0]?.id);
+        if (!toOutlet) {
+          errorEl.textContent = 'Pilih Central Kitchen tujuan.';
+          return;
+        }
+        try {
+          const id = await ambilAtauBuatDraftOrder({ fromOutlet: state.outletId, toOutlet, jenis: 'sayur' });
+          await showTab();
+          const tombolEdit = contentBox.querySelector(`.btn-edit-order[data-id="${id}"]`);
+          if (tombolEdit) {
+            tombolEdit.click();
+          } else {
+            const galat = contentBox.querySelector('#sy-error');
+            if (galat) {
+              galat.textContent =
+                'Draft sayurnya sudah dibuat, tapi barisnya belum muncul di daftar. Tarik layar ke bawah untuk memuat ulang.';
+            }
+          }
+        } catch (error) {
+          errorEl.textContent = error.message ?? 'Gagal membuka order sayur.';
+        }
+      }, { jagaGulir: false }));
+    }
 
     if (ckChoices.length) {
       // `jagaGulir: false` DI SINI ADALAH INTI PERBAIKANNYA.
@@ -714,22 +890,46 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         sekaliJalan(async () => {
         const editBox = box.querySelector('#ord-edit-box');
         editBox.innerHTML = loadingHtml('Memuat isi order…');
+        const isSayur = btn.dataset.jenis === 'sayur';
         let items;
+        let produkUntukPicker = stockProducts;
         try {
           items = await getOrderItems(btn.dataset.id);
+          // DAFTAR BAHANNYA DIPERSEMPIT DI SINI, bukan disaring dari
+          // `stockProducts`. Lihat `produkSayur()` di atas: saringannya ada di
+          // database supaya setelan Admin BU benar-benar berlaku.
+          //
+          // Kegagalannya TIDAK ditelan jadi "daftar kosong": kotak cari yang
+          // kosong terbaca sebagai "belum ada bahan sayur", dan orangnya akan
+          // menunggu admin menyetel sesuatu yang sudah disetel.
+          if (isSayur) produkUntukPicker = await produkSayur();
         } catch (error) {
           editBox.innerHTML = `<p class="error-text">${error.message ?? error}</p>`;
           return;
         }
+        if (isSayur && !produkUntukPicker.length) {
+          editBox.innerHTML = `<div class="inline-card" style="max-width:640px"><p class="error-text" style="margin:0">
+            Belum ada bahan yang masuk daftar sayur. Minta Admin BU menyetel sub-kategorinya di
+            Admin Portal → <strong>Pengiriman</strong> → <strong>Setelan Order Sayur</strong>.</p></div>`;
+          return;
+        }
         editBox.innerHTML = `
           <div class="inline-card fade-in" style="max-width:640px">
-            <h4 style="margin:0 0 4px">Ubah Order ${esc(btn.dataset.code)}</h4>
+            <h4 style="margin:0 0 4px">${isSayur ? '🥬 Ubah Order Sayur' : 'Ubah Order'} ${esc(btn.dataset.code)}</h4>
             <p style="font-size:0.8rem;color:var(--color-text-muted);margin:0 0 10px">
               Daftar di bawah adalah isi order yang <strong>sudah ada</strong>${
                 btn.dataset.pembuat ? ` (dibuat ${esc(btn.dataset.pembuat)})` : ''
               }.
               Tambahkan bahanmu ke daftar ini — jangan menghapus punya rekanmu.
               <br />Nomor order tetap sama, dan perubahan tercatat atas namamu beserta waktunya.
+              ${
+                isSayur
+                  ? `<br /><br /><strong>Isi kotak keterangan</strong> kalau barangnya perlu dijelaskan —
+                     "yang matang", "yang kecil saja", "pisang kepok". Kalimat itu <strong>ikut terkirim ke
+                     supplier</strong>, jadi di sini tempatnya, bukan di chat WA menyusul.
+                     <br />Satuannya juga ikut, jadi pastikan jumlahnya sesuai satuan bahan itu.`
+                  : ''
+              }
             </p>
             <div id="ord-edit-picker"></div>
             <div class="field" style="margin-top:12px"><label>Catatan (opsional)</label><input type="text" id="ord-edit-notes" /></div>
@@ -741,7 +941,7 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
           </div>`;
 
         const editPicker = createItemPicker(editBox.querySelector('#ord-edit-picker'), {
-          products: stockProducts,
+          products: isSayur ? produkUntukPicker : stockProducts,
           stockMap: state.stockMap,
           showStock: true,
           // SATU BAHAN, SATU BARIS.
@@ -752,7 +952,16 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
           // untuk satu barang tanpa tahu apakah 100 dan 150 berarti 250 atau
           // salah satunya salah ketik.
           tanpaDuplikat: true,
-          initial: items.map((it) => ({ product_id: it.product_id, qty: it.qty }))
+          // Kotak keterangan HANYA di order sayur (0198). Di order reguler
+          // barangnya diambil dari stok CK dan sudah lengkap artinya; kotak
+          // yang tidak pernah dibaca siapa pun cuma menyempitkan baris di HP.
+          kolomKeterangan: isSayur,
+          cariBaris: isSayur,
+          initial: items.map((it) => ({
+            product_id: it.product_id,
+            qty: it.qty,
+            ...(isSayur ? { keterangan: it.keterangan ?? '' } : {})
+          }))
         });
 
         // ISI SAAT PANEL DIBUKA, disimpan apa adanya.
@@ -761,7 +970,11 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         // nanti hanya baris yang BERBEDA dari daftar ini. Tanpa salinan ini,
         // satu-satunya yang bisa dikirim adalah seluruh isi layar — dan itu
         // mengembalikan nilai lama ke baris yang baru saja diubah HP sebelah.
-        const isiAwal = items.map((it) => ({ product_id: it.product_id, qty: it.qty }));
+        const isiAwal = items.map((it) => ({
+          product_id: it.product_id,
+          qty: it.qty,
+          ...(isSayur ? { keterangan: it.keterangan ?? '' } : {})
+        }));
         const catatanAwal = editBox.querySelector('#ord-edit-notes').value;
 
         // PANELNYA MENJEMPUT LAYARNYA.
@@ -803,7 +1016,12 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
             // bersamaan. Mengirim seluruh isi layar berarti menghapus apa pun
             // yang ditambahkan HP sebelah sejak panel ini dibuka — dan itu
             // terjadi tanpa satu pun galat, dengan toast hijau di kedua HP.
-            const { ubah, hapus, adaPerubahan } = susunPerubahan(isiAwal, newItems);
+            // `denganKeterangan` sengaja mengikuti jenis ordernya, bukan
+            // dinyalakan selalu: di order reguler layarnya tidak punya kotak
+            // keterangan, jadi menyalakannya berarti setiap baris mulai
+            // mengirim kunci `keterangan` kosong dan menimpa kolom yang bukan
+            // urusannya (0198).
+            const { ubah, hapus, adaPerubahan } = susunPerubahan(isiAwal, newItems, { denganKeterangan: isSayur });
             const catatanKini = editBox.querySelector('#ord-edit-notes').value;
             if (!adaPerubahan && catatanKini === catatanAwal) {
               errorEl.textContent = 'Tidak ada yang berubah.';
@@ -898,6 +1116,7 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         <div class="inline-card ord-sudah-draft" style="max-width:620px" data-order="${o.id}">
           <div class="ord-judul">
             <strong>No. ${esc(o.code ?? o.id.slice(0, 6))}</strong> — dari ${esc(o.from_outlet?.name ?? '-')}
+            ${o.jenis === 'sayur' ? '<span class="badge badge-sayur" style="margin-left:6px">🥬 SAYUR — BELI KE SUPPLIER</span>' : ''}
             <span class="badge badge-pending" style="margin-left:6px">SUDAH JADI DRAFT</span>
           </div>
           <div style="font-size:0.78rem;color:var(--color-text-muted);margin-top:2px">
@@ -908,9 +1127,12 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
             oleh ${esc(d.user_profiles?.full_name ?? '-')} · ${fmtDateTime(d.created_at)}.
             Stoknya <strong>belum bergerak</strong> — isinya masih bisa diubah di draftnya.
           </p>
-          <button class="primary btn-buka-draft" data-draft="${d.id}" style="max-width:280px;margin-top:10px">
-            Buka draft ${esc(d.code ?? '')} →
-          </button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+            <button class="primary btn-buka-draft" data-draft="${d.id}" style="max-width:280px">
+              Buka draft ${esc(d.code ?? '')} →
+            </button>
+            ${tombolWaSayur(o)}
+          </div>
         </div>`;
           }
 
@@ -920,14 +1142,37 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         <div class="inline-card" style="max-width:620px" data-order="${o.id}">
           <button class="ord-expand" style="border:none;background:none;cursor:pointer;text-align:left;width:100%;padding:0;font-size:0.92rem;color:var(--color-text)">
             <strong>No. ${esc(o.code ?? o.id.slice(0, 6))}</strong> — dari ${esc(o.from_outlet?.name ?? '-')}
+            ${o.jenis === 'sayur' ? '<span class="badge badge-sayur" style="margin-left:6px">🥬 SAYUR — BELI KE SUPPLIER</span>' : ''}
             <div style="font-size:0.78rem;color:var(--color-text-muted)">${fmtDateTime(o.created_at)} · oleh ${esc(o.user_profiles?.full_name ?? '-')}${o.notes ? ' · ' + esc(o.notes) : ''} · ketuk untuk proses ▾</div>
           </button>
           <div class="ord-body" hidden style="margin-top:10px">
-            <p class="report-note" style="margin:0 0 8px">
-              Kotak <strong>Dikirim</strong> sengaja <strong>kosong</strong> — isi sendiri sebanyak yang benar-benar
-              berangkat. Yang dikosongkan dihitung <strong>0</strong>, dan barisnya <strong>tetap muncul</strong> di surat
-              jalan lengkap dengan jumlah yang diminta. Itu yang menjawab "outlet tidak pesan" versus "CK tidak kirim".
-            </p>
+            ${
+              // SAYUR PUNYA KALIMATNYA SENDIRI, dan itu bukan hiasan.
+              //
+              // Kalimat bawaan di bawahnya menyuruh CK mengisi "sebanyak yang
+              // benar-benar berangkat" — dari STOK CK. Di order sayur barangnya
+              // belum ada sama sekali saat kartu ini dibuka: ia masih harus
+              // dibeli. Membiarkan kalimat yang sama berdiri di sini akan
+              // membuat CK mengisi kotaknya lebih dulu, lalu menyesuaikan
+              // belanjanya ke angka yang sudah tertulis — kebalikan dari alur
+              // yang diminta.
+              o.jenis === 'sayur'
+                ? `<p class="report-note" style="margin:0 0 8px">
+                     <strong>Order sayur.</strong> Barangnya <strong>dibeli ke supplier</strong>, bukan diambil dari stok CK —
+                     jadi kolom "Stok CK" di bawah memang tidak relevan.
+                     <br /><br />
+                     Urutannya: tekan <strong>📲 Kirim via WhatsApp</strong> dan teruskan teksnya ke supplier
+                     <strong>lebih dulu</strong>. Baru sesudah barangnya datang dan ditimbang, isi kotak
+                     <strong>Dikirim</strong> sebanyak yang benar-benar berangkat ke outlet, lalu buat draft surat jalannya.
+                     <br />Keterangan dari outlet sudah terisi di kolom paling kanan — biarkan kalau masih benar.
+                   </p>`
+                : `<p class="report-note" style="margin:0 0 8px">
+                     Kotak <strong>Dikirim</strong> sengaja <strong>kosong</strong> — isi sendiri sebanyak yang benar-benar
+                     berangkat. Yang dikosongkan dihitung <strong>0</strong>, dan barisnya <strong>tetap muncul</strong> di surat
+                     jalan lengkap dengan jumlah yang diminta. Itu yang menjawab "outlet tidak pesan" versus "CK tidak kirim".
+                   </p>`
+            }
+            ${o.jenis === 'sayur' ? `<div style="margin:0 0 10px">${tombolWaSayur(o)}</div>` : ''}
             ${
               // Pencarian per dokumen — satu order bisa berisi tiga puluh baris,
               // dan staff CK memegang satu karung sambil mencari barisnya.
@@ -958,7 +1203,16 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                       <td data-label="Dikirim" class="sel-isian"><input type="number" class="ord-send-input isian-sempit" min="0"
                             data-product="${it.product_id}" data-diminta="${round(it.qty)}"
                             placeholder="0" title="Diminta ${formatNum(it.qty)} ${esc(it.products?.base_unit ?? '')} — kosongkan kalau tidak dikirim" /></td>
+                      <!-- KETERANGAN PEMESAN IKUT, sebagai isi awal (0198).
+
+                           Kalimat "yang matang" / "pisang kepok" ditulis outlet
+                           di ordernya, dan yang perlu membacanya adalah orang
+                           yang menimbang barangnya di sini. Diisi sebagai NILAI
+                           AWAL, bukan placeholder: placeholder hilang begitu
+                           kotaknya disentuh, dan yang tercetak di surat jalan
+                           jadi kosong. CK tetap bisa menimpanya. -->
                       <td data-label="Keterangan"><input type="text" class="ord-ket-input" data-product="${it.product_id}"
+                            value="${esc(it.keterangan ?? '')}"
                             placeholder="mis. stok habis / kirim online" /></td>
                     </tr>`;
                   })
@@ -992,6 +1246,12 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
     );
 
     // Ketuk order yang sudah jadi draft -> langsung ke draftnya, terbuka.
+    // Tombol WA di sisi CK — penangan yang sama dengan sisi outlet, karena
+    // teks yang diteruskan ke supplier harus persis sama dari tangan siapa pun.
+    box.querySelectorAll('.btn-wa-sayur').forEach((btn) =>
+      btn.addEventListener('click', sekaliJalan(() => bukaWaSayur(btn)))
+    );
+
     box.querySelectorAll('.btn-buka-draft').forEach((btn) =>
       btn.addEventListener('click', () => {
         // Nomor draftnya dititipkan ke `state`, bukan dicari ulang di tab

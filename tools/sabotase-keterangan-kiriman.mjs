@@ -214,18 +214,32 @@ sabotase(
 
 console.log('\nSABOTASE LAYANAN & LAYAR:');
 
+// POLANYA DIPERPANJANG SAMPAI BARIS SESUDAHNYA, dan itu bukan kerapian.
+//
+// Sejak 0195 ADA DUA jalur yang mengirim `keterangan` ke server
+// (`ubahDraftKiriman` yang lama dan `ubahDraftKirimanRinci` yang baru), jadi
+// baris spread-nya muncul dua kali dengan huruf yang sama persis. Sabotase
+// yang memakai baris itu saja hanya mengenai yang pertama — dan kalau audit
+// yang dijaganya kebetulan memeriksa yang kedua, sabotasenya "lolos" tanpa
+// pernah benar-benar mematahkan apa pun.
+//
+// Pembedanya: jalur lama diikuti `p_notes: notes || null`, jalur baru
+// diikuti `p_hapus`.
+const SPREAD_LAMA =
+  '      ...(i.keterangan === undefined ? {} : { keterangan: i.keterangan })\n    })),\n    p_notes: notes || null';
+
 sabotase(
   'layanan membuang keterangannya lagi — kotaknya bekerja, isinya tidak sampai',
   SVC,
-  '      ...(i.keterangan === undefined ? {} : { keterangan: i.keterangan })\n',
-  '',
+  SPREAD_LAMA,
+  '    })),\n    p_notes: notes || null',
   AUDIT
 );
 sabotase(
   'kunci selalu dikirim walau `undefined`',
   SVC,
-  '      ...(i.keterangan === undefined ? {} : { keterangan: i.keterangan })',
-  '      keterangan: i.keterangan',
+  SPREAD_LAMA,
+  '      keterangan: i.keterangan\n    })),\n    p_notes: notes || null',
   AUDIT
 );
 sabotase(

@@ -186,8 +186,12 @@ console.log('\nSABOTASE ATURAN SELISIH:');
 sabotase(
   'SELURUH baris di layar ikut dikirim — nilai lama dikembalikan ke baris yang baru diubah rekan',
   MURNI,
-  '    if (lama.get(id) !== qty) ubah.push({ product_id: id, qty });',
-  '    ubah.push({ product_id: id, qty });',
+  // Bentuknya berubah di 0198 (keterangan ikut dibandingkan untuk order
+  // sayur), tapi yang disabotase tetap hal yang sama: `continue` yang membuang
+  // baris yang TIDAK berubah. Dicabut = seluruh isi layar ikut terkirim, dan
+  // nilai lama kembali ke baris yang baru saja diubah rekan.
+  '    if (!berubah) continue;',
+  '    const diabaikan = berubah;',
   TES
 );
 sabotase(
@@ -236,8 +240,12 @@ sabotase(
 sabotase(
   'isi saat panel dibuka tidak disimpan — tidak ada pembanding, seluruh layar terkirim',
   PAGE,
-  '        const isiAwal = items.map((it) => ({ product_id: it.product_id, qty: it.qty }));',
-  '        const isiAwal = [];',
+  // Bentuk `isiAwal` berubah di 0198 (keterangan ikut untuk order sayur), jadi
+  // yang dipakai di sini adalah baris pertamanya saja — bagian yang menjadikan
+  // isi panel sebagai PEMBANDING, dan yang hilangnya membuat seluruh layar
+  // terkirim.
+  '        const isiAwal = items.map((it) => ({',
+  '        const isiAwal = [].map((it) => ({',
   AUDIT
 );
 sabotase(

@@ -11587,3 +11587,180 @@ saja benar karena sebab lain, dan perubahan yang diam-diam memakai outlet
 basis tidak akan ketahuan.
 
 - [x] **Alasan tutup otomatis menyebut angkanya** (`0196`) — tes PGlite 5 bagian, satu orang dua outlet sebagai buktinya
+
+---
+
+## Order Sayur: jalur supplier yang terpisah dari order CK (`0197`, `0198`)
+
+> "outlet butuh order sayuran, pihak CK menerima order melalui fitur pengiriman
+> di berjaya hub, sedangkan pembelian sayur ini langsung dikirim via WA oleh CK
+> ke supplier … ini memakan waktu dan rawan miss, jadi saya ingin alurnya,
+> outlet paham mana bahan yang diorderkan ke supplier oleh CK, lalu CK hanya
+> perlu tarik kirim via whatsapp, dan teksnya langsung diteruskan ke whatsapp
+> supplier"
+
+### Yang dipindahkan satu keputusan, bukan satu tombol
+
+Sebelum ini order outlet berisi dua hal yang tercampur: bahan yang **diambil
+dari stok CK**, dan bahan yang **harus dibeli dulu ke supplier**. Satu daftar,
+satu nomor dokumen, dan tidak ada apa pun yang membedakan keduanya.
+
+Pemisahannya dikerjakan ulang setiap hari oleh orang CK — dari ingatan, sambil
+mengerjakan hal lain, atas daftar yang ditulis orang lain. Itu bukan pekerjaan
+yang bisa dibuat lebih cepat; ia pekerjaan yang **tidak seharusnya ada**, karena
+yang paling tahu jawabannya adalah outlet yang memesannya.
+
+Jadi yang dipindahkan adalah keputusan itu, dan ia harus terlihat sebagai
+**dokumen yang berbeda sejak awal**. Satu centang "beli ke supplier" di pojok
+form yang sama akan terlewat, dan pemilahannya jatuh kembali ke CK.
+
+### Dua draft sekaligus, dan itu memerlukan perubahan indeks
+
+Indeks 0111 mengikat pasangan `(outlet, CK)`:
+
+```sql
+unique (from_outlet_id, to_outlet_id) where status = 'draft'
+```
+
+Dibiarkan apa adanya, order sayur **ditolak** selama draft reguler masih hidup —
+dan tombolnya akan berbunyi galat yang tidak bisa ditebak siapa pun. Jadi
+indeksnya diganti, bukan ditambahi:
+
+```sql
+drop index if exists stock_orders_satu_draft;
+create unique index stock_orders_satu_draft_per_jenis
+  on stock_orders(from_outlet_id, to_outlet_id, jenis) where status = 'draft';
+```
+
+Satu draft **per jenis**: dua dokumen berjalan bersamaan, dan tetap tidak
+mungkin ada dua nomor untuk satu pesanan. Nomornya ikut membedakan — `SY-` dan
+`OR-` — karena dua dokumen yang berbeda maksudnya dan bernomor sepola adalah
+cara tercepat keduanya tertukar saat disebut lewat WhatsApp.
+
+### Daftar bahannya DISETEL, dan itu permintaannya sendiri
+
+> "bahan yang tampil hanya di kategori Bahan Kitchen dan sub kategori fresh food
+> (mungkin ini bisa diatur secara admin di admin portal, tidak di hardcode)"
+
+Menulis saringannya di layar lebih singkat, dan salah. Hari ini "fresh food"
+benar; begitu ada "sayur beku" atau "buah", Admin BU akan menambahnya di Master
+Produk dan **tidak melihat apa pun berubah**. Setelan yang berpura-pura bekerja
+adalah bentuk kebohongan yang paling mahal di repo ini.
+
+Jadi daftarnya tinggal di `order_sayur_subkategori` (per BU), diubah lewat
+`atur_subkategori_sayur()`, dan dibaca layar lewat `produk_sayur()`. Pencocokan
+ke `products.subcategory` **tidak peka huruf besar-kecil**: daftar itu diketik
+tangan, dan "Fresh Food" vs "fresh food" bukan perbedaan yang pantas membuat
+staff melihat daftar kosong.
+
+Panel setelannya di **Admin Portal → Pengiriman**, bukan di Master Produk: yang
+disetel bukan sifat produknya melainkan **jalur pengadaannya**. Panelnya
+menyebut **berapa bahan yang kena** sesudah disimpan, dan menyebut `0` sebagai
+**masalah** — salah ketik (`freshfood`) tersimpan dengan sukses, dan tanpa angka
+itu baru terasa di tangan staff berjam-jam kemudian.
+
+### Pembatasannya di server, bukan di dropdown
+
+Penyaring dropdown menolong orang yang memakainya; ia tidak menjaga datanya.
+Satu PWA lama di HP staff, atau satu tab yang terbuka sebelum setelannya
+berubah, dan bahan non-sayur masuk ke dokumen yang akan diteruskan ke supplier.
+
+Trigger `tolak_bahan_bukan_sayur()` berjalan `before insert or update` di
+`stock_order_items`. **UPDATE ikut**, dan itu bukan kelengkapan: tanpanya,
+barisnya bisa dibuat di order reguler lalu `order_id`-nya dipindahkan — pintu
+belakang yang terbuka lebar.
+
+### Keterangan per baris (`0198`) — yang membuat teks supplier berguna
+
+Order reguler tidak pernah memerlukannya: "Ayam 5 kg" dari stok CK sudah lengkap
+artinya. Sayur tidak begitu. Yang membedakan order yang benar dari order yang
+harus diulang adalah kalimat kecil di sebelah jumlahnya: *"jangan terlalu
+matang"*, *"yang kecil saja"*, *"pisang kepok, bukan ambon"*.
+
+Selama ini kalimat itu hidup di percakapan WhatsApp antara outlet dan CK — dan
+justru percakapan itulah yang hendak dihapus. Tanpa kolom ini, teks yang
+diteruskan CK ke supplier adalah daftar "nama + jumlah" yang kehilangan separuh
+maksudnya, dan percakapan WA-nya kembali dengan sendirinya. Fiturnya akan
+terlihat jalan, sementara pekerjaan yang hendak dihilangkan tetap ada.
+
+`ubah_draft_order` memakai aturan yang sama dengan 0157 & 0195: kunci
+`keterangan` yang **ADA** dipakai apa adanya (termasuk kosong = sengaja
+dihapus), yang **TIDAK ADA** berarti *jangan sentuh*. Tanpa cabang itu, HP yang
+cuma mengubah jumlah akan menghapus kalimat rekannya — lost update yang
+bentuknya lebih halus daripada 0145, karena **jumlahnya tetap benar** dan yang
+hilang cuma kalimatnya.
+
+### Teks yang sampai ke supplier
+
+`pesan-order-sayur.js` menyusunnya, dan tiga keputusannya lahir dari satu fakta:
+yang membacanya sedang di pasar jam empat pagi, di WhatsApp, tanpa kolom dan
+tanpa tooltip.
+
+1. **Satuan wajib ikut.** "Tomat 3" bisa tiga buah atau tiga kilo, dan tebakan
+   yang salah baru ketahuan saat barangnya sampai — sudah dibeli, sudah dibayar.
+2. **Tanpa harga, kode internal, atau nama outlet.** Tiap baris yang supplier
+   tidak perlukan menambah peluang baris yang ia perlukan terlewat.
+3. **Catatan per baris ikut.** Lihat di atas.
+
+Sebelum dikirim, layar menyebut berapa baris yang **belum berjumlah** dan berapa
+yang **tanpa satuan** — pertanyaan yang tidak terjawab oleh teks pesannya
+sendiri, karena di sana baris tanpa jumlah cuma tertulis `-` di antara puluhan
+baris lain.
+
+Tombolnya ada di **kedua sisi** (outlet & CK) dan **hanya pada order sayur**: di
+order reguler tidak ada supplier yang perlu dikabari, dan tombol yang
+menghasilkan teks tak berguna membuat yang di order sayur ikut tidak dipercaya.
+Isinya **diambil ulang dari server** saat tombolnya ditekan — daftar yang sedang
+tergambar bisa sudah tertinggal, dan teks yang kurang satu baris akan sampai ke
+supplier tanpa ada yang tahu ada yang hilang.
+
+### Di sisi CK, kartunya berbicara berbeda
+
+Kalimat bawaan di kartu order masuk menyuruh CK mengisi "sebanyak yang
+benar-benar berangkat" — dari stoknya. Di order sayur barangnya **belum ada**
+saat kartu itu dibuka. Membiarkan kalimat yang sama berdiri di sana akan membuat
+CK mengisi kotaknya lebih dulu lalu menyesuaikan belanjanya ke angka yang sudah
+tertulis — kebalikan dari alur yang diminta. Jadi kartu sayur menyebut urutannya
+sendiri: **kirim ke supplier dulu, timbang, baru isi "Dikirim"**.
+
+Keterangan dari outlet masuk sebagai **nilai awal** kotak keterangan surat
+jalan, bukan placeholder: placeholder hilang begitu kotaknya disentuh, dan yang
+tercetak jadi kosong.
+
+### Yang sengaja TIDAK dilakukan
+
+Tidak ada nomor supplier yang disimpan, dan tidak ada pengiriman WhatsApp
+otomatis. Yang diminta adalah **menyalin teks**; menyimpan daftar supplier
+berarti satu master data baru beserta seluruh pertanyaan yang mengikutinya (siapa
+yang mengubahnya, supplier mana untuk bahan apa, apa yang terjadi kalau
+nomornya basi) untuk masalah yang tidak ada.
+
+Barangnya tetap sampai ke outlet lewat **surat jalan CK** seperti biasa —
+jalurnya `supplier → CK → outlet`, bukan jalur baru. Stok CK tidak dilewati dan
+tidak dibuat pengecualian apa pun untuknya.
+
+### Verifikasinya
+
+- `tools/test-migrasi-0197.mjs` — 29 pemeriksaan: dua draft sekaligus, satu per
+  jenis (termasuk insert langsung yang ditolak indeks), awalan `SY-`/`OR-`,
+  penolakan server pada INSERT **dan** UPDATE, sub-kategori per BU tanpa peduli
+  huruf besar-kecil, penolakan "belum disetel" yang menunjuk jalannya, wewenang,
+  dan idempotensi.
+- `tools/test-migrasi-0198.mjs` — 15 pemeriksaan, termasuk **kebocoran antar
+  putaran loop**: baris pertama membawa keterangan, baris kedua tidak, dan yang
+  kedua tidak boleh mewarisi kalimat yang pertama.
+- `tools/test-pesan-order-sayur.mjs` — 14 pemeriksaan teksnya.
+- `tools/audit-order-sayur.cjs` + `tools/sabotase-order-sayur.mjs` — 24 sabotase,
+  semuanya tertangkap.
+
+Empat audit lama ikut diperketat karena fitur ini membuat kebohongannya terlihat:
+`audit-draft-gabung` dan `audit-keterangan-kiriman` mencari polanya di **seluruh
+berkas** sementara jalurnya sudah ada dua — jadi satu jalur bisa dirusak
+seluruhnya dan jalur lain menutupinya; `audit-draft-order-outlet` memeriksa isi
+**berkas 0111** untuk indeks yang sudah digantikan 0197, dan hanya memeriksa satu
+dari dua tombol pembuka draft; `audit-outlet-tulis` mempercayai alasan
+pengecualian "menulis tapi dijaga" tanpa membuktikan penjaganya benar-benar
+dipanggil.
+
+- [x] **Order Sayur: jalur supplier terpisah** (`0197`) — dokumennya terpisah & dijaga indeks, daftar bahannya disetel per BU
+- [x] **Keterangan per baris di draft order** (`0198`) — kalimat yang menentukan barangnya benar ikut ke teks supplier
