@@ -23,9 +23,10 @@ const SVC = 'js/modules/dispatch/dispatch.service.js';
 const HAL = 'js/modules/dispatch/dispatch.page.js';
 const ADM = 'js/modules/dispatch/dispatch.admin.page.js';
 const MURNI = 'js/modules/dispatch/perubahan-draft.js';
+const PILIH = 'js/modules/dispatch/pilihan-subkategori.js';
 
 const asli = new Map();
-for (const rel of [MIG, MIG98, PESAN, SVC, HAL, ADM, MURNI]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, MIG98, PESAN, SVC, HAL, ADM, MURNI, PILIH]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 // Penanda "sabotase sedang terpasang" — lihat sabotase-draft-order-outlet.mjs
 // untuk kejadian yang membuatnya ada: harness yang di-SIGKILL meninggalkan
@@ -110,6 +111,7 @@ const TES = 'tools/test-migrasi-0197.mjs';
 const TES98 = 'tools/test-migrasi-0198.mjs';
 const TES_PESAN = 'tools/test-pesan-order-sayur.mjs';
 const TES_MURNI = 'tools/test-perubahan-draft.mjs';
+const TES_PILIH = 'tools/test-pilihan-subkategori.mjs';
 
 console.log('\n== DOKUMENNYA TERPISAH (dijaga indeks, bukan kesepakatan) ==');
 
@@ -326,11 +328,85 @@ sabotase(
 );
 
 sabotase(
-  'jumlah bahan yang kena tidak lagi ditampilkan — salah ketik sub-kategori tersimpan dengan sukses',
+  'jumlah bahan dari server tidak dipakai — hitungan layar yang meleset tidak pernah ketahuan',
   ADM,
-  'const jumlah = Number(hasil?.produk ?? hasil?.jumlahProduk ?? 0);',
+  'const jumlah = Number(hasil?.produk ?? 0);',
   'const jumlah = 1;',
   AUDIT
+);
+
+sabotase(
+  'pemilihnya kembali jadi kotak teks berkoma — salah ketik tersimpan dengan sukses lagi',
+  ADM,
+  'susunPilihanSubkategori(produk, tersimpan ?? [])',
+  '[]',
+  AUDIT
+);
+
+sabotase(
+  'hanya satu sub-kategori yang ikut tersimpan — pemilihan lebih dari satu berhenti bekerja',
+  ADM,
+  'const daftar = pilihan.filter((p) => p.dipilih).map((p) => p.nilai);',
+  'const daftar = pilihan.filter((p) => p.dipilih).slice(0, 1).map((p) => p.nilai);',
+  AUDIT
+);
+
+sabotase(
+  'tombol Simpan dibiarkan hidup walau daftarnya gagal dimuat — menyimpan di atasnya menghapus setelan yang ada',
+  ADM,
+  "    simpanDimatikan('Daftar belum berhasil dimuat.');",
+  '    void 0;',
+  AUDIT
+);
+
+sabotase(
+  'mengosongkan daftar tidak lagi dikonfirmasi — Order Sayur mati untuk seluruh outlet dengan satu klik',
+  ADM,
+  "          title: 'Kosongkan daftar sub-kategori?',",
+  "          title: 'Simpan?',",
+  AUDIT
+);
+
+console.log('\n== DAFTAR PILIHANNYA (modul murni) ==');
+
+sabotase(
+  'sub-kategori tersimpan yang hilang dari Master Produk dibuang diam-diam — buka layar, tekan Simpan, setelannya lenyap',
+  PILIH,
+  "    peta.set(k, { nilai: teks(t).trim(), kategori: '', jumlah: 0, dipilih: true, adaDiProduk: false });",
+  '    continue;',
+  TES_PILIH
+);
+
+sabotase(
+  'produk nonaktif ikut dihitung — angkanya menjanjikan bahan yang tidak akan pernah muncul di layar staff',
+  PILIH,
+  "    if (p?.is_active !== false) peta.get(k).jumlah += 1;",
+  '    peta.get(k).jumlah += 1;',
+  TES_PILIH
+);
+
+sabotase(
+  'produk jadi ikut jadi bahan sayur',
+  PILIH,
+  "    if (p?.product_type === 'finished') continue;",
+  '    if (false) continue;',
+  TES_PILIH
+);
+
+sabotase(
+  'daftar kosong tidak lagi dinyatakan sebagai fitur yang MATI',
+  PILIH,
+  "    return ['Daftar kosong = fitur Order Sayur MATI di BU ini. Outlet tidak akan bisa membuat order sayur sama sekali.'];",
+  '    return [];',
+  TES_PILIH
+);
+
+sabotase(
+  'sub-kategori tanpa bahan aktif tidak diperingatkan',
+  PILIH,
+  '  const kosong = dipilih.filter((p) => p.adaDiProduk && !p.jumlah);',
+  '  const kosong = [];',
+  TES_PILIH
 );
 
 sabotase(

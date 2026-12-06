@@ -11762,5 +11762,49 @@ dari dua tombol pembuka draft; `audit-outlet-tulis` mempercayai alasan
 pengecualian "menulis tapi dijaga" tanpa membuktikan penjaganya benar-benar
 dipanggil.
 
+### Revisi: sub-kategori DIPILIH, tidak diketik
+
+> "saya ingin model dropdown untuk pemilihan sub kategori, dan tetap bisa lebih
+> dari 1 sub kategori untuk memudahkan pemilihan"
+
+Versi pertama panelnya satu kotak teks berkoma, dan kotak itu menuntut admin
+**mengingat ejaan yang dipakai Master Produk**. `freshfood`, `Fresh  Food`,
+`fresh-food` — semuanya tersimpan **dengan sukses**, dan semuanya menghasilkan
+daftar bahan kosong di tangan staff berjam-jam kemudian. Daftar pilihan
+menghapus seluruh kelas kesalahan itu: yang bisa dipilih hanyalah ejaan yang
+memang ada di produk.
+
+Dropdown ber-**centang**, bukan `<select multiple>`: di desktop, satu klik biasa
+pada `<select multiple>` menghapus seluruh pilihan lain tanpa peringatan, dan
+ctrl+klik bukan pengetahuan yang dimiliki semua orang.
+
+Empat hal yang membuatnya tidak berbohong:
+
+1. **Jumlah bahan per sub-kategori ikut di tiap baris.** `fresh food (24)` dan
+   `fresh food (0)` adalah perbedaan antara setelan yang bekerja dan setelan
+   yang *terlihat* bekerja — tanpa angkanya keduanya tampak sama persis.
+   Jumlah totalnya berubah saat dicentang, **sebelum** disimpan: angka dari
+   server baru datang sesudahnya, dan itu terlambat untuk pertanyaan "kalau aku
+   centang ini, kena apa saja?".
+2. **Pilihan tersimpan yang tidak ada lagi di Master Produk tetap muncul**,
+   ditandai merah. Kalau ia dibuang dari daftar begitu saja, membuka layar lalu
+   menekan Simpan tanpa menyentuh apa pun akan **menghapusnya diam-diam** — dan
+   penyebab paling wajarnya bukan salah ketik, melainkan produknya yang baru
+   dinonaktifkan.
+3. **Gagal memuat mematikan tombol Simpan.** Menyimpan di atas daftar yang tidak
+   lengkap menghapus setelan yang sudah ada; layarnya tidak digambar separuh.
+4. **Mengosongkan daftar ditanyakan dulu.** Ia mematikan Order Sayur untuk
+   seluruh outlet di BU ini, dan dari sisi layar terlihat sama saja dengan
+   perubahan biasa: satu centang terakhir dilepas, satu tombol ditekan. Yang
+   merasakannya adalah staff di outlet, besok pagi.
+
+Produk **nonaktif** dan **produk jadi** tidak ikut dihitung — `produk_sayur()`
+di server juga menyaring keduanya, dan angka yang menjanjikan bahan yang tidak
+akan pernah muncul lebih buruk daripada tidak ada angka.
+
+Diverifikasi `tools/test-pilihan-subkategori.mjs` (15 pemeriksaan) dan 10
+sabotase tambahan di `tools/sabotase-order-sayur.mjs`.
+
 - [x] **Order Sayur: jalur supplier terpisah** (`0197`) — dokumennya terpisah & dijaga indeks, daftar bahannya disetel per BU
+- [x] **Sub-kategori dipilih dari daftar**, bukan diketik — jumlah bahannya terlihat sebelum disimpan
 - [x] **Keterangan per baris di draft order** (`0198`) — kalimat yang menentukan barangnya benar ikut ke teks supplier

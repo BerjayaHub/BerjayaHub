@@ -10,9 +10,16 @@ import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { monthRangeWIB, isoFrom, isoTo } from '../../core/dates.js';
 import { listMyOutlets } from '../../core/my-outlets.js';
 import { sayaAdminBu } from '../../core/base-scope.js';
+import {
+  susunPilihanSubkategori,
+  jumlahBahanTerpilih,
+  ringkasPilihan,
+  catatanPilihan,
+  kunciSub
+} from './pilihan-subkategori.js';
 import { exportSheetsXLSX } from '../../core/xlsx.js';
 import { exportTablePDF } from '../../core/pdf.js';
-import { toast } from '../../core/ui.js';
+import { toast, confirmDialog } from '../../core/ui.js';
 import { listProducts, listRecipesFull, computeCosts } from '../product/product.service.js';
 import { KOLOM_RINCIAN, KOLOM_REKAP, susunRekapKiriman, ringkasKiriman } from './rekap-kiriman.js';
 
@@ -71,16 +78,33 @@ export async function renderDispatchAdminPage(container, { businessUnitId }) {
       <h3 style="margin:0 0 6px">🥬 Setelan Order Sayur</h3>
       <p class="report-note" style="margin:0 0 10px">
         Bahan yang boleh masuk <strong>Order Sayur</strong> outlet — yaitu yang <strong>dibelikan CK ke
-        supplier</strong>, bukan diambil dari stok CK. Isi dengan nama <strong>sub-kategori</strong> produk,
-        dipisah koma. Huruf besar/kecil tidak dibedakan.
+        supplier</strong>, bukan diambil dari stok CK. Pilih <strong>satu atau beberapa sub-kategori</strong>
+        dari daftar di bawah; isinya diambil dari Master Produk BU ini, jadi ejaannya pasti cocok.
+        Jumlah bahan di tiap sub-kategori ikut disebut supaya kamu tidak perlu menebak.
         <br /><br />
         Daftar ini juga dijaga di sisi server: bahan di luar sub-kategori ini <strong>ditolak</strong> walau
         layarnya ditembus. Mengosongkan daftar berarti <strong>mematikan</strong> fitur Order Sayur di BU ini.
       </p>
+      <!-- DIPILIH DARI DAFTAR, TIDAK DIKETIK.
+           Kotak teks berkoma menuntut admin mengingat ejaan yang dipakai
+           Master Produk, dan ejaan yang meleset tersimpan DENGAN SUKSES lalu
+           menghasilkan daftar bahan kosong di tangan staff berjam-jam
+           kemudian. Yang bisa dipilih di sini hanyalah ejaan yang memang ada. -->
       <div class="field" style="max-width:520px">
-        <label>Sub-kategori (pisah dengan koma)</label>
-        <input type="text" id="dp-sayur-sub" placeholder="mis. fresh food, sayur, buah" />
+        <label>Sub-kategori yang dianggap sayur</label>
+        <div class="subpick" id="dp-sayur-pick">
+          <button type="button" class="subpick-tombol" id="dp-sayur-tombol" aria-expanded="false">
+            <span id="dp-sayur-ringkas">Memuat daftar sub-kategori…</span>
+            <span class="subpick-panah">▾</span>
+          </button>
+          <div class="subpick-panel" id="dp-sayur-panel-list" hidden>
+            <input type="text" class="subpick-cari" id="dp-sayur-cari" placeholder="cari sub-kategori…" />
+            <div class="subpick-daftar" id="dp-sayur-daftar"></div>
+          </div>
+        </div>
       </div>
+      <div id="dp-sayur-chip" class="subpick-chips"></div>
+      <p id="dp-sayur-catatan" class="report-note" style="margin:0 0 10px"></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button class="primary" id="dp-sayur-simpan" style="max-width:200px">Simpan Daftar</button>
         <span id="dp-sayur-info" style="font-size:0.8rem;color:var(--color-text-muted)"></span>
@@ -109,17 +133,17 @@ export async function renderDispatchAdminPage(container, { businessUnitId }) {
  * tangan staff, berjam-jam kemudian, tanpa satu pun galat.
  */
 async function pasangSetelanSayur(container, businessUnitId) {
-  const kotak = container.querySelector('#dp-sayur-sub');
   const panel = container.querySelector('#dp-sayur-panel');
   const info = container.querySelector('#dp-sayur-info');
   const galat = container.querySelector('#dp-sayur-error');
-  if (!kotak) return;
+  const tombol = container.querySelector('#dp-sayur-tombol');
+  if (!tombol) return;
 
   // ============ PANELNYA HILANG UNTUK YANG TIDAK BOLEH MENYIMPANNYA ============
   //
   // `atur_subkategori_sayur` menolak siapa pun selain admin BU (0197), jadi
   // datanya sudah aman tanpa pemeriksaan di sini. Yang tidak aman adalah
-  // WAKTU orangnya: admin outlet mengetik daftarnya, menekan Simpan, dan baru
+  // WAKTU orangnya: admin outlet memilih daftarnya, menekan Simpan, dan baru
   // di situ tahu ia tidak berhak. Tombol yang dipastikan gagal lebih buruk
   // daripada tidak ada tombol.
   //
@@ -130,43 +154,194 @@ async function pasangSetelanSayur(container, businessUnitId) {
     return;
   }
 
-  const tampilkan = (hasil) => {
-    const jumlah = Number(hasil?.produk ?? hasil?.jumlahProduk ?? 0);
-    const daftar = Array.isArray(hasil?.daftar) ? hasil.daftar : [];
-    if (!daftar.length) {
-      info.textContent = 'Daftar kosong — fitur Order Sayur mati di BU ini.';
-      return;
-    }
-    // Nol DISEBUT sebagai masalah, bukan dibiarkan terbaca sebagai "0 produk".
-    info.textContent = jumlah
-      ? `${daftar.length} sub-kategori, mencakup ${jumlah} bahan.`
-      : `${daftar.length} sub-kategori, tapi TIDAK ada bahan yang cocok — periksa ejaannya di Master Produk.`;
-    info.style.color = jumlah ? 'var(--color-text-muted)' : 'var(--color-danger)';
+  const daftarEl = container.querySelector('#dp-sayur-daftar');
+  const panelList = container.querySelector('#dp-sayur-panel-list');
+  const ringkasEl = container.querySelector('#dp-sayur-ringkas');
+  const chipEl = container.querySelector('#dp-sayur-chip');
+  const catatanEl = container.querySelector('#dp-sayur-catatan');
+  const cariEl = container.querySelector('#dp-sayur-cari');
+  const simpanEl = container.querySelector('#dp-sayur-simpan');
+
+  let pilihan = [];
+  // Salinan daftar saat layar dibuka. Dipakai untuk menolak penyimpanan yang
+  // tidak mengubah apa pun — dan, lebih penting, sebagai pembanding saat
+  // seluruh daftar hendak dikosongkan.
+  let awalKunci = [];
+
+  const simpanDimatikan = (alasan) => {
+    if (!simpanEl) return;
+    simpanEl.disabled = Boolean(alasan);
+    simpanEl.title = alasan ?? '';
   };
 
+  const gambar = () => {
+    const cari = (cariEl?.value ?? '').trim().toLowerCase();
+    const terlihat = pilihan.filter((p) => !cari || p.nilai.toLowerCase().includes(cari));
+
+    daftarEl.innerHTML = terlihat.length
+      ? terlihat
+          .map(
+            (p) => `
+            <label class="subpick-baris${p.dipilih ? ' subpick-aktif' : ''}">
+              <input type="checkbox" data-sub="${esc(p.nilai)}"${p.dipilih ? ' checked' : ''} />
+              <span class="subpick-nama">${esc(p.nilai)}</span>
+              ${
+                // ANGKANYA IKUT DI TIAP BARIS. "fresh food (24)" dan
+                // "fresh food (0)" adalah perbedaan antara setelan yang
+                // bekerja dan setelan yang terlihat bekerja — dan tanpa
+                // angkanya keduanya tampak sama persis.
+                p.adaDiProduk
+                  ? `<span class="subpick-jumlah${p.jumlah ? '' : ' subpick-kosong'}">${p.jumlah} bahan</span>`
+                  : '<span class="subpick-jumlah subpick-kosong">tidak ada di Master Produk</span>'
+              }
+              ${p.kategori ? `<span class="subpick-kategori">${esc(p.kategori)}</span>` : ''}
+            </label>`
+          )
+          .join('')
+      : '<p style="margin:8px;font-size:0.82rem;color:var(--color-text-muted)">Tidak ada sub-kategori yang cocok.</p>';
+
+    ringkasEl.textContent = ringkasPilihan(pilihan);
+    const total = jumlahBahanTerpilih(pilihan);
+    const terpilih = pilihan.filter((p) => p.dipilih);
+
+    chipEl.innerHTML = terpilih.length
+      ? terpilih
+          .map(
+            (p) =>
+              `<span class="subpick-chip${p.adaDiProduk ? '' : ' subpick-chip-hilang'}">${esc(p.nilai)}
+                 <button type="button" class="subpick-buang" data-sub="${esc(p.nilai)}" title="Hapus dari daftar">×</button>
+               </span>`
+          )
+          .join('')
+      : '';
+
+    // Jumlah bahannya dihitung DI LAYAR, sebelum disimpan. Angka dari server
+    // baru datang sesudahnya, dan itu terlambat untuk pertanyaan "kalau aku
+    // centang ini, kena apa saja?".
+    info.textContent = terpilih.length
+      ? `${terpilih.length} sub-kategori dipilih, mencakup ${total} bahan.`
+      : 'Belum ada sub-kategori dipilih.';
+    info.style.color = terpilih.length && !total ? 'var(--color-danger)' : 'var(--color-text-muted)';
+
+    const catatan = catatanPilihan(pilihan);
+    catatanEl.innerHTML = catatan.length ? catatan.map((k) => `⚠️ ${esc(k)}`).join('<br />') : '';
+    catatanEl.style.color = catatan.length ? 'var(--color-danger)' : '';
+  };
+
+  const setel = (nilai, nyala) => {
+    const k = kunciSub(nilai);
+    const p = pilihan.find((x) => kunciSub(x.nilai) === k);
+    if (p) p.dipilih = nyala;
+    gambar();
+  };
+
+  // ---- Muat daftarnya: master produk + yang sudah tersimpan ----
+  //
+  // KEDUANYA HARUS BERHASIL. Kalau salah satunya gagal dan layar tetap
+  // menggambar daftar, yang terlihat adalah daftar yang masuk akal tapi
+  // kurang — dan menekan Simpan di atasnya akan MENGHAPUS apa yang tidak
+  // sempat dimuat. Itu persis bentuk kegagalan yang dikejar di seluruh repo
+  // ini: gagal yang terlihat seperti berhasil.
   try {
-    const awal = await listSubkategoriSayur(businessUnitId);
-    kotak.value = (awal ?? []).join(', ');
-    // Jumlah produknya belum diketahui sebelum disimpan sekali: yang
-    // memulangkannya adalah `atur_subkategori_sayur`. Dibiarkan kosong, BUKAN
-    // ditulis "0 bahan" — angka yang salah lebih buruk daripada tidak ada.
-    info.textContent = (awal ?? []).length ? `${awal.length} sub-kategori tersimpan.` : 'Belum disetel.';
+    const [produk, tersimpan] = await Promise.all([
+      listProducts(businessUnitId),
+      listSubkategoriSayur(businessUnitId)
+    ]);
+    pilihan = susunPilihanSubkategori(produk, tersimpan ?? []);
+    awalKunci = pilihan.filter((p) => p.dipilih).map((p) => kunciSub(p.nilai)).sort();
+    if (!pilihan.length) {
+      galat.textContent =
+        'Belum ada satu pun produk ber-sub-kategori di BU ini. Isi kolom Sub-kategori di Master Produk dulu — ' +
+        'tanpa itu tidak ada yang bisa dipilih di sini.';
+      simpanDimatikan('Belum ada sub-kategori di Master Produk.');
+    }
+    gambar();
   } catch (error) {
-    galat.textContent = `Daftar sub-kategori gagal dimuat: ${error.message ?? error}. Jangan menyimpan sebelum ini berhasil — kotak yang kosong akan MENGHAPUS daftar yang sudah ada.`;
+    // Layarnya TIDAK digambar separuh. Tombol simpannya dimatikan, bukan
+    // dibiarkan hidup di atas daftar yang tidak lengkap.
+    ringkasEl.textContent = 'Daftar gagal dimuat';
+    galat.textContent =
+      `Daftar sub-kategori gagal dimuat: ${error.message ?? error}. ` +
+      'Tombol Simpan dimatikan — menyimpan di atas daftar yang tidak lengkap akan menghapus setelan yang sudah ada.';
+    simpanDimatikan('Daftar belum berhasil dimuat.');
+    return;
   }
 
-  container.querySelector('#dp-sayur-simpan')?.addEventListener(
+  // ---- Buka/tutup dropdownnya ----
+  const tutup = () => {
+    panelList.hidden = true;
+    tombol.setAttribute('aria-expanded', 'false');
+  };
+  tombol.addEventListener('click', () => {
+    const buka = panelList.hidden;
+    panelList.hidden = !buka;
+    tombol.setAttribute('aria-expanded', String(buka));
+    if (buka) cariEl?.focus();
+  });
+  // Klik di luar menutupnya. Dipasang di `document` dan memeriksa `contains`:
+  // panel yang hanya bisa ditutup lewat tombolnya sendiri akan menutupi isi
+  // halaman di layar HP.
+  document.addEventListener('click', (e) => {
+    if (!container.contains(e.target)) return tutup();
+    if (!e.target.closest('#dp-sayur-pick')) tutup();
+  });
+  cariEl?.addEventListener('input', gambar);
+
+  // Centang/hapus centang. Didelegasikan ke wadahnya karena daftarnya
+  // digambar ulang tiap kali dicari atau dicentang.
+  daftarEl.addEventListener('change', (e) => {
+    const kotak = e.target.closest('input[type="checkbox"]');
+    if (!kotak) return;
+    setel(kotak.dataset.sub, kotak.checked);
+  });
+  chipEl.addEventListener('click', (e) => {
+    const buang = e.target.closest('.subpick-buang');
+    if (buang) setel(buang.dataset.sub, false);
+  });
+
+  simpanEl?.addEventListener(
     'click',
     sekaliJalan(async () => {
       galat.textContent = '';
-      const daftar = kotak.value
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
+      const daftar = pilihan.filter((p) => p.dipilih).map((p) => p.nilai);
+      const kini = daftar.map(kunciSub).sort();
+      if (JSON.stringify(kini) === JSON.stringify(awalKunci)) {
+        galat.textContent = 'Tidak ada yang berubah.';
+        return;
+      }
+
+      // ============ MENGOSONGKAN DAFTAR DITANYAKAN DULU ============
+      //
+      // Ia mematikan fitur Order Sayur untuk seluruh outlet di BU ini, dan
+      // dari sisi layar ia terlihat sama saja dengan perubahan biasa: satu
+      // centang terakhir dilepas, satu tombol ditekan. Yang merasakannya
+      // adalah staff di outlet, besok pagi.
+      if (!daftar.length && awalKunci.length) {
+        const ok = await confirmDialog({
+          title: 'Kosongkan daftar sub-kategori?',
+          message:
+            'Fitur Order Sayur akan MATI di BU ini — outlet tidak bisa membuat order sayur sama sekali, dan ' +
+            'tombolnya menolak dengan pesan "belum disetel".\n\nDraft sayur yang sudah ada tidak dihapus.',
+          confirmText: 'Ya, kosongkan',
+          danger: true
+        });
+        if (!ok) return;
+      }
+
       try {
         const hasil = await aturSubkategoriSayur(businessUnitId, daftar);
-        tampilkan(hasil);
-        toast('Daftar sub-kategori Order Sayur disimpan.', 'success');
+        awalKunci = kini;
+        // Angka dari SERVER dipakai untuk mengabarkan hasilnya, bukan hitungan
+        // layar: kalau keduanya berbeda, yang benar adalah yang server lihat —
+        // dan itu yang akan dilihat staff.
+        const jumlah = Number(hasil?.produk ?? 0);
+        toast(
+          jumlah
+            ? `Disimpan: ${daftar.length} sub-kategori, ${jumlah} bahan masuk Order Sayur.`
+            : `Disimpan, tapi TIDAK ada bahan yang cocok — staff akan melihat daftar kosong.`,
+          jumlah || !daftar.length ? 'success' : 'error'
+        );
+        gambar();
       } catch (error) {
         galat.textContent = error.message ?? 'Gagal menyimpan daftar.';
       }

@@ -4184,3 +4184,93 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* ============ PEMILIH SUB-KATEGORI (Setelan Order Sayur, 0197) ============
+   Dropdown ber-centang, bukan <select multiple>: di desktop, satu klik biasa
+   pada <select multiple> MENGHAPUS seluruh pilihan lain tanpa peringatan —
+   ctrl+klik adalah pengetahuan yang tidak dimiliki semua orang, dan harganya
+   di sini adalah setelan yang terhapus diam-diam. Kotak centang tidak punya
+   jebakan itu. */
+.subpick { position: relative; }
+.subpick-tombol {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 9px 12px;
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.subpick-panah { color: var(--color-text-muted); flex: none; }
+.subpick-panel {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  padding: 8px;
+}
+.subpick-cari {
+  width: 100%;
+  margin-bottom: 6px;
+}
+/* Dibatasi tingginya & digulir sendiri: satu BU di repo ini punya 785 produk,
+   dan daftar sub-kategori yang memanjang sampai ke luar layar membuat tombol
+   Simpan tidak bisa dicapai. */
+.subpick-daftar { max-height: 260px; overflow-y: auto; }
+.subpick-baris {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.86rem;
+}
+.subpick-baris:hover { background: var(--color-bg); }
+.subpick-aktif { background: #eef7e8; }
+.subpick-nama { flex: 1; }
+.subpick-jumlah { font-size: 0.76rem; color: var(--color-text-muted); flex: none; }
+.subpick-kosong { color: var(--color-danger); }
+.subpick-kategori {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  flex: none;
+}
+.subpick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.subpick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #eef7e8;
+  color: #3d6b22;
+  border: 1px solid #7fae55;
+  border-radius: 999px;
+  padding: 2px 6px 2px 10px;
+  font-size: 0.8rem;
+}
+/* Pilihan tersimpan yang tidak ada lagi di Master Produk: TETAP TERLIHAT,
+   ditandai. Membuangnya diam-diam berarti membuka layar lalu menekan Simpan
+   akan menghapusnya tanpa ada yang tahu. */
+.subpick-chip-hilang { background: #fdecec; color: #a12727; border-color: var(--color-danger); }
+.subpick-buang {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 4px;
+  color: inherit;
+}

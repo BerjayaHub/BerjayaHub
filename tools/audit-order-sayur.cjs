@@ -305,6 +305,32 @@ if (page) {
 }
 
 // ---------------------------------------------------------------
+// Modul murni daftar pilihannya.
+// ---------------------------------------------------------------
+const pil = baca('js/modules/dispatch/pilihan-subkategori.js');
+if (pil) {
+  const kode = bersih(pil, 'pilihan-subkategori.js', ['export function susunPilihanSubkategori']);
+  for (const f of ['kunciSub', 'susunPilihanSubkategori', 'jumlahBahanTerpilih', 'ringkasPilihan', 'catatanPilihan']) {
+    if (!new RegExp(`export function ${f}\\(`).test(kode)) salah(`pilihan-subkategori.js: \`${f}\` tidak diekspor.`);
+  }
+  // Pilihan tersimpan yang tidak ada lagi di Master Produk TETAP muncul.
+  // Membuangnya membuat "buka layar lalu tekan Simpan" menghapusnya
+  // diam-diam — dan penyebab paling wajarnya bukan salah ketik, melainkan
+  // produknya yang baru dinonaktifkan.
+  if (!/adaDiProduk: false/.test(kode)) {
+    salah('pilihan-subkategori.js: sub-kategori tersimpan yang hilang dari Master Produk tidak lagi ditampilkan. Membuka layar lalu menekan Simpan akan menghapusnya tanpa ada yang tahu.');
+  }
+  // Server menyaring `is_active`; menghitung produk nonaktif di sini
+  // menjanjikan bahan yang tidak akan pernah muncul di layar staff.
+  if (!/is_active !== false/.test(kode)) {
+    salah('pilihan-subkategori.js: produk nonaktif ikut dihitung. Angkanya menjanjikan bahan yang tidak akan pernah muncul di Order Sayur staff.');
+  }
+  if (!/product_type === 'finished'/.test(kode)) {
+    salah('pilihan-subkategori.js: produk jadi ikut dihitung — ia tidak pernah bisa diorder ke supplier, dan `produk_sayur()` juga tidak memulangkannya.');
+  }
+}
+
+// ---------------------------------------------------------------
 // 7. Admin Portal: panel setelannya.
 // ---------------------------------------------------------------
 const adm = baca('js/modules/dispatch/dispatch.admin.page.js');
@@ -317,14 +343,61 @@ if (adm) {
   if (!/await sayaAdminBu\(/.test(kode)) {
     salah('dispatch.admin.page.js: panel setelan tidak dijaga `sayaAdminBu()`. Admin outlet akan mengetik daftarnya, menekan Simpan, lalu baru di situ tahu ia tidak berhak — tombol yang dipastikan gagal lebih buruk daripada tidak ada tombol.');
   }
-  // JUMLAH BAHAN YANG KENA HARUS DISEBUT. Salah ketik ("freshfood") menyimpan
+  // JUMLAH BAHAN YANG KENA HARUS DISEBUT. Sub-kategori yang meleset tersimpan
   // dengan sukses dan menghasilkan daftar kosong di tangan staff berjam-jam
   // kemudian, tanpa satu pun galat.
   if (!/hasil\?\.produk/.test(kode)) {
-    salah('dispatch.admin.page.js: jumlah bahan yang kena tidak ditampilkan sesudah menyimpan. Salah ketik sub-kategori akan tersimpan dengan sukses dan baru terasa di tangan staff, berjam-jam kemudian.');
+    salah('dispatch.admin.page.js: jumlah bahan dari server tidak dipakai sesudah menyimpan. Hitungan layar bisa berbeda dari yang server lihat — dan yang dilihat staff adalah yang kedua.');
   }
   if (!/TIDAK ada bahan yang cocok/.test(kode)) {
     salah('dispatch.admin.page.js: hasil "0 bahan" tidak dinyatakan sebagai masalah — angka nol di antara kalimat biasa terbaca seperti laporan yang wajar.');
+  }
+
+  // ============ DIPILIH DARI DAFTAR, TIDAK DIKETIK ============
+  //
+  // Versi pertama panel ini satu kotak teks berkoma, dan itu menuntut admin
+  // mengingat ejaan yang dipakai Master Produk. "freshfood" tersimpan DENGAN
+  // SUKSES lalu menghasilkan daftar bahan kosong di tangan staff berjam-jam
+  // kemudian — kelas kesalahan yang hilang seluruhnya begitu yang bisa
+  // dipilih hanyalah ejaan yang memang ada.
+  if (!/susunPilihanSubkategori\(/.test(kode)) {
+    salah('dispatch.admin.page.js: daftar pilihan sub-kategori tidak lagi disusun dari Master Produk — kembali ke mengetik berarti kembali ke salah ketik yang tersimpan dengan sukses.');
+  }
+  if (!/listProducts\(/.test(kode)) {
+    salah('dispatch.admin.page.js: master produk tidak dibaca, jadi pilihan sub-kategorinya tidak punya sumber.');
+  }
+  if (!/type="checkbox"/.test(kode)) {
+    salah('dispatch.admin.page.js: pemilihnya bukan daftar ber-centang. Di `<select multiple>`, satu klik biasa di desktop MENGHAPUS seluruh pilihan lain tanpa peringatan.');
+  }
+  // Lebih dari satu sub-kategori harus tetap bisa — itu permintaannya sendiri.
+  // Pola lengkapnya, TANPA apa pun di antaranya: `.slice(0, 1)` yang
+  // diselipkan di tengah tetap mencocoki pola yang lebih longgar, dan
+  // "pilih beberapa sub-kategori" berhenti bekerja tanpa satu pun galat.
+  if (!/pilihan\.filter\(\(p\) => p\.dipilih\)\.map\(\(p\) => p\.nilai\)/.test(kode)) {
+    salah('dispatch.admin.page.js: yang disimpan bukan SELURUH pilihan yang tercentang — pemilihan lebih dari satu sub-kategori berhenti bekerja.');
+  }
+  // Jumlah per baris: "fresh food (24)" vs "fresh food (0)" adalah perbedaan
+  // antara setelan yang bekerja dan setelan yang terlihat bekerja.
+  if (!/subpick-jumlah/.test(kode)) {
+    salah('dispatch.admin.page.js: jumlah bahan tidak disebut di tiap baris pilihan — memilih jadi menebak lagi.');
+  }
+  // Gagal memuat TIDAK boleh menyisakan tombol Simpan yang hidup: menyimpan di
+  // atas daftar yang tidak lengkap MENGHAPUS setelan yang sudah ada.
+  //
+  // Diperiksa DI DALAM blok `catch`-nya, bukan di seluruh berkas: fungsi yang
+  // sama juga dipanggil di jalur "belum ada sub-kategori di Master Produk",
+  // dan satu kemunculan di mana pun akan meluluskan jalur gagal-muat yang
+  // sudah dicabut penjaganya.
+  const iGagal = kode.indexOf("ringkasEl.textContent = 'Daftar gagal dimuat'");
+  const blokGagal = iGagal < 0 ? '' : kode.slice(iGagal, iGagal + 900);
+  if (!blokGagal) {
+    salah('dispatch.admin.page.js: jalur "daftar gagal dimuat" tidak ada — kegagalan memuat ditelan diam-diam.');
+  } else if (!/simpanDimatikan\(/.test(blokGagal)) {
+    salah('dispatch.admin.page.js: tombol Simpan tidak dimatikan saat daftarnya gagal dimuat. Menyimpan di atas daftar yang tidak lengkap akan menghapus setelan yang sudah ada — gagal yang terlihat seperti berhasil.');
+  }
+  // Mengosongkan daftar = mematikan fitur untuk seluruh outlet di BU ini.
+  if (!/Kosongkan daftar sub-kategori\?/.test(kode)) {
+    salah('dispatch.admin.page.js: mengosongkan daftar tidak dikonfirmasi. Ia mematikan Order Sayur untuk seluruh outlet, dan dari sisi layar terlihat sama saja dengan perubahan biasa.');
   }
 }
 
