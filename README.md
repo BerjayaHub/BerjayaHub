@@ -11808,3 +11808,118 @@ sabotase tambahan di `tools/sabotase-order-sayur.mjs`.
 - [x] **Order Sayur: jalur supplier terpisah** (`0197`) — dokumennya terpisah & dijaga indeks, daftar bahannya disetel per BU
 - [x] **Sub-kategori dipilih dari daftar**, bukan diketik — jumlah bahannya terlihat sebelum disimpan
 - [x] **Keterangan per baris di draft order** (`0198`) — kalimat yang menentukan barangnya benar ikut ke teks supplier
+
+---
+
+## Outlet bisa menumpuk order di meja CK (`0199`)
+
+> "apakah outlet bisa membuat lebih dari 1 draft order apabila berbeda hari
+> padahal draft order sebelumnya belum diproses oleh CK? … CK akan kebingungan
+> memproses banyak nomor order … jika tgl 5 ada order, tgl 6 CK prepare, tgl 7
+> pengiriman, maka bila di tanggal 6 masih ada order baru masuk maka prepare
+> nya CK akan kacau"
+
+**Bisa.** Dan buktinya ada di layar Order Masuk CK: `OR-261205-AA46` dan
+`OR-261206-6E48`, dua-duanya dari AB Gading Serpong, dua-duanya menunggu.
+
+### Kuncinya lepas tepat pada saat ia paling diperlukan
+
+Indeks parsial 0111 (dan 0197) hanya mengikat status `draft`:
+
+```sql
+unique (from_outlet_id, to_outlet_id, jenis) where status = 'draft'
+```
+
+Begitu outlet menekan **Kirim ke CK**, statusnya pindah ke `open` dan barisnya
+**keluar dari indeks**. Detik itu juga outlet bebas membuat draft baru.
+
+Yang membuatnya berbahaya: ordernya baru jadi `fulfilled` saat **surat jalannya
+dikirim** (0103) — bukan saat CK membacanya, bukan pula saat CK membuat draft
+SJ. Sepanjang siklus `order tgl 5 → prepare tgl 6 → kirim tgl 7` ia berstatus
+`open` selama tiga hari penuh. Persis jendela yang dipakai order kedua untuk
+masuk, dan persis hari saat CK sedang menimbang barang untuk yang pertama.
+
+Peringatannya sebenarnya sudah ada sejak 0145 — *"order sudah dikirim ke CK dan
+belum diproses, periksa dulu isinya sebelum memesan lagi"* — berdiri tepat di
+atas tombolnya, dan tetap dilewati. Wajar: orang yang memegang daftar kebutuhan
+hari ini tidak punya pilihan lain selain menekannya. **Peringatan yang tidak
+menawarkan jalan lain adalah peringatan yang dibaca sekali lalu dilewati
+selamanya.**
+
+### Penjagaannya: trigger, bukan indeks
+
+Yang paling rapi secara bentuk adalah memperlebar indeksnya ke
+`where status in ('draft','open')` — dan itu **tidak bisa dipasang**. Datanya
+sudah memuat pelanggarannya (dua `open` sekaligus, keadaan yang memang sah
+sampai hari ini), jadi `create unique index` akan gagal, migrationnya berhenti
+separuh, dan satu-satunya jalan keluar adalah menghapus atau mengubah pesanan
+orang diam-diam.
+
+`trg_tolak_order_berjalan_ganda` menolak yang **baru** tanpa menyentuh yang
+lama. Pelanggaran yang sudah terlanjur ada selesai sendiri begitu surat jalannya
+dikirim; sampai itu terjadi, migrationnya **menyebutkannya lewat `raise notice`**
+supaya yang menjalankannya tahu aturannya belum berlaku penuh di outlet itu.
+
+Dua jalur ditutup, dan keduanya perlu:
+
+| jalur | kenapa |
+| --- | --- |
+| `INSERT` draft baru | jalur utamanya |
+| `UPDATE` draft → `open` | draft yang **sudah menggantung** sebelum 0199 tetap akan mendarat di meja CK sebagai nomor kedua |
+
+Tanpa yang kedua, aturannya baru benar-benar berlaku entah kapan.
+
+### Empat hal yang sengaja TIDAK ikut terkunci
+
+1. **Draft yang sudah ada.** Ia justru tempat yang benar untuk menaruh pesanan
+   berikutnya, dan tombolnya membukanya. Yang dikunci adalah membuat **nomor
+   baru**.
+2. **Outlet lain & CK lain.** Kuncinya per pasangan outlet–CK, bukan per CK.
+3. **Order sayur vs reguler.** Dua jalur yang berbeda (dibelikan supplier vs
+   diambil dari stok CK) dan tidak pernah disiapkan bersamaan oleh orang yang
+   sama.
+4. **Menyunting order yang sedang berjalan.** Trigger yang memeriksa setiap
+   UPDATE akan menolak order berjalan karena keberadaan **dirinya sendiri** —
+   layar edit dan catatan mati total tanpa ada yang mengerti kenapa.
+
+Order lama yang belum punya kolom `jenis` di-`coalesce` ke `'reguler'` di kedua
+sisi. Tanpa itu perbandingannya jadi NULL dan seluruh penjagaan diam-diam tidak
+berlaku untuk mereka — bentuk kegagalan yang paling sulit dilihat.
+
+### Di layar: tombolnya mati, dan mengatakan kenapa
+
+```
+🔒 Order OR-261205-AA46 belum selesai
+```
+
+Tombol kelabu tanpa sebab terbaca sebagai aplikasi yang rusak, dan yang
+berikutnya terjadi adalah ditekan berkali-kali lalu menelepon admin. Kalimat di
+atasnya menyebut **tiga hal**: apa yang sedang berjalan, kenapa dikunci, dan apa
+yang bisa dilakukan sekarang — yang ketiga paling sering hilang, dan tanpanya
+orangnya berhenti di layar itu tanpa tahu harus apa.
+
+Jalan keluarnya tetap ada dan disebut di pesannya: tunggu surat jalannya
+berangkat, minta CK menambahkan yang terlupa saat menyiapkan, atau **batalkan**
+order itu dan susun ulang (tombol Batalkan sudah ada sejak 0111).
+
+Keadaan kedua kartu kini dihitung **per jenis** (`saringJenis`) — sebelumnya
+`keadaanOrderKeCk` menerima seluruh daftar, jadi draft sayur yang terbuka
+membuat kartu order reguler mengaku sudah punya draft.
+
+### Verifikasinya
+
+`tools/test-migrasi-0199.mjs` — 31 pemeriksaan, dibuka dengan **membuktikan
+celahnya dulu**: order kedua dibuat sebelum 0199 dipasang, dan harus berhasil.
+Tanpa langkah itu, §2 bisa hijau karena indeks parsial lama yang kebetulan
+menolak, bukan karena aturan barunya bekerja.
+
+Ditambah `tools/audit-satu-order-berjalan.cjs`,
+`tools/sabotase-satu-order-berjalan.mjs` (21 sabotase, semuanya tertangkap), dan
+§L + §J di `tools/test-draft-outlet.mjs`.
+
+Satu tes lama ikut dibereskan: `test-migrasi-0196` §5 menuntut durasi `2.00`
+persis, padahal `end_time` bertipe `time` memotong detik — ia lulus atau gagal
+tergantung detik ke berapa tes dijalankan. Merah yang berpindah-pindah adalah
+merah yang lama-lama diabaikan.
+
+- [x] **Satu order berjalan per outlet-CK-jenis** (`0199`) — kuncinya lepas saat surat jalan berangkat, bukan saat hari berganti

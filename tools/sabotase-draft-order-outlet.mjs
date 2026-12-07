@@ -180,15 +180,15 @@ sabotase(
 sabotase(
   'order menunggu menang atas draft — staff diarahkan ke dokumen yang sudah terkunci',
   MURNI,
-  /  if \(ganda\.length === 1\) return \{ mode: 'ada-draft', draft: ganda\[0\], menunggu \};\n  if \(menunggu\.length\) return \{ mode: 'menunggu', menunggu \};/,
-  "  if (menunggu.length) return { mode: 'menunggu', menunggu };\n  if (ganda.length === 1) return { mode: 'ada-draft', draft: ganda[0], menunggu };",
+  /  if \(ganda\.length === 1\) return \{ mode: 'ada-draft', draft: ganda\[0\], menunggu, terkunci: false \};\n  if \(menunggu\.length\) return \{ mode: 'menunggu', menunggu, terkunci: true \};/,
+  "  if (menunggu.length) return { mode: 'menunggu', menunggu, terkunci: true };\n  if (ganda.length === 1) return { mode: 'ada-draft', draft: ganda[0], menunggu, terkunci: false };",
   TES
 );
 
 sabotase(
   'draft ganda disembunyikan — layar diam-diam memilih salah satu',
   MURNI,
-  "if (ganda.length > 1) return { mode: 'ada-draft-ganda', draft: ganda[0], ganda, menunggu };",
+  "if (ganda.length > 1) return { mode: 'ada-draft-ganda', draft: ganda[0], ganda, menunggu, terkunci: false };",
   '',
   TES
 );
@@ -240,7 +240,7 @@ console.log('\n== Layar ==');
 sabotase(
   'keadaan draft tidak dibaca sama sekali',
   HAL,
-  'const keadaanOrder = keadaanOrderKeCk(myOrders);',
+  "const keadaanOrder = keadaanOrderKeCk(saringJenis(myOrders, 'reguler'));",
   "const keadaanOrder = { mode: 'kosong', menunggu: [] };",
   AUDIT
 );
@@ -256,7 +256,7 @@ sabotase(
 sabotase(
   'peringatannya tidak jadi digambar',
   HAL,
-  /                 pesanDraft\n                   \? `<div class="\$\{keadaanOrder\.mode === 'ada-draft-ganda' \? 'draft-ganda' : 'draft-ada'\}">\$\{esc\(pesanDraft\)\}<\/div>`\n                   : ''/,
+  /                 pesanDraft\n                   \? `<div class="\$\{\n                       keadaanOrder\.mode === 'ada-draft-ganda' \|\| keadaanOrder\.terkunci \? 'draft-ganda' : 'draft-ada'\n                     \}">\$\{esc\(pesanDraft\)\}<\/div>`\n                   : ''/,
   "                 ''",
   AUDIT
 );

@@ -202,7 +202,18 @@ benar('§5 beserta jam pulangnya', rShift.auto_closed_reason?.includes(jam.seles
 cek('§5 jam keluarnya = jam pulang shift', (await satu(
   `select to_char(clock_out_at at time zone 'Asia/Jakarta','HH24:MI') j from attendance_records where id=$1`,
   [sesiShift])).j, jam.selesai);
-cek('§5 durasinya 2 jam, bukan 8', durasiJam(rShift), 2);
+// DIBANDINGKAN DENGAN TOLERANSI, bukan sama persis — dan ini bukan kelonggaran.
+//
+// `end_time` bertipe `time` berformat HH:MI, jadi DETIK dari jam masuknya
+// terpotong saat shiftnya dibuat. Jam keluarnya lalu jatuh 0–59 detik lebih
+// awal daripada "masuk + 2 jam" yang sebenarnya. Menuntut angka 2.00 persis
+// membuat tes ini lulus atau gagal tergantung detik ke berapa ia dijalankan —
+// merah yang berpindah-pindah adalah merah yang lama-lama diabaikan.
+//
+// Yang hendak dibuktikan tetap utuh: durasinya mengikuti JAM PULANG SHIFT
+// (±2 jam), bukan jam kerja standar outlet (8 jam).
+benar(`§5 durasinya ~2 jam, bukan 8 (dapat ${durasiJam(rShift)})`,
+  Math.abs(durasiJam(rShift) - 2) < 0.03);
 
 console.log(`\n${gagal === 0 ? '✅' : '❌'} test-migrasi-0196${gagal ? `: ${gagal} GAGAL` : ': semua pemeriksaan lulus'}`);
 process.exit(gagal === 0 ? 0 : 1);

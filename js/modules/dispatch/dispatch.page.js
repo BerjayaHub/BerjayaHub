@@ -6,7 +6,7 @@ import { getOutletStockMap } from '../inventory/inventory.service.js';
 import { createItemPicker } from './item-picker.js';
 import { bukaDialogRevisiKiriman } from './dialog-revisi-kiriman.js';
 import { saringTabel } from './saring-tabel.js';
-import { keadaanOrderKeCk, labelTombolDraft, pesanKeadaan } from './draft-outlet.js';
+import { keadaanOrderKeCk, labelTombolDraft, pesanKeadaan, saringJenis } from './draft-outlet.js';
 import { petaDraftPerOrder, keadaanOrder, ringkasOrder } from './order-draft.js';
 import { ringkasCek, teksKemajuan, pengecekTerakhir, muatanCek } from './cek-kiriman.js';
 import {
@@ -539,7 +539,13 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
     // bukan daftar kosong miliknya sendiri.
     //
     // Jaminan yang bekerja diam-diam tetap terasa seperti tidak ada.
-    const keadaanOrder = keadaanOrderKeCk(myOrders);
+    // DIHITUNG PER JENIS, bukan dari seluruh daftar.
+    //
+    // Sejak 0197 satu outlet bisa punya dua dokumen berjalan sekaligus —
+    // reguler dan sayur. Memberi `myOrders` apa adanya ke sini membuat draft
+    // sayur terbaca sebagai draft reguler: kartunya mengaku sudah punya draft,
+    // dan tombolnya membuka dokumen yang salah.
+    const keadaanOrder = keadaanOrderKeCk(saringJenis(myOrders, 'reguler'));
     // Isi draftnya diambil HANYA kalau memang ada — satu panggilan tambahan
     // untuk satu dokumen, bukan untuk seluruh daftar.
     const isiDraft = keadaanOrder.draft ? await getOrderItems(keadaanOrder.draft.id).catch(() => null) : null;
@@ -549,7 +555,18 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
     // sebagai draft order reguler; sejak 0197 keduanya hidup berdampingan, dan
     // menyatukannya akan membuat kartu reguler mengaku sudah punya draft
     // padahal yang ada cuma draft sayur.
-    const keadaanSayur = { draft: myOrders.find((o) => o.status === 'draft' && o.jenis === 'sayur') ?? null };
+    const keadaanSayur = keadaanOrderKeCk(saringJenis(myOrders, 'sayur'));
+    const isiSayur = keadaanSayur.draft ? await getOrderItems(keadaanSayur.draft.id).catch(() => null) : null;
+    const pesanSayur = pesanKeadaan(keadaanSayur, { jumlahBaris: isiSayur ? isiSayur.length : null });
+
+    /** Order BERJALAN berjenis sama yang menghalangi draft ini dikirim, atau null. */
+    const terkunciKirim = (o) =>
+      myOrders.find(
+        (x) =>
+          x.status === 'open' &&
+          (x.jenis ?? 'reguler') === (o.jenis ?? 'reguler') &&
+          x.to_outlet_id === o.to_outlet_id
+      ) ?? null;
 
     box.innerHTML = `
       <div class="inline-card" style="max-width:640px">
@@ -605,10 +622,23 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                  // menyebut NOMOR draft yang sudah ada, siapa yang membuatnya,
                  // dan berapa isinya, tepat sebelum tombol yang akan ditekannya.
                  pesanDraft
-                   ? `<div class="${keadaanOrder.mode === 'ada-draft-ganda' ? 'draft-ganda' : 'draft-ada'}">${esc(pesanDraft)}</div>`
+                   ? `<div class="${
+                       keadaanOrder.mode === 'ada-draft-ganda' || keadaanOrder.terkunci ? 'draft-ganda' : 'draft-ada'
+                     }">${esc(pesanDraft)}</div>`
                    : ''
                }
-               <button class="primary" id="ord-buka-draft" style="max-width:320px">${esc(labelTombolDraft(keadaanOrder))}</button>
+               <!-- TOMBOLNYA MATI, bukan cuma diberi peringatan di atasnya (0199).
+
+                    Peringatan "periksa dulu, barangnya bisa dobel" sudah
+                    berdiri di tempat ini sejak 0145, dan tetap dilewati —
+                    orang yang memegang daftar kebutuhan hari ini tidak punya
+                    pilihan lain selain menekannya. Penjagaan sebenarnya ada di
+                    database (trigger 0199); yang di sini hanya supaya
+                    penolakannya datang SEBELUM orangnya mengetik seluruh
+                    pesanan, bukan sesudah. -->
+               <button class="primary" id="ord-buka-draft" style="max-width:320px"${
+                 keadaanOrder.terkunci ? ' disabled' : ''
+               }>${esc(labelTombolDraft(keadaanOrder))}</button>
                <p class="error-text" id="ord-error"></p>`
             : `<p style="color:var(--color-text-muted);font-size:0.88rem;margin:0">Belum ada Central Kitchen di BU ini.</p>`
         }
@@ -635,14 +665,18 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                  lewat surat jalan CK seperti biasa.
                </p>
                ${
-                 keadaanSayur.draft
-                   ? `<div class="draft-ada">Draft sayur ${esc(keadaanSayur.draft.code ?? '')} sudah ada${
-                       keadaanSayur.draft.pembuat?.full_name ? ` — dibuat ${esc(keadaanSayur.draft.pembuat.full_name)}` : ''
-                     }. Tombol di bawah membukanya.</div>`
+                 pesanSayur
+                   ? `<div class="${keadaanSayur.terkunci ? 'draft-ganda' : 'draft-ada'}">${esc(pesanSayur)}</div>`
                    : ''
                }
-               <button class="primary" id="sy-buka-draft" style="max-width:320px">${
-                 keadaanSayur.draft ? `Buka Draft Sayur ${esc(keadaanSayur.draft.code ?? '')}` : '🥬 Buat Order Sayur'
+               <button class="primary" id="sy-buka-draft" style="max-width:320px"${
+                 keadaanSayur.terkunci ? ' disabled' : ''
+               }>${
+                 keadaanSayur.terkunci
+                   ? esc(labelTombolDraft(keadaanSayur))
+                   : keadaanSayur.draft
+                     ? `Buka Draft Sayur ${esc(keadaanSayur.draft.code ?? '')}`
+                     : '🥬 Buat Order Sayur'
                }</button>
                <p class="error-text" id="sy-error"></p>
              </div>`
@@ -699,9 +733,22 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                          o.status === 'draft'
                            ? `<button class="btn-edit-order" data-id="${o.id}" data-code="${esc(o.code ?? '')}"
                                 data-pembuat="${esc(o.pembuat?.full_name ?? '')}" data-jenis="${esc(o.jenis ?? 'reguler')}">Tambah / Edit</button>
-                              <button class="primary btn-kirim-order" data-id="${o.id}" data-code="${esc(o.code ?? '')}">${
-                                o.jenis === 'sayur' ? '🥬 Kirim ke CK' : '🚚 Kirim ke CK'
-                              }</button>
+                              ${
+                                // DRAFT LAMA YANG BERDAMPINGAN DENGAN ORDER BERJALAN.
+                                //
+                                // Sejak 0199 keadaan ini tidak bisa lahir lagi — tapi draft yang
+                                // sudah terlanjur ada sebelum migration itu tetap hidup, dan
+                                // mengirimnya akan menaruh nomor KEDUA di meja CK. Trigger di
+                                // database menolaknya; tombol di sini mati lebih dulu supaya
+                                // penolakannya tidak datang sesudah orangnya menekan konfirmasi.
+                                terkunciKirim(o)
+                                  ? `<button class="primary" disabled title="Order ${esc(
+                                      terkunciKirim(o)?.code ?? ''
+                                    )} masih berjalan">🔒 Menunggu order sebelumnya</button>`
+                                  : `<button class="primary btn-kirim-order" data-id="${o.id}" data-code="${esc(o.code ?? '')}">${
+                                      o.jenis === 'sayur' ? '🥬 Kirim ke CK' : '🚚 Kirim ke CK'
+                                    }</button>`
+                              }
                               ${tombolWaSayur(o)}
                               <button class="btn-cancel-order" data-id="${o.id}">Hapus draft</button>`
                            : o.status === 'open'
@@ -796,7 +843,7 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
       //
       // Laporan lapangannya persis itu: "bila di tap dia tidak beralih ke
       // draft", "tidak bisa isi bahan untuk order".
-      box.querySelector('#ord-buka-draft').addEventListener('click', sekaliJalan(async (e) => {
+      box.querySelector('#ord-buka-draft').addEventListener('click', sekaliJalan(async () => {
         const errorEl = box.querySelector('#ord-error');
         errorEl.textContent = '';
         // DRAFT YANG SUDAH ADA MENANG ATAS PILIHAN APA PUN.

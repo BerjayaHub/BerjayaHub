@@ -35,6 +35,22 @@
  * adalah hal pertama yang habis saat sedang sibuk. Jadi order yang MASIH
  * MENUNGGU DIPROSES CK juga disebut di layar.
  *
+ * ============ DISEBUT SAJA TERNYATA TIDAK CUKUP (0199) ============
+ *
+ *   "CK akan kebingungan memproses banyak nomor order … jika tgl 5 ada order,
+ *    tgl 6 CK prepare, tgl 7 pengiriman, maka bila di tanggal 6 masih ada
+ *    order baru masuk maka prepare nya CK akan kacau"
+ *
+ * Peringatannya benar, berdiri tepat di atas tombolnya, dan tetap dilewati —
+ * karena orang yang sedang memegang daftar kebutuhan hari ini tidak punya
+ * pilihan lain selain menekan tombol itu. Peringatan yang tidak menawarkan
+ * jalan lain adalah peringatan yang dibaca sekali lalu dilewati selamanya.
+ *
+ * Sejak 0199 keadaan ini MENGUNCI, bukan memperingatkan: tombolnya mati, dan
+ * database menolaknya juga. Yang menentukan kapan kuncinya lepas bukan hari
+ * ganti, melainkan SURAT JALANNYA BERANGKAT — saat itu status ordernya jadi
+ * 'fulfilled' dan outlet boleh memulai siklus berikutnya.
+ *
  * Tidak ada impor di berkas ini, supaya aturannya bisa diuji tanpa browser.
  */
 
@@ -86,10 +102,30 @@ export function draftGanda(orders) {
 export function keadaanOrderKeCk(orders) {
   const ganda = draftGanda(orders);
   const menunggu = orderMenunggu(orders);
-  if (ganda.length > 1) return { mode: 'ada-draft-ganda', draft: ganda[0], ganda, menunggu };
-  if (ganda.length === 1) return { mode: 'ada-draft', draft: ganda[0], menunggu };
-  if (menunggu.length) return { mode: 'menunggu', menunggu };
-  return { mode: 'kosong', menunggu: [] };
+  // `terkunci` HANYA pada mode 'menunggu'.
+  //
+  // Draft yang sudah ada bukan penghalang — ia justru tempat yang benar untuk
+  // menaruh pesanan berikutnya, dan tombolnya membukanya. Yang dikunci adalah
+  // membuat NOMOR BARU selagi satu nomor masih berjalan di meja CK.
+  if (ganda.length > 1) return { mode: 'ada-draft-ganda', draft: ganda[0], ganda, menunggu, terkunci: false };
+  if (ganda.length === 1) return { mode: 'ada-draft', draft: ganda[0], menunggu, terkunci: false };
+  if (menunggu.length) return { mode: 'menunggu', menunggu, terkunci: true };
+  return { mode: 'kosong', menunggu: [], terkunci: false };
+}
+
+/**
+ * Hanya order dengan jenis tertentu — reguler atau sayur.
+ *
+ * Keadaan kedua kartu dihitung TERPISAH, dan itu bukan kerapian: tanpa
+ * penyaringan ini, draft sayur yang sedang terbuka akan membuat kartu order
+ * reguler mengaku sudah punya draft, dan tombolnya membuka dokumen yang salah.
+ * Begitu pula kuncinya — order sayur yang menunggu tidak boleh menutup order
+ * reguler, karena keduanya jalur yang berbeda (dibelikan supplier vs diambil
+ * dari stok CK) dan tidak pernah disiapkan bersamaan oleh orang yang sama.
+ */
+export function saringJenis(orders, jenis = 'reguler') {
+  const daftar = Array.isArray(orders) ? orders : [];
+  return daftar.filter((o) => (teks(o?.jenis).trim() || 'reguler') === jenis);
 }
 
 /**
@@ -102,6 +138,15 @@ export function keadaanOrderKeCk(orders) {
 export function labelTombolDraft(keadaan) {
   if (keadaan?.mode === 'ada-draft' || keadaan?.mode === 'ada-draft-ganda') {
     return `📝 Buka draft ${teks(keadaan.draft?.code) || 'yang sudah ada'}`;
+  }
+  // Tombol yang MATI harus mengatakan kenapa, di badannya sendiri.
+  //
+  // "Buat Draft Order Baru" yang kelabu dan tidak bisa ditekan membuat orang
+  // mengira aplikasinya rusak atau koneksinya putus — dan yang berikutnya
+  // terjadi adalah menekannya berkali-kali, lalu menelepon admin.
+  if (keadaan?.terkunci) {
+    const kode = teks(keadaan.menunggu?.[0]?.code);
+    return `🔒 Order ${kode || 'sebelumnya'} belum selesai`;
   }
   return '📝 Buat Draft Order Baru';
 }
@@ -134,10 +179,14 @@ export function pesanKeadaan(keadaan, { jumlahBaris = null } = {}) {
   }
   if (keadaan.mode === 'menunggu') {
     const kode = keadaan.menunggu.map((o) => teks(o.code)).filter(Boolean).join(', ');
+    // KALIMATNYA MENYEBUT TIGA HAL: apa yang sedang berjalan, kenapa dikunci,
+    // dan apa yang bisa dilakukan sekarang. Yang ketiga paling sering hilang,
+    // dan tanpanya orangnya berhenti di layar ini tanpa tahu harus apa.
     return (
-      `Belum ada draft, tapi ${keadaan.menunggu.length} order sudah dikirim ke CK dan belum diproses` +
-      (kode ? ` (${kode})` : '') +
-      '. Periksa dulu isinya sebelum memesan lagi — barangnya bisa dobel.'
+      `Order ${kode || 'sebelumnya'} sudah dikirim ke CK dan belum selesai, jadi order baru dikunci dulu. ` +
+      'CK menyiapkan pesanan satu nomor dalam satu waktu — dua nomor sekaligus membuat isinya tertukar. ' +
+      'Kuncinya lepas sendiri begitu surat jalannya berangkat. ' +
+      'Kalau ada yang terlupa, minta CK menambahkannya saat menyiapkan, atau batalkan order itu dan susun ulang.'
     );
   }
   return '';

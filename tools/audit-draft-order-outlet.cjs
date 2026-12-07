@@ -149,8 +149,11 @@ const hal = baca('js/modules/dispatch/dispatch.page.js');
 if (hal) {
   const kode = tanpaKomentar(hal);
 
-  if (!/keadaanOrderKeCk\(myOrders\)/.test(kode)) {
-    salah('dispatch.page.js: keadaan draft tidak dibaca sama sekali di tab Order ke CK.');
+  // Sejak 0197 keadaannya dihitung PER JENIS (`saringJenis`), karena satu
+  // outlet bisa punya dua dokumen berjalan sekaligus. Yang diperiksa tetap
+  // hal yang sama: keadaannya dibaca, bukan ditebak dari daftar mentah.
+  if (!/keadaanOrderKeCk\(saringJenis\(myOrders, 'reguler'\)\)/.test(kode)) {
+    salah('dispatch.page.js: keadaan draft reguler tidak dibaca per jenis. Draft SAYUR yang terbuka akan terbaca sebagai draft reguler, dan tombolnya membuka dokumen yang salah.');
   }
   if (!/labelTombolDraft\(keadaanOrder\)/.test(kode)) {
     salah(
@@ -164,13 +167,16 @@ if (hal) {
   if (!/pesanKeadaan\(keadaanOrder/.test(kode)) {
     salah('dispatch.page.js: peringatannya tidak pernah dibentuk.');
   }
-  if (!/class="\$\{keadaanOrder\.mode === 'ada-draft-ganda' \? 'draft-ganda' : 'draft-ada'\}"/.test(kode)) {
-    salah('dispatch.page.js: peringatannya tidak digambar, atau keadaan draft-ganda tidak dibedakan tampilannya.');
+  // Draft-ganda DAN keadaan terkunci (0199) sama-sama memakai gaya yang lebih
+  // keras: keduanya bukan "sudah ada draft, silakan tambahkan" melainkan
+  // "berhenti dulu".
+  if (!/keadaanOrder\.mode === 'ada-draft-ganda' \|\| keadaanOrder\.terkunci \? 'draft-ganda' : 'draft-ada'/.test(kode)) {
+    salah('dispatch.page.js: peringatannya tidak digambar, atau keadaan draft-ganda/terkunci tidak dibedakan tampilannya.');
   }
 
   // PERINGATAN DI ATAS TOMBOL. Di bawahnya, ia dibaca sesudah keputusannya
   // diambil — dan keputusan itulah yang hendak dicegah.
-  const iPesan = kode.indexOf("? `<div class=\"${keadaanOrder.mode ===");
+  const iPesan = kode.indexOf("keadaanOrder.mode === 'ada-draft-ganda' || keadaanOrder.terkunci");
   const iTombol = kode.indexOf('id="ord-buka-draft"');
   if (iPesan < 0 || iTombol < 0 || iPesan > iTombol) {
     salah('dispatch.page.js: peringatan draft tidak berada DI ATAS tombolnya — dibaca sesudah tombolnya ditekan tidak menolong siapa pun.');

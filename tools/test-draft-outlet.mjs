@@ -11,7 +11,8 @@ import {
   draftGanda,
   keadaanOrderKeCk,
   labelTombolDraft,
-  pesanKeadaan
+  pesanKeadaan,
+  saringJenis
 } from '../js/modules/dispatch/draft-outlet.js';
 
 let lulus = 0;
@@ -145,7 +146,12 @@ uji('tanpa jumlah baris pun kalimatnya tetap utuh', () => {
 uji('mode menunggu menyebut nomor order yang sudah dikirim', () => {
   const p = pesanKeadaan(keadaanOrderKeCk([OPEN]));
   assert.ok(p.includes('OR-260909-BBBB'), p);
-  assert.ok(/dobel/i.test(p), p);
+  // Sejak 0199 kalimatnya tidak lagi berbunyi "barangnya bisa dobel" —
+  // peringatan itu benar tapi tidak menghentikan siapa pun, dan memang tidak
+  // pernah menghentikan. Yang harus terbaca sekarang: ini TERKUNCI, dan
+  // alasannya adalah CK hanya menyiapkan satu nomor dalam satu waktu.
+  assert.ok(/dikunci/i.test(p), p);
+  assert.ok(/satu nomor/i.test(p), p);
 });
 
 uji('mode kosong tidak menghasilkan peringatan apa pun', () => {
@@ -164,6 +170,85 @@ uji('pembuat tanpa nama tidak meninggalkan kalimat menggantung', () => {
   const p = pesanKeadaan(keadaanOrderKeCk([{ id: 'x', code: 'OR-X', status: 'draft' }]), { jumlahBaris: 2 });
   assert.ok(!/dibuat\s*\./.test(p), p);
   assert.ok(!p.includes('undefined'), p);
+});
+
+// =====================================================================
+// §L KUNCI SATU ORDER BERJALAN (0199)
+// =====================================================================
+
+console.log('\n== §L Order berjalan mengunci order baru ==');
+
+uji('§L order yang menunggu MENGUNCI, bukan cuma memperingatkan', () => {
+  const k = keadaanOrderKeCk([OPEN]);
+  assert.equal(k.mode, 'menunggu');
+  assert.equal(k.terkunci, true);
+});
+
+uji('§L draft yang sudah ada TIDAK mengunci — ia justru tempat menaruh pesanan berikutnya', () => {
+  // Kalau ini ikut terkunci, outlet kehilangan satu-satunya cara menambah
+  // barang ke order yang sedang disusun bersama.
+  assert.equal(keadaanOrderKeCk([DRAFT]).terkunci, false);
+  assert.equal(keadaanOrderKeCk([]).terkunci, false);
+});
+
+uji('§L order yang sudah selesai atau dibatalkan tidak mengunci apa pun', () => {
+  // Kuncinya lepas saat SURAT JALANNYA BERANGKAT (status fulfilled), bukan
+  // saat harinya berganti.
+  assert.equal(keadaanOrderKeCk([SELESAI, BATAL]).terkunci, false);
+  assert.equal(keadaanOrderKeCk([SELESAI, BATAL]).mode, 'kosong');
+});
+
+uji('§L tombol yang mati mengatakan kenapa, lengkap dengan nomornya', () => {
+  const label = labelTombolDraft(keadaanOrderKeCk([OPEN]));
+  // Tombol kelabu tanpa sebab terbaca sebagai aplikasi yang rusak — yang
+  // berikutnya terjadi adalah ditekan berkali-kali, lalu menelepon admin.
+  assert.ok(/OR-260909-BBBB/.test(label), label);
+  assert.ok(!/Buat Draft Order Baru/.test(label), label);
+});
+
+uji('§L peringatannya menyebut kapan kuncinya lepas DAN apa yang bisa dilakukan', () => {
+  const p = pesanKeadaan(keadaanOrderKeCk([OPEN]));
+  assert.ok(/surat jalan/i.test(p), p);
+  // Tanpa kalimat ketiga ini orangnya berhenti di layar ini tanpa tahu harus
+  // apa dengan kebutuhan yang sudah terlanjur dicatat.
+  assert.ok(/batalkan|minta CK/i.test(p), p);
+});
+
+// =====================================================================
+// §J PER JENIS — sayur & reguler dihitung sendiri-sendiri
+// =====================================================================
+
+console.log('\n== §J Pemisahan jenis ==');
+
+const SAYUR_DRAFT = { id: 's1', code: 'SY-261206-DF39', status: 'draft', jenis: 'sayur' };
+const SAYUR_OPEN = { id: 's2', code: 'SY-261205-EEEE', status: 'open', jenis: 'sayur' };
+
+uji('§J order tanpa kolom jenis dihitung sebagai reguler', () => {
+  // Seluruh order yang lahir sebelum 0197 tidak punya nilainya. Kalau mereka
+  // jatuh ke "bukan reguler", kartu order reguler mendadak terlihat kosong
+  // dan outlet membuat nomor baru di atas order yang masih berjalan.
+  assert.deepEqual(saringJenis([OPEN], 'reguler').map((o) => o.id), ['o1']);
+  assert.deepEqual(saringJenis([OPEN], 'sayur'), []);
+});
+
+uji('§J draft sayur tidak terbaca sebagai draft reguler', () => {
+  const reg = keadaanOrderKeCk(saringJenis([SAYUR_DRAFT], 'reguler'));
+  assert.equal(reg.mode, 'kosong');
+  const say = keadaanOrderKeCk(saringJenis([SAYUR_DRAFT], 'sayur'));
+  assert.equal(say.mode, 'ada-draft');
+  assert.equal(say.draft.code, 'SY-261206-DF39');
+});
+
+uji('§J order sayur yang berjalan tidak mengunci order reguler', () => {
+  const semua = [SAYUR_OPEN, DRAFT];
+  assert.equal(keadaanOrderKeCk(saringJenis(semua, 'reguler')).terkunci, false);
+  assert.equal(keadaanOrderKeCk(saringJenis(semua, 'sayur')).terkunci, true);
+});
+
+uji('§J dan sebaliknya', () => {
+  const semua = [OPEN];
+  assert.equal(keadaanOrderKeCk(saringJenis(semua, 'sayur')).terkunci, false);
+  assert.equal(keadaanOrderKeCk(saringJenis(semua, 'reguler')).terkunci, true);
 });
 
 console.log(`\n${lulus} pemeriksaan lulus.`);
