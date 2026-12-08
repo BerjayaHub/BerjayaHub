@@ -390,8 +390,8 @@ sabotase(
 sabotase(
   '`closed_at` tidak diminta — "sesi terakhir" tidak bisa ditentukan lagi',
   SVC,
-  "'id, code, count_date, status, notes, outlet_id, opened_at, closed_at, direvisi_at,",
-  "'id, code, count_date, status, notes, outlet_id, opened_at, direvisi_at,",
+  "'id, code, count_date, status, cakupan, notes, outlet_id, opened_at, closed_at, direvisi_at,",
+  "'id, code, count_date, status, cakupan, notes, outlet_id, opened_at, direvisi_at,",
   AUDIT
 );
 sabotase(

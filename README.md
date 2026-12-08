@@ -11923,3 +11923,115 @@ tergantung detik ke berapa tes dijalankan. Merah yang berpindah-pindah adalah
 merah yang lama-lama diabaikan.
 
 - [x] **Satu order berjalan per outlet-CK-jenis** (`0199`) — kuncinya lepas saat surat jalan berangkat, bukan saat hari berganti
+
+---
+
+## Opname parsial: tombol kedua di dialog tutup (`0200`)
+
+> "cek jika saya tutup opname, apakah semua bahan yang tidak dihitung / diinput
+> akan dihitung 0? apakah tidak bisa melakukan opname parsial, kondisinya staff
+> kitchen menyesuaikan stock yang selisih, sedangkan beberapa stock tidak
+> dihitung karena dianggap tidak selisih"
+
+### Jawabannya: ya, semuanya dinolkan
+
+`0182` membuat penutupan sesi jadi **pernyataan menyeluruh**: setiap bahan aktif
+di outlet itu yang tidak punya baris hitungan dan stok sistemnya bukan nol akan
+dinolkan. 185 bahan di layar itu memang akan jadi 0.
+
+Itu benar untuk opname bulanan — *"tidak ada di rak"* adalah fakta yang hanya
+bisa dinyatakan oleh hitungan menyeluruh, dan sebelum `0182` bahan yang
+terlewat diam-diam mempertahankan stok yang sudah lama tidak benar.
+
+Tapi aturan itu memakan kasus yang berbeda, dan `0182` sendiri sudah
+menuliskannya sebagai konsekuensi yang disengaja: **koreksi harian** atas
+beberapa bahan yang diketahui selisih. Sesi yang dibuka untuk membetulkan tiga
+bahan lalu ditutup akan menolkan ratusan bahan lain, dan satu-satunya jalan
+keluar yang tersedia adalah **membatalkan** sesinya — yang membuang koreksi
+yang benar bersama yang tidak dimaksudkan.
+
+### Dua tombol, dua pernyataan
+
+Dialog Tutup kini punya dua tombol, dan **keduanya sah**:
+
+| tombol | artinya |
+| --- | --- |
+| **Parsial — yang dihitung saja** | "bahan-bahan ini salah, sisanya tidak saya periksa" |
+| **Menyeluruh — nolkan N bahan** | "beginilah seluruh isi gudang outlet ini pada tanggal itu" |
+
+Pilihannya ada **di sini**, bukan di layar pembuka sesi. Saat membuka, orangnya
+belum tahu akan sampai di mana: niat "cuma mengecek tiga bahan" yang berubah
+jadi opname penuh — atau opname penuh yang terhenti karena outletnya keburu
+ramai — adalah kejadian normal. Yang harus benar adalah pernyataan tentang
+**apa yang sudah terjadi**, dan itu baru diketahui di akhir.
+
+Akibat tiap tombol tertulis di sebelah namanya, dengan angkanya: *"Parsial —
+hanya 34 bahan berselisih yang disesuaikan, 185 bahan yang tidak dihitung tidak
+disentuh"*. "Parsial" dan "menyeluruh" adalah istilah yang artinya baru jelas
+sesudah salah satunya terlanjur ditekan.
+
+Tombol parsial sengaja **tidak merah**: ia tidak menghapus apa pun.
+
+### Yang paling berbahaya di sini bukan penolannya
+
+Melewatkan tahap penolan itu mudah. Yang berbahaya adalah **dua sesi yang
+terlihat sama persis di riwayat padahal artinya berlawanan**. Orang yang
+membaca riwayat enam bulan kemudian — menelusuri susut, menyusun nilai
+persediaan, mencari sejak kapan stok sebuah bahan meleset — akan memperlakukan
+keduanya sebagai jawaban atas pertanyaan yang sama. Ia tidak punya cara tahu
+bahwa yang satu tidak pernah melihat rak lainnya.
+
+Jadi cakupannya **disimpan di barisnya** (`stock_counts.cakupan`), bukan
+disimpulkan dari ada-tidaknya baris `otomatis`. Sesi menyeluruh yang kebetulan
+seluruh bahannya terhitung tidak meninggalkan satu pun baris otomatis, dan akan
+terbaca sebagai parsial oleh kesimpulan semacam itu. Daftar riwayat menandai
+yang parsial; yang menyeluruh tidak diberi penanda, karena menandai keduanya
+membuat penanda berhenti terbaca.
+
+Pergerakan stok dari sesi parsial juga menyebutnya di catatannya
+(`Opname OPN-… (parsial)`), supaya dua penyesuaian yang sama besar dari dua
+jenis sesi bisa dibedakan saat menelusuri buku besar.
+
+### Bawaannya tetap menyeluruh
+
+`tutup_opname(p_count)` tanpa argumen kedua berarti **menyeluruh** — persis
+perilaku hari ini. PWA lama di HP staff tidak berubah artinya; yang berubah
+hanya bahwa sekarang pilihannya tercatat. Kalau bawaannya dibalik, opname
+bulanan akan berhenti menolkan tanpa ada yang memintanya, dan gudang yang sudah
+kosong terlihat penuh berbulan-bulan.
+
+Tanda tangan lama `tutup_opname(uuid)` di-**drop**, bukan dibiarkan
+berdampingan: dua fungsi bernama sama dengan jumlah argumen berbeda membuat
+PostgREST harus menebak, dan yang lama akan tetap dipanggil tanpa pernah
+mencatat cakupannya.
+
+### Kalimat di layar staff ikut berubah
+
+Sebelumnya ia berbunyi pasti: *"Opname ini menyeluruh: bahan yang tidak kamu isi
+akan dianggap habis"*. Sejak ada penutupan parsial itu tidak lagi selalu benar,
+dan kalimat yang kadang benar di layar yang menentukan stok lebih buruk daripada
+kalimat yang jelas-jelas bersyarat — orang berhenti mempercayai keduanya.
+
+Yang **tidak** boleh hilang adalah peringatannya: staff di depan rak tidak tahu
+admin akan menekan tombol yang mana, jadi sikapnya tetap sama — jangan biarkan
+kosong kalau raknya ada isinya.
+
+### Verifikasinya
+
+`tools/test-migrasi-0200.mjs` — 30 pemeriksaan, dibuka dengan **membuktikan
+perilaku lamanya dulu** (menyeluruh memang menolkan) sebelum 0200 dipasang.
+Termasuk: bahan yang dihitung tapi angkanya pas tidak menghasilkan pergerakan,
+sesi menyeluruh tanpa penolan tetap bertanda menyeluruh, dan cakupan sesi lama
+tidak hilang saat migrationnya diulang.
+
+Ditambah `tools/audit-opname-parsial.cjs` dan
+`tools/sabotase-opname-parsial.mjs` (17 sabotase, semuanya tertangkap).
+
+`audit-opname-menyeluruh.cjs` ikut diperbaiki: ia membaca `tutup_opname` dari
+**berkas 0182**, yang sudah digantikan 0200 — jadi penolan tahap 2 bisa dibuang
+seluruhnya dari fungsi yang benar-benar hidup dan auditnya tetap hijau. Sekarang
+ia mencari definisi yang **berlaku** (migration bernomor tertinggi yang
+menulisnya), dan baris 0085 yang sengaja berubah didaftar beserta sebabnya —
+lengkap dengan pemeriksaan bahwa penggantinya memang ada.
+
+- [x] **Opname parsial** (`0200`) — tombol kedua di dialog tutup; cakupannya tersimpan di barisnya

@@ -130,6 +130,22 @@ export async function renderOpnameAdmin(container, { businessUnitId, outlets }) 
                 <td data-label="Tanggal">${esc(d.count_date)}</td>
                 <td data-label="Outlet">${esc(d.outlets?.name ?? '-')}</td>
                 <td data-label="Status">${LABEL_STATUS[d.status] ?? esc(d.status)}${
+                  // SESI PARSIAL DITANDAI, dan hanya yang parsial.
+                  //
+                  // Dua sesi yang terlihat sama di daftar ini bisa berarti hal
+                  // yang berlawanan: "beginilah seluruh isi gudang outlet itu
+                  // pada tanggal tersebut" vs "tiga bahan ini salah, sisanya
+                  // saya tidak periksa". Yang membaca riwayat enam bulan
+                  // kemudian — menelusuri susut, menyusun nilai persediaan —
+                  // akan memperlakukan keduanya sebagai jawaban atas
+                  // pertanyaan yang sama.
+                  //
+                  // Yang menyeluruh TIDAK diberi penanda: ia bawaannya, dan
+                  // menandai keduanya membuat penanda berhenti terbaca.
+                  d.status === 'closed' && d.cakupan === 'parsial'
+                    ? '<br /><span class="badge" style="background:#eef3ff;color:#2a4d8f;border-color:#8da8dd" title="Hanya bahan yang dihitung yang disesuaikan — bahan lain tidak diperiksa">parsial</span>'
+                    : ''
+                }${
                   d.direvisi_at
                     ? `<br /><span class="badge" style="background:#fff4e5;color:#8a4b00" title="Direvisi ${esc(
                         d.perevisi?.full_name ?? '-'
@@ -214,7 +230,26 @@ export async function renderOpnameAdmin(container, { businessUnitId, outlets }) 
         } catch (e) {
           praGagal = String(e?.message ?? e);
         }
-        const ok = await confirmDialog({
+        // ============ DUA TOMBOL, DUA PERNYATAAN YANG BERBEDA ============
+        //
+        // Keduanya sah, dan yang menentukan mana yang benar adalah apa yang
+        // SUDAH dikerjakan orangnya hari itu — bukan niat saat sesi dibuka.
+        // Karena itu pilihannya ada di sini, di tempat angkanya terbaca, bukan
+        // di layar pembuka sesi.
+        //
+        //   MENYELURUH : "beginilah seluruh isi gudang outlet ini". Yang tidak
+        //                dihitung dianggap habis (0182) — benar untuk opname
+        //                bulanan, karena "tidak ada di rak" memang hanya bisa
+        //                dinyatakan oleh hitungan menyeluruh.
+        //   PARSIAL    : "bahan-bahan ini salah, sisanya tidak saya periksa".
+        //                Yang tidak dihitung tidak disentuh sama sekali.
+        //
+        // Tombol parsial sengaja TIDAK merah: ia tidak menghapus apa pun. Yang
+        // merah adalah yang menolkan ratusan bahan.
+        const adaYangDinolkan = pra && pra.akan_dinolkan > 0;
+        const berselisih = pra?.berselisih ?? lap.jumlahSelisih;
+
+        const pilihan = await confirmDialog({
           title: `Tutup ${btn.dataset.code}?`,
           messageHtml:
             `<p><strong>${lap.jumlahItem}</strong> bahan dihitung, <strong>${lap.jumlahSelisih}</strong> berselisih.</p>` +
@@ -225,26 +260,42 @@ export async function renderOpnameAdmin(container, { businessUnitId, outlets }) 
               : '') +
             (lap.adaTanpaHpp ? '<p style="font-size:0.85rem;color:var(--color-text-muted)">Sebagian bahan belum punya HPP, jadi nilainya belum lengkap.</p>' : '') +
             (pra
-              ? pra.akan_dinolkan > 0
-                ? `<p class="error-text" style="margin:8px 0 0"><strong>${pra.akan_dinolkan}</strong> bahan tidak dihitung dan akan <strong>dianggap habis (0)</strong>` +
+              ? adaYangDinolkan
+                ? `<p class="error-text" style="margin:8px 0 0"><strong>${pra.akan_dinolkan}</strong> bahan tidak dihitung` +
                   `${
                     Array.isArray(pra.contoh) && pra.contoh.length
                       ? `: ${esc(pra.contoh.slice(0, 5).join(', '))}${pra.akan_dinolkan > 5 ? ', …' : ''}`
                       : '.'
                   }</p>`
-                : '<p style="margin:8px 0 0;font-size:0.85rem;color:var(--color-text-muted)">Tidak ada bahan berstok yang terlewat.</p>'
+                : '<p style="margin:8px 0 0;font-size:0.85rem;color:var(--color-text-muted)">Tidak ada bahan berstok yang terlewat — kedua pilihan di bawah hasilnya sama.</p>'
               : `<p class="error-text" style="margin:8px 0 0">Tidak bisa memeriksa berapa bahan yang akan dianggap habis${
                   praGagal ? ` (${esc(praGagal)})` : ''
                 }. Jangan tutup sesinya dulu.</p>`) +
-            '<p style="margin-top:8px">Stok akan disesuaikan sekarang, dan <strong>tidak bisa dibatalkan</strong>. ' +
-            'Bahan yang <strong>tidak dihitung dianggap habis</strong> — opname ini berlaku untuk seluruh bahan di outlet tersebut.</p>',
-          confirmText: 'Tutup & sesuaikan stok',
+            // AKIBAT TIAP TOMBOL DITULIS DI SEBELAH NAMANYA, dengan angkanya.
+            // "Parsial" dan "menyeluruh" adalah istilah yang artinya baru jelas
+            // sesudah salah satunya terlanjur ditekan.
+            '<div style="margin-top:10px;border-top:1px solid var(--color-border);padding-top:8px;font-size:0.86rem">' +
+            `<p style="margin:0 0 6px"><strong>Parsial</strong> — hanya <strong>${berselisih}</strong> bahan berselisih yang disesuaikan. ` +
+            `${adaYangDinolkan ? `${pra.akan_dinolkan} bahan yang tidak dihitung <strong>tidak disentuh</strong>` : 'Tidak ada bahan lain yang disentuh'}.</p>` +
+            `<p style="margin:0"><strong>Menyeluruh</strong> — penyesuaian yang sama, <em>ditambah</em> ` +
+            `${adaYangDinolkan ? `<strong style="color:var(--color-danger)">${pra.akan_dinolkan} bahan dianggap habis (0)</strong>` : 'penolan bahan yang tidak dihitung'}. ` +
+            'Pakai ini untuk opname bulanan, saat seluruh rak memang sudah dilihat.</p>' +
+            '</div>' +
+            '<p style="margin-top:8px">Stok berubah sekarang dan <strong>tidak bisa dibatalkan</strong>.</p>',
+          confirmText: adaYangDinolkan ? `Menyeluruh — nolkan ${pra.akan_dinolkan} bahan` : 'Tutup menyeluruh',
+          aksiKedua: { teks: 'Parsial — yang dihitung saja', nilai: 'parsial' },
           danger: true
         });
-        if (!ok) return;
+        if (!pilihan) return;
+        const cakupan = pilihan === 'parsial' ? 'parsial' : 'menyeluruh';
         try {
-          const n = await tutupOpname(btn.dataset.id);
-          toast(`${btn.dataset.code} ditutup — ${n} bahan disesuaikan.`, 'success');
+          const n = await tutupOpname(btn.dataset.id, cakupan);
+          toast(
+            cakupan === 'parsial'
+              ? `${btn.dataset.code} ditutup PARSIAL — ${n} bahan disesuaikan, sisanya tidak disentuh.`
+              : `${btn.dataset.code} ditutup — ${n} bahan disesuaikan.`,
+            'success'
+          );
           await muat();
         } catch (error) {
           toast(error.message ?? 'Gagal menutup sesi.', 'error');

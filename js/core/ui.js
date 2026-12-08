@@ -135,12 +135,29 @@ function lapisDialog(nama, tutup) {
  * meng-escape apa pun yang berasal dari pengguna. `audit-dialog-html.cjs`
  * menolak tag HTML yang tertinggal di `message`.
  */
+/**
+ * `aksiKedua` — SATU tombol tambahan, bukan daftar tombol.
+ *
+ * Dipakai saat satu keputusan punya DUA bentuk yang sah dan akibatnya
+ * berbeda — mis. menutup opname menyeluruh vs parsial. Menaruhnya sebagai
+ * pilihan di dialog, bukan sebagai dua tombol terpisah di halaman, karena
+ * yang membedakan keduanya adalah ANGKA yang baru terbaca di dialog ini.
+ *
+ * Nilainya dipulangkan apa adanya (`{ teks, nilai, danger }` -> `nilai`), jadi
+ * pemanggil membedakan tiga hasil: `false` (batal), `true` (tombol utama),
+ * dan nilai apa pun yang ia tentukan sendiri untuk tombol kedua.
+ *
+ * Sengaja dibatasi satu: dialog dengan tiga tombol aksi sudah berhenti jadi
+ * konfirmasi dan berubah jadi menu — dan menu yang muncul tiba-tiba di tengah
+ * pekerjaan dibaca sambil lalu.
+ */
 export function confirmDialog({
   title = 'Konfirmasi',
   message = '',
   messageHtml = '',
   confirmText = 'Ya',
   cancelText = 'Batal',
+  aksiKedua = null,
   danger = false
 } = {}) {
   return new Promise((resolve) => {
@@ -151,6 +168,13 @@ export function confirmDialog({
         <p class="modal-text"></p>
         <div class="modal-actions">
           <button type="button" class="btn-ghost" data-act="cancel">${escapeHtml(cancelText)}</button>
+          ${
+            aksiKedua
+              ? `<button type="button" class="${aksiKedua.danger ? 'btn-danger' : 'primary'} btn-inline" data-act="dua">${escapeHtml(
+                  aksiKedua.teks ?? 'Pilihan lain'
+                )}</button>`
+              : ''
+          }
           <button type="button" class="${danger ? 'btn-danger' : 'primary'} btn-inline" data-act="ok">${escapeHtml(confirmText)}</button>
         </div>
       </div>
@@ -175,6 +199,9 @@ export function confirmDialog({
     // keluar dari modul.
     lepasLapis = lapisDialog('konfirmasi', () => close(false));
     overlay.querySelector('[data-act="ok"]').addEventListener('click', () => close(true));
+    overlay
+      .querySelector('[data-act="dua"]')
+      ?.addEventListener('click', () => close(aksiKedua?.nilai ?? 'kedua'));
     overlay.querySelector('[data-act="cancel"]').addEventListener('click', () => close(false));
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close(false);

@@ -93,9 +93,27 @@ export async function pratinjauTutupOpname(countId) {
   return data ?? null;
 }
 
-/** ADMIN SAJA. Menutup sesi — DI SINI stok berubah. Mengembalikan jumlah penyesuaian. */
-export async function tutupOpname(countId) {
-  const { data, error } = await supabase.rpc('tutup_opname', { p_count: countId });
+/**
+ * ADMIN SAJA. Menutup sesi — DI SINI stok berubah.
+ *
+ * `cakupan` menentukan apa arti sesi ini, dan keduanya sah:
+ *
+ *   'menyeluruh' (bawaan) — pernyataan tentang SELURUH isi gudang outlet itu.
+ *                           Bahan yang tidak dihitung dianggap habis (0182).
+ *   'parsial'             — koreksi atas bahan yang dihitung saja. Sisanya
+ *                           tidak disentuh sama sekali (0200).
+ *
+ * Bawaannya sengaja 'menyeluruh': itu perilaku yang sudah berjalan, dan
+ * mengubah bawaan diam-diam akan membuat opname bulanan berhenti menolkan
+ * tanpa ada yang memintanya.
+ *
+ * @returns {Promise<number>} jumlah bahan yang stoknya benar-benar bergerak
+ */
+export async function tutupOpname(countId, cakupan = 'menyeluruh') {
+  const { data, error } = await supabase.rpc('tutup_opname', {
+    p_count: countId,
+    p_cakupan: cakupan
+  });
   if (error) throw new Error(error.message ?? String(error));
   return data ?? 0;
 }
@@ -176,7 +194,12 @@ export async function riwayatOpname(businessUnitId, { outletId = null, dateFrom 
         // `bolehRevisiOpname` membandingkan undefined dengan undefined dan
         // menyimpulkan tidak ada yang lebih baru, lalu menawarkan revisi pada
         // sesi yang angkanya sudah tergantikan hitungan fisik sesudahnya.
-        'id, code, count_date, status, notes, outlet_id, opened_at, closed_at, direvisi_at, outlets!outlet_id(name), pembuka:user_profiles!opened_by(full_name), penutup:user_profiles!closed_by(full_name), perevisi:user_profiles!direvisi_by(full_name)',
+        // `cakupan` (0200) IKUT DIAMBIL, dan itu bukan hiasan: dua sesi yang
+        // terlihat sama di daftar ini bisa berarti hal yang berlawanan —
+        // "beginilah seluruh isi gudang" vs "tiga bahan ini saja yang saya
+        // periksa". Orang yang menelusuri susut enam bulan kemudian tidak
+        // punya cara lain untuk membedakannya.
+        'id, code, count_date, status, cakupan, notes, outlet_id, opened_at, closed_at, direvisi_at, outlets!outlet_id(name), pembuka:user_profiles!opened_by(full_name), penutup:user_profiles!closed_by(full_name), perevisi:user_profiles!direvisi_by(full_name)',
         { count: 'exact' }
       )
       .eq('business_unit_id', businessUnitId)

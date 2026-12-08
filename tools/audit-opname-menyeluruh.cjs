@@ -68,7 +68,39 @@ const TES = 'tools/test-migrasi-0182.mjs';
 
 const mentah = baca(MIG);
 const sql = mentah ? tanpaKomentarSql(mentah) : null;
+
+// ============ YANG DIBACA DEFINISI YANG BERLAKU, BUKAN BERKAS 0182 ============
+//
+// 0200 MENULIS ULANG `tutup_opname` (menambahkan cakupan parsial). Berkas 0182
+// di disk tidak berubah sehuruf pun, jadi audit yang membacanya akan tetap
+// hijau walau penolan tahap 2 sudah dibuang seluruhnya dari fungsi yang
+// benar-benar hidup di database.
+//
+// Itu bentuk kegagalan yang sudah berulang di repo ini: pemeriksa yang
+// memeriksa berkas yang tidak lagi menentukan apa pun. Jadi tiap fungsi
+// dicari di SELURUH migration, dan yang dinilai adalah yang bernomor
+// TERTINGGI.
+const DIR_MIG = path.join(AKAR, 'supabase', 'migrations');
+const berkasMig = fs.existsSync(DIR_MIG) ? fs.readdirSync(DIR_MIG).filter((f) => f.endsWith('.sql')).sort() : [];
+
+/** Definisi `nama` dari migration terakhir yang menulisnya, plus nama berkasnya. */
+const fungsiEfektif = (nama) => {
+  for (let i = berkasMig.length - 1; i >= 0; i--) {
+    const isi = tanpaKomentarSql(fs.readFileSync(path.join(DIR_MIG, berkasMig[i]), 'utf8'));
+    const j = isi.indexOf(`create or replace function ${nama}(`);
+    if (j < 0) continue;
+    const akhir = isi.indexOf('\n$$;', j);
+    return { berkas: `supabase/migrations/${berkasMig[i]}`, isi: isi.slice(j, akhir < 0 ? isi.length : akhir) };
+  }
+  return { berkas: '(tidak ada)', isi: '' };
+};
+
+const EFEKTIF = fungsiEfektif('tutup_opname');
+const EFEKTIF_PRA = fungsiEfektif('pratinjau_tutup_opname');
+
 const fungsi = (nama) => {
+  if (nama === 'tutup_opname') return EFEKTIF.isi;
+  if (nama === 'pratinjau_tutup_opname') return EFEKTIF_PRA.isi;
   if (!sql) return '';
   const i = sql.indexOf(`create or replace function ${nama}(`);
   return i < 0 ? '' : sql.slice(i, sql.indexOf('\n$$;', i));
@@ -77,7 +109,7 @@ const fungsi = (nama) => {
 if (sql) {
   const tutup = fungsi('tutup_opname');
   if (!tutup) {
-    salah(`${MIG}: \`tutup_opname\` tidak ditulis ulang.`);
+    salah(`${EFEKTIF.berkas}: \`tutup_opname\` tidak ditemukan di satu pun migration.`);
   } else {
     // ============ SARINGAN YANG MENENTUKAN APA YANG LENYAP ============
     const wajib = [
@@ -89,24 +121,24 @@ if (sql) {
         'bahan yang SUDAH dihitung ikut dinolkan — hitungannya dibuang dan diganti nol']
     ];
     for (const [pola, akibat] of wajib) {
-      if (!tutup.includes(pola)) salah(`${MIG}: \`${pola}\` hilang dari tahap 2 — ${akibat}.`);
+      if (!tutup.includes(pola)) salah(`${EFEKTIF.berkas}: \`${pola}\` hilang dari tahap 2 — ${akibat}.`);
     }
 
     // Yang stoknya sudah nol tidak menghasilkan apa-apa. Tanpa penjaga ini,
     // tiap sesi menulis ratusan pergerakan bernilai nol dan riwayat stok jadi
     // tidak bisa dibaca.
     if (!/if r\.sistem <> 0 then/.test(tutup)) {
-      salah(`${MIG}: bahan berstok nol tetap menghasilkan pergerakan kosong.`);
+      salah(`${EFEKTIF.berkas}: bahan berstok nol tetap menghasilkan pergerakan kosong.`);
     }
 
     // Jejaknya: baris `stock_count_items` bertanda `otomatis`, dan catatan di
     // pergerakan stoknya. Tanpa keduanya, stok hilang tanpa satu pun baris
     // yang bisa ditunjuk saat ada yang bertanya.
     if (!/insert into stock_count_items[\s\S]{0,400}otomatis\)/.test(tutup)) {
-      salah(`${MIG}: penolan tidak meninggalkan baris hitungan — laporan sesi tidak akan menyebut apa yang dinolkan.`);
+      salah(`${EFEKTIF.berkas}: penolan tidak meninggalkan baris hitungan — laporan sesi tidak akan menyebut apa yang dinolkan.`);
     }
     if (!/tidak dihitung, dianggap habis/.test(tutup)) {
-      salah(`${MIG}: pergerakan stoknya tidak menjelaskan dirinya sendiri.`);
+      salah(`${EFEKTIF.berkas}: pergerakan stoknya tidak menjelaskan dirinya sendiri.`);
     }
 
     // ============ TAHAP 1 HARUS UTUH ============
@@ -121,14 +153,52 @@ if (sql) {
         return i < 0 ? null : teks.slice(i, teks.indexOf('\n$$;', i));
       };
       const a = potong(tanpaKomentarSql(lama));
+
+      // ============ BARIS YANG BOLEH BERUBAH, BESERTA ALASANNYA ============
+      //
+      // Daftar ini bukan kelonggaran: ia justru yang membuat pemeriksaan di
+      // atas tetap bisa dipakai sesudah fungsinya ditulis ulang lagi. Setiap
+      // baris 0085 yang memang sengaja berubah DISEBUT di sini dengan
+      // sebabnya — jadi perubahan yang TIDAK ada di daftar ini tetap berbunyi
+      // merah, dan daftar yang menumpuk tanpa alasan akan terlihat saat
+      // dibaca.
+      const BOLEH_BERUBAH = [
+        {
+          baris: 'create or replace function tutup_opname(p_count uuid)',
+          ganti: /create or replace function tutup_opname\(p_count uuid, p_cakupan text default 'menyeluruh'\)/,
+          sebab: '0200 menambahkan cakupan parsial; bawaannya tetap menyeluruh.'
+        },
+        {
+          baris: "              'Opname ' || v_code, auth.uid(), p_count);",
+          ganti: /'Opname ' \|\| v_code \|\| case when v_cakupan = 'parsial' then ' \(parsial\)' else '' end,/,
+          sebab: '0200 menandai pergerakan dari sesi parsial di catatannya sendiri.'
+        },
+        {
+          baris: "  update stock_counts set status = 'closed', closed_by = auth.uid(), closed_at = now() where id = p_count;",
+          ganti: /set status = 'closed', closed_by = auth\.uid\(\), closed_at = now\(\), cakupan = v_cakupan/,
+          sebab: '0200 menyimpan cakupannya di barisnya — dua sesi yang terlihat sama bisa berarti berlawanan.'
+        }
+      ];
+
       if (!a) salah(`${MIG}: \`tutup_opname\` 0085 tidak ditemukan untuk dibandingkan.`);
       else {
         const barisA = a.split('\n').filter((x) => x.trim());
         const barisB = tutup.split('\n').filter((x) => x.trim());
-        const hilang = barisA.filter((x) => !barisB.includes(x));
+        const hilang = barisA
+          .filter((x) => !barisB.includes(x))
+          .filter((x) => {
+            const izin = BOLEH_BERUBAH.find((b) => b.baris === x);
+            // Izin hanya berlaku kalau PENGGANTINYA memang ada. Tanpa
+            // pemeriksaan ini, daftar di atas berubah jadi daftar baris yang
+            // boleh HILANG begitu saja.
+            if (!izin) return true;
+            if (izin.ganti.test(tutup)) return false;
+            salah(`${EFEKTIF.berkas}: baris "${x.trim().slice(0, 50)}" berubah tapi penggantinya tidak ada — ${izin.sebab}`);
+            return false;
+          });
         if (hilang.length) {
           salah(
-            `${MIG}: penulisan ulang \`tutup_opname\` KEHILANGAN ${hilang.length} baris dari 0085 — ` +
+            `${EFEKTIF.berkas}: penulisan ulang \`tutup_opname\` KEHILANGAN ${hilang.length} baris dari 0085 — ` +
               `mis. ${hilang[0].trim().slice(0, 70)}`
           );
         }
@@ -143,7 +213,7 @@ if (sql) {
   // menekan tombolnya dengan yakin.
   const pra = fungsi('pratinjau_tutup_opname');
   if (!pra) {
-    salah(`${MIG}: \`pratinjau_tutup_opname\` tidak ada — akibat terbesarnya tidak bisa dilihat sebelum terjadi.`);
+    salah(`${EFEKTIF_PRA.berkas}: \`pratinjau_tutup_opname\` tidak ada — akibat terbesarnya tidak bisa dilihat sebelum terjadi.`);
   } else {
     for (const [pola] of [
       ['p.business_unit_id = v_bu'],
@@ -152,14 +222,14 @@ if (sql) {
       ['not exists (select 1 from stock_count_items i where i.count_id = p_count and i.product_id = p.id)']
     ]) {
       if (!pra.includes(pola)) {
-        salah(`${MIG}: pratinjau memakai saringan yang BERBEDA dari penutupan (\`${pola}\` tidak ada) — angkanya akan berbohong.`);
+        salah(`${EFEKTIF_PRA.berkas}: pratinjau memakai saringan yang BERBEDA dari penutupan (\`${pola}\` tidak ada) — angkanya akan berbohong.`);
       }
     }
     if (!/sistem <> 0/.test(pra)) {
-      salah(`${MIG}: pratinjau menghitung bahan berstok nol — angkanya jadi jauh lebih menakutkan daripada yang terjadi.`);
+      salah(`${EFEKTIF_PRA.berkas}: pratinjau menghitung bahan berstok nol — angkanya jadi jauh lebih menakutkan daripada yang terjadi.`);
     }
     if (/update |insert into |delete from /.test(pra)) {
-      salah(`${MIG}: pratinjau MENGUBAH sesuatu — ia dipanggil sebelum orangnya memutuskan.`);
+      salah(`${EFEKTIF_PRA.berkas}: pratinjau MENGUBAH sesuatu — ia dipanggil sebelum orangnya memutuskan.`);
     }
   }
 

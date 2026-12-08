@@ -21,11 +21,16 @@ const AKAR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const P = (rel) => path.join(AKAR, rel);
 
 const MIG = 'supabase/migrations/0182_opname_menyeluruh.sql';
+// `tutup_opname` & `pratinjau_tutup_opname` DITULIS ULANG di 0200 (cakupan
+// parsial). Merusak 0182 untuk keduanya tidak membuktikan apa pun: yang hidup
+// di database adalah definisi terakhir, dan auditnya kini membacanya dari
+// sana. Yang masih relevan di 0182 cuma hal-hal yang tidak disentuh 0200.
+const MIG200 = 'supabase/migrations/0200_opname_parsial.sql';
 const SVC = 'js/modules/inventory/opname.service.js';
 const ADM = 'js/modules/inventory/opname.admin.js';
 const STAF = 'js/modules/inventory/inventory.page.js';
 
-const BERKAS = [MIG, SVC, ADM, STAF];
+const BERKAS = [MIG, MIG200, SVC, ADM, STAF];
 const asli = new Map();
 for (const rel of BERKAS) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
@@ -228,7 +233,7 @@ console.log('\nSABOTASE: PRATINJAU YANG BERBOHONG');
 // tombolnya dengan yakin.
 sabotase(
   'pratinjau memakai saringan yang berbeda dari penutupan',
-  MIG,
+  MIG200,
   "         and p.product_type <> 'finished'\n         and not exists (select 1 from stock_count_items i where i.count_id = p_count and i.product_id = p.id)\n    ) x",
   '         and not exists (select 1 from stock_count_items i where i.count_id = p_count and i.product_id = p.id)\n    ) x',
   AUDIT
@@ -265,8 +270,8 @@ sabotase(
 sabotase(
   'layar staff tidak lagi mengatakan aturannya',
   STAF,
-  'Opname ini <strong>menyeluruh</strong>: bahan yang tidak kamu isi akan\n            <strong>dianggap habis (0)</strong> saat admin menutup sesi.',
-  'Isi stok fisik tiap bahan.',
+  '<strong>opname menyeluruh</strong>, bahan yang kotaknya kosong\n            <strong>dianggap habis (0)</strong>',
+  'opname, kotak yang kosong diabaikan',
   AUDIT
 );
 

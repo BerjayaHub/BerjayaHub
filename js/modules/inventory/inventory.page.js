@@ -731,10 +731,21 @@ export async function renderInventoryPage(container, { userId, businessUnitId, o
                Ditaruh di kepala panel — bukan di dekat tombol Simpan —
                karena yang menentukan bukan saat menyimpan, melainkan apa
                yang DIISI selama menghitung. -->
+          <!-- KALIMATNYA IKUT BERUBAH SEJAK 0200, dan harus.
+               Sebelumnya ia berbunyi pasti: "bahan yang tidak kamu isi akan
+               dianggap habis". Sejak ada penutupan PARSIAL itu tidak lagi
+               selalu benar — dan kalimat yang kadang benar di layar yang
+               menentukan stok lebih buruk daripada kalimat yang jelas-jelas
+               bersyarat: orang berhenti mempercayai keduanya.
+
+               Yang TIDAK boleh hilang adalah peringatannya. Staff di depan rak
+               tidak tahu admin akan menekan tombol yang mana, jadi sikap yang
+               benar tetap sama: jangan biarkan kosong kalau raknya ada isinya. -->
           <p class="error-text" style="margin:0 0 8px;font-size:0.8rem">
-            Opname ini <strong>menyeluruh</strong>: bahan yang tidak kamu isi akan
-            <strong>dianggap habis (0)</strong> saat admin menutup sesi. Kalau raknya masih ada isinya
-            tapi belum sempat dihitung, jangan dibiarkan kosong.
+            Isi <strong>semua</strong> yang kamu hitung. Kalau admin menutup sesi ini sebagai
+            <strong>opname menyeluruh</strong>, bahan yang kotaknya kosong
+            <strong>dianggap habis (0)</strong> — dan kamu tidak tahu dari sini pilihan mana yang akan
+            dipakai. Jadi kalau raknya masih ada isinya tapi belum sempat dihitung, jangan dibiarkan kosong.
           </p>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
