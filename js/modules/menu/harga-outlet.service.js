@@ -147,14 +147,33 @@ export async function perbaikiHarga(
   if (!data?.length) throw new Error('Harga tidak jadi diubah — kemungkinan kamu tidak berhak mengubahnya.');
 }
 
-export async function setKetersediaan(id, tersedia) {
-  const { data, error } = await supabase
-    .from('outlet_menu_prices')
-    .update({ is_available: tersedia })
-    .eq('id', id)
-    .select('id');
-  if (error) throw error;
-  if (!data?.length) throw new Error('Ketersediaan tidak jadi diubah — kemungkinan kamu tidak berhak mengubahnya.');
+/**
+ * Setel "menu ini dijual di outlet itu" — SATU saklar sejak 0201.
+ *
+ * ============ DULU INI MENULIS KOLOM YANG BERBEDA ============
+ *
+ * Sampai 0200 tombol ini menulis `outlet_menu_prices.is_available`, sementara
+ * layar "Menu per Outlet" dan "Dijual di outlet mana" menulis
+ * `menu_outlet_aktif`. Dua saklar untuk satu pertanyaan, dan tidak ada satu
+ * pun layar yang memperlihatkan kalau keduanya bertentangan.
+ *
+ * Akibatnya terbaca di lapangan sebagai hal yang sama sekali lain: menu
+ * terlihat dijual di outlet itu, harganya terisi Rp47.000, dan pencatatan
+ * penjualannya ditolak dengan "harga jual belum disetting".
+ *
+ * Sekarang keduanya menulis tabel yang sama. Lewat RPC, bukan `.update()`:
+ * PostgREST tidak menganggap penolakan RLS sebagai error pada UPDATE — ia
+ * memulangkan sukses dengan nol baris, dan layarnya menampilkan toast hijau
+ * untuk perubahan yang tidak pernah terjadi.
+ */
+export async function setKetersediaan({ productId, outletId }, tersedia) {
+  const { data, error } = await supabase.rpc('setel_jual_menu_outlet', {
+    p_product: productId,
+    p_outlet: outletId,
+    p_jual: tersedia
+  });
+  if (error) throw new Error(error.message ?? String(error));
+  return data ?? null;
 }
 
 /**

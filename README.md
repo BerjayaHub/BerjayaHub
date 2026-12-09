@@ -12035,3 +12035,102 @@ menulisnya), dan baris 0085 yang sengaja berubah didaftar beserta sebabnya —
 lengkap dengan pemeriksaan bahwa penggantinya memang ada.
 
 - [x] **Opname parsial** (`0200`) — tombol kedua di dialog tutup; cakupannya tersimpan di barisnya
+
+---
+
+## "Harga belum disetting" padahal harganya terisi (`0201`)
+
+> "saat saya koreksi penjualan di tanggal 8, blue magic mojito dianggap belum
+> di set harganya — apakah ini bug? atau ada setting yang saya belum tahu"
+
+Bukan bug di aturan harganya. **Ada dua saklar untuk satu pertanyaan**, dan
+keduanya tidak saling tahu.
+
+### Dua saklar, dan tidak ada layar yang memperlihatkan pertentangannya
+
+| saklar | di mana | akibatnya |
+| --- | --- | --- |
+| `menu_outlet_aktif` (0115) | Menu → "Dijual di outlet mana", tab Menu per Outlet | menyaring **tampilan** |
+| `outlet_menu_prices.is_available` (0096) | Harga per Outlet → "Setop jual" / "Jual lagi" | menyaring **harga** |
+
+Di data nyata keduanya bertentangan: BLUE MAGIC MOJITO tercentang dijual di AB
+Gading Serpong pada dua layar, sementara baris harganya di outlet itu bertanda
+`is_available = false`. `harga_outlet_aktif()` menyaring kolom itu, jadi ia
+memulangkan kosong — dan pencatat penjualan menyimpulkan "harga belum
+disetting".
+
+Kalimat itu bukan sekadar kurang tepat; **ia menunjuk ke arah yang salah**. Yang
+membacanya pergi ke Menu → Harga per Outlet, melihat Rp47.000 terpampang di
+sana, dan buntu.
+
+### `menu_outlet_aktif` jadi satu-satunya saklar
+
+Bukan sebaliknya, dan alasannya bukan selera:
+
+1. `is_available` menempel pada **baris harga**, dan satu menu punya banyak
+   baris harga sepanjang waktu. "Dijual atau tidak" bukan sifat sebuah harga;
+   ia sifat pasangan menu–outlet. Menyimpannya di baris harga berarti
+   menjawabnya ulang setiap kali harganya berubah.
+2. `menu_outlet_aktif` sudah punya dua layar, satu fungsi baca
+   (`menu_aktif_outlet`), dan aturan "kosong = semua outlet" yang membuat menu
+   & outlet **baru** bekerja tanpa backfill.
+
+Urutan migrationnya penting: **backfill dulu, baru artinya diubah.** Kalau
+`harga_outlet_aktif` berhenti menyaring lebih dulu, semua menu yang hari ini
+di-"Setop jual" langsung bisa dijual lagi — pengaturan yang pernah dibuat orang
+hilang tanpa satu pun pemberitahuan.
+
+Bentuk daftar-izin menuntut satu kehati-hatian: untuk **mengeluarkan** satu
+outlet dari menu yang belum punya baris sama sekali, seluruh outlet lain harus
+ditulis dulu — kalau tidak, "tidak ada baris" tetap berarti "semua outlet" dan
+pencabutannya tidak berarti apa-apa.
+
+### Yang sengaja TIDAK dilakukan: mengunci pencatatan
+
+Godaannya jelas: "kalau menunya tidak dijual di outlet itu, tolak penjualannya".
+Itu akan **mengulangi masalah yang sedang diperbaiki, dari arah lain**.
+
+`menu_outlet_aktif` tidak punya tanggal berlaku. Menu yang dijual sepanjang
+Agustus lalu disetop bulan ini akan membuat **koreksi** penjualan Agustus
+ditolak — koreksi yang benar, atas penjualan yang benar-benar terjadi, ditolak
+oleh pengaturan tampilan hari ini. Persis bentuk kebuntuan yang dilaporkan.
+
+Jadi pembagiannya tegas, seperti yang sudah ditulis 0115:
+
+- `menu_outlet_aktif` → **menyaring layar**. Tidak pernah menolak pencatatan.
+- harga outlet → **menentukan pencatatan**. Ada harga = bisa dicatat.
+
+Dialog "Catat penjualan yang terlewat" ikut berubah karena alasan yang sama: ia
+dulu **memotong** daftarnya ke menu yang aktif di outlet itu, dengan alasan
+"yang tidak dijual pasti ditolak server". Alasan itu tidak benar lagi, dan
+penyaringannya justru menghapus satu-satunya jalan mengoreksi penjualan lama.
+Sekarang semuanya ditawarkan, dan yang sedang disetop **diberi tanda**.
+
+### Tab lama tetap benar
+
+PWA yang sudah terbuka di HP staff masih menulis `is_available` langsung.
+Sesudah perubahan ini penulisan itu tidak berakibat apa-apa — tombol ditekan,
+toast hijau muncul, tidak ada yang berubah. **Tombol yang diam-diam tidak
+bekerja lebih buruk daripada tombol yang hilang**, jadi sebuah trigger
+menerjemahkannya ke saklar yang baru sampai semua orang memuat ulang.
+
+Satu pengecualian yang disengaja di trigger itu: pencabutan outlet **terakhir**
+dibiarkan tidak terjadi alih-alih melempar exception. Tab lama tidak punya
+tempat menampung pesan penolakan, dan melempar dari trigger akan menggagalkan
+seluruh penyimpanan harganya.
+
+### Verifikasinya
+
+`tools/test-migrasi-0201.mjs` — 39 pemeriksaan, dibuka dengan **mereproduksi
+bugnya**: menu terlihat dijual, harganya "hilang". Termasuk: menu yang tidak
+pernah disetop tidak ikut dibatasi (kalau ikut, menu & outlet baru berhenti
+otomatis aktif), "Jual lagi" pada menu yang belum dibatasi tidak boleh malah
+membatasinya, dan pencabutan terakhir ditolak dengan menyebut nama menunya.
+
+Ditambah `tools/audit-satu-saklar-menu.cjs` dan
+`tools/sabotase-satu-saklar-menu.mjs` (18 sabotase, semuanya tertangkap).
+Auditnya membaca `harga_outlet_aktif` dari **migration terakhir yang
+menulisnya**, bukan dari 0096 — berkas lama itu masih memuat saringan yang
+justru dibuang di sini.
+
+- [x] **Satu saklar "menu dijual di outlet mana"** (`0201`) — harga berhenti jadi saklar kedua, koreksi penjualan lama tidak lagi buntu

@@ -12,6 +12,11 @@ import { listOutletsForBu } from '../organization/organization.service.js';
 // PostgREST mengembalikan sukses dengan nol baris, bukan error. Lebih baik
 // tombolnya memang tidak ada.
 import { sayaAdminBu } from '../../core/base-scope.js';
+// SATU-SATUNYA saklar "dijual di outlet mana" sejak 0201. Layar ini dulu
+// memakai kolomnya sendiri (`outlet_menu_prices.is_available`), dan dua
+// saklar untuk satu pertanyaan itulah yang membuat menu terlihat dijual di
+// dua layar tapi ditolak saat penjualannya dicatat.
+import { listMenuOutlet } from './menu-outlet.service.js';
 import {
   listHargaAktif,
   riwayatHarga,
@@ -116,12 +121,25 @@ async function gambar(content, ctx, state, outlets) {
 
   let harga;
   let products;
+  let pembatasan;
   try {
-    [harga, products] = await Promise.all([listHargaAktif(ctx.businessUnitId), listProducts(ctx.businessUnitId)]);
+    [harga, products, pembatasan] = await Promise.all([
+      listHargaAktif(ctx.businessUnitId),
+      listProducts(ctx.businessUnitId),
+      listMenuOutlet(ctx.businessUnitId)
+    ]);
   } catch (error) {
     isi.innerHTML = `<p class="error-text">Gagal memuat: ${escapeHtml(error?.message ?? String(error))}</p>`;
     return;
   }
+
+  // "Dijual di outlet ini?" dibaca dari `menu_outlet_aktif`, dengan aturan
+  // 0115 apa adanya: menu yang tidak punya satu baris pun dijual di SEMUA
+  // outlet. Menghitungnya di sini — bukan membaca `is_available` di baris
+  // harga — itulah seluruh inti 0201.
+  const dibatasi = new Set(pembatasan.map((m) => m.product_id));
+  const izin = new Set(pembatasan.map((m) => `${m.product_id}|${m.outlet_id}`));
+  const dijual = (h) => !dibatasi.has(h.product_id) || izin.has(`${h.product_id}|${h.outlet_id}`);
 
   const kurang = menuTanpaHarga({ outlets, products, hargaAktif: harga });
   const bawaan = jumlahMasihBawaan(harga);
@@ -163,11 +181,20 @@ async function gambar(content, ctx, state, outlets) {
                <tbody>
                  ${tampil
                    .map(
-                     (h) => `<tr${h.is_available ? '' : ' style="opacity:0.55"'}>
+                     (h) => `<tr${dijual(h) ? '' : ' style="opacity:0.55"'}>
                        <td>${escapeHtml(namaMenu.get(h.product_id) ?? '-')}</td>
                        <td>${escapeHtml(namaOutlet.get(h.outlet_id) ?? '-')}</td>
                        <td><strong>${rp(h.selling_price)}</strong>${
-                         h.is_available ? '' : '<br /><span style="font-size:0.72rem">tidak dijual</span>'
+                         dijual(h)
+                           ? ''
+                           : // KALIMATNYA MENYEBUT AKIBATNYA, bukan cuma keadaannya.
+                             //
+                             // "tidak dijual" saja membuat orang menduga harganya hilang —
+                             // dugaan yang dulu memang benar, dan itulah yang membuat koreksi
+                             // penjualan buntu. Sejak 0201 harganya TETAP dipakai untuk
+                             // penjualan yang dicatat; yang hilang cuma menunya dari layar
+                             // Penjualan staff.
+                             '<br /><span style="font-size:0.72rem">tidak dijual di outlet ini — harganya tetap berlaku untuk koreksi</span>'
                        }</td>
                        <td>${rp(h.packaging_cost)}</td>
                        <td>${formatNum(h.fee_online_percent, 1)}% / ${formatNum(h.promo_percent, 1)}%</td>
@@ -183,8 +210,8 @@ async function gambar(content, ctx, state, outlets) {
                            <button data-riwayat="${h.id}">Riwayat</button>
                            ${
                              state.bolehUbah
-                               ? `<button data-tersedia="${h.id}" data-nilai="${h.is_available ? '0' : '1'}">
-                                    ${h.is_available ? 'Setop jual' : 'Jual lagi'}
+                               ? `<button data-tersedia="${h.id}" data-nilai="${dijual(h) ? '0' : '1'}">
+                                    ${dijual(h) ? 'Setop jual' : 'Jual lagi'}
                                   </button>`
                                : ''
                            }
@@ -216,9 +243,21 @@ async function gambar(content, ctx, state, outlets) {
     b.addEventListener(
       'click',
       sekaliJalan(async () => {
+        const baris = cariBaris(b.dataset.tersedia);
+        if (!baris) return;
+        const jual = b.dataset.nilai === '1';
         try {
-          await setKetersediaan(b.dataset.tersedia, b.dataset.nilai === '1');
-          toast('Ketersediaan diperbarui.', 'success');
+          await setKetersediaan({ productId: baris.product_id, outletId: baris.outlet_id }, jual);
+          // Kabarnya menyebut AKIBATNYA di layar staff, karena di situlah
+          // perubahan ini terlihat — bukan di layar ini.
+          toast(
+            jual
+              ? `${namaMenu.get(baris.product_id) ?? 'Menu'} dijual lagi di ${namaOutlet.get(baris.outlet_id) ?? 'outlet ini'}.`
+              : `${namaMenu.get(baris.product_id) ?? 'Menu'} disetop di ${
+                  namaOutlet.get(baris.outlet_id) ?? 'outlet ini'
+                } — hilang dari layar Penjualan staff. Harganya tetap berlaku untuk koreksi penjualan lama.`,
+            'success'
+          );
           await muatUlang();
         } catch (error) {
           toast(error.message ?? 'Gagal mengubah ketersediaan.', 'error');

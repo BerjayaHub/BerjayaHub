@@ -402,24 +402,44 @@ async function dialogSusulan({ businessUnitId, outlets, state, muatUlang }) {
       listProducts(businessUnitId, { type: 'finished' }),
       listMenuAktifOutlet(outletAwal)
     ]);
-    // Disaring ke menu yang AKTIF di outlet itu. Menu yang tidak dijual di
-    // sana pasti ditolak server ("harga belum disetting"), dan menawarkannya
-    // berarti orangnya mengisi seluruh form untuk mendapat penolakan.
-    menu = (semua ?? []).filter((p) => !aktif || aktif.has(p.id));
+    // ============ TIDAK DISARING LAGI, HANYA DITANDAI (0201) ============
+    //
+    // Dulu daftar ini dipotong ke menu yang aktif di outlet itu, dengan alasan
+    // "yang tidak dijual pasti ditolak server". Sejak 0201 alasan itu tidak
+    // benar lagi: yang menentukan pencatatan adalah ADA-TIDAKNYA HARGA pada
+    // tanggal itu, dan `menu_outlet_aktif` hanya menyaring layar.
+    //
+    // Menyaringnya di sini justru mengulang kebuntuan yang baru diperbaiki,
+    // dari arah lain: menu yang dijual sepanjang Agustus lalu disetop bulan
+    // ini akan hilang dari dialog, dan penjualan Agustus yang terlewat jadi
+    // tidak bisa dikoreksi sama sekali.
+    //
+    // Jadi semuanya ditawarkan, dan yang sedang disetop DIBERI TANDA — supaya
+    // yang memilihnya tahu ia sedang memilih menu yang tidak lagi dijual di
+    // sana, bukan tersandung tanpa penjelasan.
+    menu = (semua ?? []).map((p) => ({ ...p, disetop: Boolean(aktif) && !aktif.has(p.id) }));
   } catch (e) {
     toast(`Daftar menu gagal dimuat: ${e.message ?? e}`, 'error');
     return;
   }
-  if (!menu.length) return toast('Belum ada menu aktif di outlet itu.', 'warning');
+  if (!menu.length) return toast('Belum ada menu di BU ini.', 'warning');
 
-  const opsiMenu = menu.map((p) => ({ value: p.id, label: p.name }));
+  // Tandanya mengikuti outlet yang SEDANG dipilih saat dialog dibuka. Kalau
+  // outletnya diganti di dalam dialog, tanda ini tidak ikut berubah — dan itu
+  // disebutkan di keterangan dialognya, bukan dibiarkan jadi tebakan.
+  const opsiMenu = menu.map((p) => ({
+    value: p.id,
+    label: p.disetop ? `${p.name} — disetop di outlet ini` : p.name
+  }));
   const hariIni = todayWIB();
 
   const v = await formDialog({
     title: 'Catat penjualan yang terlewat',
     description:
       'Untuk menu yang LUPA diinput staff. Harga dipakai dari harga yang berlaku pada tanggal itu, ' +
-      'dan stok bahannya ikut terpotong sesuai resep — sama seperti penjualan biasa.',
+      'dan stok bahannya ikut terpotong sesuai resep — sama seperti penjualan biasa. ' +
+      'Menu bertanda "disetop" tidak lagi dijual di outlet yang sedang dipilih, tapi tetap bisa dikoreksi ' +
+      'selama harganya pernah berlaku pada tanggal itu. Tandanya mengikuti outlet saat dialog dibuka.',
     fields: [
       {
         name: 'outlet',
