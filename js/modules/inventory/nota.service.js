@@ -20,6 +20,7 @@ import { ambilSemua } from '../../core/ambil-semua.js';
 import { argumenRpc } from '../../core/rpc-args.js';
 import { pesanGagalUnggah } from './pesan-unggah.js';
 import { UMUR_TAUTAN_KETUK } from '../../core/tautan-foto.js';
+import { compressImage } from '../../core/image-compress.js';
 
 const BUCKET = 'receipt-photos';
 
@@ -412,9 +413,34 @@ export async function unggahFotoNota(outletId, file) {
   // tipe data, yang tidak menyebut outlet sama sekali.
   if (!outletId) throw new Error('Outlet belum dipilih, jadi foto notanya tidak tahu harus disimpan atas nama outlet mana.');
 
-  const ext = (file.name?.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  // ============ SATU-SATUNYA PENGUNGGAH YANG DULU TIDAK MENGOMPRES ============
+  //
+  // Sembilan modul lain memakai `compressImage` sejak awal; jalur ini
+  // terlewat, dan akibatnya terbaca telanjang di kuota Storage:
+  //
+  //     receipt-photos      801 MB /  297 berkas  -> 2,7 MB per foto
+  //     checklist-photos    124 MB / 2541 berkas  ->  49 KB per foto
+  //     attendance-selfies  107 MB / 4133 berkas  ->  26 KB per foto
+  //
+  // Dua ratus sembilan puluh tujuh foto nota memakan tiga perempat kuota 1 GB,
+  // sementara enam ribu foto lain cuma seperempatnya. Yang menghabiskan kuota
+  // bukan jumlahnya — melainkan satu jalur yang lupa dikompres.
+  //
+  // Preset `bukti` (1280px, kualitas 0,78), sama dengan bukti kas: foto nota
+  // berisi TULISAN — angka tagihan, nama barang, nomor nota — dan itu yang
+  // dibaca orang saat ada selisih dengan supplier. Memakai preset `aktivitas`
+  // (900px) akan menghemat lebih banyak dan membuat sebagian nota tidak
+  // terbaca, yang berarti fotonya tidak ada gunanya disimpan sama sekali.
+  //
+  // `.catch(() => file)` — kalau kompresinya gagal (format aneh, peramban
+  // lama), yang diunggah tetap berkas aslinya. Nota yang gagal tersimpan jauh
+  // lebih mahal daripada nota yang tersimpan besar.
+  const kecil = await compressImage(file, { preset: 'bukti' }).catch(() => file);
+  const sumber = kecil ?? file;
+
+  const ext = (sumber.name?.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
   const path = `${outletId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: false });
+  const { error } = await supabase.storage.from(BUCKET).upload(path, sumber, { upsert: false });
   if (error) throw new Error(pesanGagalUnggah(error));
   return path;
 }

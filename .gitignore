@@ -23,3 +23,9 @@ outputs/
 # Penanda "sabotase sedang terpasang" (tools/audit-sisa-sabotase.cjs).
 # Sengaja TIDAK ikut commit: ia menandai keadaan satu mesin, bukan keadaan repo.
 tools/.sabotase-aktif
+
+# Hasil tools/kompres-ulang-foto-nota.mjs: salinan foto ASLI dan catatan
+# jalannya. Keduanya milik satu mesin dan satu kali jalan — bukan keadaan repo,
+# dan cadangannya bisa ratusan MB.
+cadangan-foto-nota/
+kompres-*.csv

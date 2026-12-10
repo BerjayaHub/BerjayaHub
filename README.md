@@ -12348,3 +12348,70 @@ ulang di 0112**, jadi harness yang menyerang 0101 tidak membuktikan apa pun.
 Auditnya membaca definisi yang berlaku, bukan berkas tempat aturannya lahir.
 
 - [x] **Hitung ulang harga penjualan** (`0202`) — untuk harga master yang telat diperbarui; berjejak, berpratinjau, dan tidak menyentuh stok
+
+---
+
+## Kuota Storage habis karena satu jalur unggah yang lupa dikompres
+
+> "apakah storage supabase saya sudah penuh? apakah ini akan mempengaruhi
+> aplikasi?"
+
+Storage Free Plan terlampaui — 1,028 GB dari 1 GB. Database sendiri masih
+lapang (0,099 / 0,5 GB), begitu juga egress. Jadi yang menyesakkan adalah
+**file**, bukan data.
+
+### Angkanya menunjuk satu berkas kode
+
+```
+receipt-photos      801 MB /  297 berkas  -> 2,7 MB per foto
+checklist-photos    124 MB / 2541 berkas  ->   49 KB per foto
+attendance-selfies  107 MB / 4133 berkas  ->   26 KB per foto
+waste-photos         13 MB /  413 berkas  ->   31 KB per foto
+```
+
+Dua ratus sembilan puluh tujuh foto nota memakan **tiga perempat** kuota,
+sementara tujuh ribu foto lain cuma seperempatnya. Yang menghabiskan kuota
+bukan banyaknya foto — melainkan **satu jalur yang lupa mengompres**.
+
+Sembilan modul memanggil `compressImage` sejak awal. `nota.service.js`
+terlewat, dan tidak ada apa pun yang memberitahu: tidak ada galat, tidak ada
+peringatan, kodenya benar dan jalan. Yang salah adalah satu baris yang **tidak
+ada** — bentuk kegagalan yang mustahil dilihat dengan membaca modul itu
+sendiri.
+
+Perbaikannya satu baris, dengan preset `bukti` (1280px) seperti bukti kas:
+foto nota berisi **tulisan** — angka tagihan, nomor nota — dan itu yang dibaca
+orang saat ada selisih dengan supplier. Preset `aktivitas` (900px) akan
+menghemat lebih banyak dan membuat sebagian nota tidak terbaca, yang berarti
+fotonya tidak ada gunanya disimpan sama sekali.
+
+### Auditnya menelusuri NILAINYA, bukan namanya
+
+`tools/audit-kompres-unggahan.cjs` menolak setiap `.upload()` ke bucket foto
+yang tidak bersumber dari `compressImage`. Versi pertamanya cuma mencari
+"apakah `compressImage` disebut di berkas ini" — dan sabotasenya langsung
+menembusnya dengan `const sumber = file;`: fungsinya tetap diimpor dan
+dipanggil, hasilnya dibuang, fotonya tetap 2,7 MB, auditnya tetap hijau.
+
+Sekarang nilainya **ditelusuri** sampai dua singgahan: variabel yang dikirim ke
+`.upload()` harus benar-benar berasal dari hasil kompresi.
+
+Bucket baru yang muncul di kode tapi belum terdaftar — baik sebagai bucket foto
+maupun sebagai pengecualian — ikut ditolak. Daftar yang ditulis tangan selalu
+tertinggal dari kode; yang tidak boleh adalah tertinggal **diam-diam**.
+
+Tiga bucket dikecualikan beserta sebabnya: `bu-logos` (logo ber-alpha akan jadi
+kotak putih karena `compressImage` mengecat latar putih), `documents` (PDF),
+dan `owner-signature` (hasil canvas, sudah kecil).
+
+### Yang perlu diketahui tentang kuotanya
+
+Kuota Storage dihitung **GB-Jam** — rata-rata sepanjang siklus, bukan ukuran
+saat ini. Menghapus atau mengecilkan file hari ini menurunkan rata-ratanya
+secara bertahap, dan tidak langsung mencabut pembatasan. Pada Free Plan,
+melampaui kuota memicu masa tenggang; kalau berlanjut, Fair Use Policy berlaku
+dan bentuknya bisa sampai **402 untuk seluruh permintaan API** — aplikasinya
+berhenti total, bukan cuma unggahan yang gagal.
+
+- [x] **Foto nota dikompres sebelum diunggah** — satu jalur yang terlewat sejak awal, 2,7 MB → ~70 KB per foto
+- [x] **Audit kompresi unggahan** — menelusuri nilai yang diunggah, bukan nama fungsinya

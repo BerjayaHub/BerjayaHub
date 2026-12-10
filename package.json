@@ -1,0 +1,13 @@
+{
+  "name": "berjaya-hub-oms",
+  "private": true,
+  "description": "Berjaya Hub OMS. PWA-nya TIDAK memakai npm sama sekali — index.html/admin.html/owner.html memuat modul ES langsung dari js/, tanpa build step. Berkas ini hanya untuk perkakas di tools/.",
+  "type": "module",
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  },
+  "comments": {
+    "sharp": "Dipakai tools/kompres-ulang-foto-nota.mjs untuk mengecilkan foto yang sudah terlanjur diunggah mentah. Tidak pernah ikut ke browser.",
+    "@electric-sql/pglite": "Dipakai tools/test-migrasi-*.mjs. Sudah ada di node_modules sejak lama tanpa package.json; biarkan apa adanya supaya instalasi yang sudah jalan tidak terganggu."
+  }
+}
