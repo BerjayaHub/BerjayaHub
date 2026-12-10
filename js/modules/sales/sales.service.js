@@ -229,3 +229,44 @@ export async function listRecentSalesActivity({ limit = 25, before = null } = {}
   if (error) throw error;
   return data ?? [];
 }
+
+/**
+ * Pratinjau penghitungan ulang harga (0202) — TIDAK mengubah apa pun.
+ *
+ * Dipanggil sebelum dialog konfirmasi. Angkanya datang dari saringan yang
+ * SAMA dengan yang menjalankan: dialog yang berkata "12 baris berubah" lalu
+ * mengubah 300 jauh lebih berbahaya daripada dialog tanpa angka, karena yang
+ * membacanya menekan tombolnya dengan yakin.
+ */
+export async function pratinjauHitungUlangHarga({ businessUnitId, outletId, dari, sampai }) {
+  const { data, error } = await supabase.rpc('pratinjau_hitung_ulang_harga', {
+    p_bu: businessUnitId,
+    p_outlet: outletId || null,
+    p_dari: dari,
+    p_sampai: sampai
+  });
+  if (error) throw new Error(error.message ?? String(error));
+  return data ?? null;
+}
+
+/**
+ * ADMIN BU SAJA. Hitung ulang harga penjualan yang sudah tercatat.
+ *
+ * Untuk satu kasus saja: harga di master memang SALAH saat penjualannya
+ * dicatat (mis. kenaikan harga 1 Des baru dimasukkan tanggal 10). Bukan untuk
+ * "harga berubah sesudahnya" — yang itu memang tidak boleh menggeser omzet
+ * lama, dan dijaga sejak 0099.
+ *
+ * Alasannya WAJIB dan tersimpan di tiap baris yang berubah.
+ */
+export async function hitungUlangHargaPenjualan({ businessUnitId, outletId, dari, sampai, alasan }) {
+  const { data, error } = await supabase.rpc('hitung_ulang_harga_penjualan', {
+    p_bu: businessUnitId,
+    p_outlet: outletId || null,
+    p_dari: dari,
+    p_sampai: sampai,
+    p_alasan: alasan
+  });
+  if (error) throw new Error(error.message ?? String(error));
+  return data ?? { diubah: 0, selisih: 0 };
+}

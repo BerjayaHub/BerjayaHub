@@ -5,6 +5,8 @@ import {
   ubahPenjualan,
   hapusPenjualan,
   catatPenjualanSusulan,
+  pratinjauHitungUlangHarga,
+  hitungUlangHargaPenjualan,
   todayWIB
 } from './sales.service.js';
 import { listProducts } from '../product/product.service.js';
@@ -201,7 +203,16 @@ async function gambarTransaksi(hasil, businessUnitId, state, muatUlang, { bolehK
       // nol baris (karena memang belum ada yang dicatat) tidak ada satu pun
       // baris untuk menggantungkan tombol itu.
       bolehKoreksi
-        ? `<button id="sr-susulan" class="primary" style="max-width:260px;margin-bottom:10px">+ Catat penjualan yang terlewat</button>`
+        ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+             <button id="sr-susulan" class="primary" style="max-width:260px">+ Catat penjualan yang terlewat</button>
+             <!-- TOMBOL KEDUA, SENGAJA TIDAK "primary".
+
+                  Ia menyentuh omzet yang SUDAH tercatat, dan dipakai beberapa
+                  kali setahun — bukan tiap hari seperti tombol di sebelahnya.
+                  Tombol koreksi massal yang tampil sama menonjolnya dengan
+                  tombol harian lama-lama ditekan dengan refleks yang sama. -->
+             <button id="sr-hitung-ulang" style="max-width:260px">↻ Hitung ulang harga</button>
+           </div>`
         : `<p class="report-note" style="margin:0 0 10px">${esc(SEBAB_BUKAN_ADMIN_BU)}</p>`
     }
     <div class="table-scroll gulir-baris" style="--tinggi-baris:52px">
@@ -277,6 +288,11 @@ async function gambarTransaksi(hasil, businessUnitId, state, muatUlang, { bolehK
   hasil.querySelector('#sr-susulan')?.addEventListener(
     'click',
     sekaliJalan(() => dialogSusulan({ businessUnitId, outlets, state, muatUlang }))
+  );
+
+  hasil.querySelector('#sr-hitung-ulang')?.addEventListener(
+    'click',
+    sekaliJalan(() => dialogHitungUlang({ businessUnitId, outlets, state, muatUlang }))
   );
 
   hasil.querySelectorAll('.sr-edit').forEach((btn) =>
@@ -392,6 +408,131 @@ async function gambarTransaksi(hasil, businessUnitId, state, muatUlang, { bolehK
  * kebetulan ada barisnya. Omzetnya jadi benar, rekap per menunya salah, dan
  * tidak ada apa pun yang menandainya.
  */
+/**
+ * Hitung ulang harga pada penjualan yang SUDAH tercatat (0202).
+ *
+ * ============ SATU KASUS SAJA, DAN KALIMATNYA MENYEBUTKANNYA ============
+ *
+ * Ini bukan "harga naik, sesuaikan omzet lama" — yang itu memang tidak boleh,
+ * dan dijaga sejak 0099 lewat snapshot harga. Ini untuk harga yang memang
+ * SALAH saat penjualannya dicatat: kenaikan 1 Des yang baru dimasukkan ke
+ * Berjaya Hub tanggal 10, sementara kasir ESB sudah memakai harga baru sejak
+ * hari pertama.
+ *
+ * Perbedaan keduanya tipis dan akibatnya tidak, jadi dialog ini menyebutkan
+ * batasnya di depan — bukan sebagai catatan kaki.
+ */
+async function dialogHitungUlang({ businessUnitId, outlets, state, muatUlang }) {
+  const v = await formDialog({
+    title: 'Hitung ulang harga penjualan',
+    description:
+      'Memakai harga yang BERLAKU pada tanggal tiap penjualan — untuk kasus harga di Berjaya Hub telat diperbarui, ' +
+      'sementara kasir sudah memakai harga baru. Jumlah terjual dan stok TIDAK disentuh; yang berubah hanya harga & omzetnya. ' +
+      'Harga saat dicatat tetap tersimpan di tiap baris, beserta nama kamu, waktunya, dan alasannya.',
+    fields: [
+      {
+        name: 'outlet',
+        label: 'Outlet',
+        type: 'select',
+        value: state.outletId || '',
+        options: [{ value: '', label: 'Semua outlet' }, ...outlets.map((o) => ({ value: o.id, label: o.name }))]
+      },
+      { name: 'dari', label: 'Dari tanggal', type: 'date', required: true, value: state.from },
+      { name: 'sampai', label: 'Sampai tanggal', type: 'date', required: true, value: state.to },
+      {
+        name: 'alasan',
+        label: 'Alasan (wajib, tersimpan di tiap baris)',
+        type: 'text',
+        required: true,
+        minlength: 10,
+        placeholder: 'mis. harga 1 Des telat diperbarui, disamakan dengan POS ESB'
+      }
+    ],
+    submitText: 'Lihat dampaknya dulu'
+  });
+  if (!v) return;
+
+  // ============ PRATINJAU DULU, SELALU ============
+  //
+  // Gagal membacanya TIDAK dianggap "tidak ada yang berubah": nol yang
+  // menenangkan adalah bentuk kegagalan paling berbahaya di layar yang
+  // mengubah omzet.
+  let pra;
+  try {
+    pra = await pratinjauHitungUlangHarga({
+      businessUnitId,
+      outletId: v.outlet,
+      dari: v.dari,
+      sampai: v.sampai
+    });
+  } catch (error) {
+    toast(`Dampaknya tidak bisa dihitung: ${error.message ?? error}. Jangan dijalankan dulu.`, 'error');
+    return;
+  }
+  if (!pra || !pra.berubah) {
+    toast(
+      pra && pra.tanpa_harga
+        ? `Tidak ada harga yang berubah. ${pra.tanpa_harga} baris tidak punya harga berlaku pada tanggalnya — isi dulu di Menu > Harga per Outlet.`
+        : 'Tidak ada baris yang harganya berbeda dari daftar harga. Tidak ada yang perlu dihitung ulang.',
+      'warning'
+    );
+    return;
+  }
+
+  const rp = (n) => formatRupiah(Number(n) || 0);
+  const selisih = Number(pra.selisih) || 0;
+  const contoh = Array.isArray(pra.contoh) ? pra.contoh : [];
+
+  const ok = await confirmDialog({
+    title: `Ubah ${pra.berubah} baris penjualan?`,
+    messageHtml:
+      `<p><strong>${pra.berubah}</strong> dari ${pra.baris} baris akan berubah harganya.</p>` +
+      `<p style="margin:6px 0">Omzet ${rp(pra.omzet_lama)} → <strong>${rp(pra.omzet_baru)}</strong> ` +
+      `(<strong style="color:${selisih < 0 ? 'var(--color-danger)' : 'inherit'}">${selisih >= 0 ? '+' : ''}${rp(selisih)}</strong>)</p>` +
+      (pra.tanpa_harga
+        ? `<p class="error-text" style="margin:6px 0">${pra.tanpa_harga} baris dilewati — tidak punya harga berlaku pada tanggalnya. Isi dulu di Menu &gt; Harga per Outlet kalau baris itu juga perlu dibetulkan.</p>`
+        : '') +
+      (contoh.length
+        ? '<div class="table-scroll" style="margin:8px 0;max-height:220px"><table class="data-table"><thead><tr>' +
+          '<th>Menu</th><th>Qty</th><th>Harga</th><th>Selisih</th></tr></thead><tbody>' +
+          contoh
+            .map(
+              (c) =>
+                `<tr><td>${esc(c.nama ?? '-')}</td><td>${formatNum(c.qty)}</td>` +
+                `<td style="font-size:0.8rem">${rp(c.harga_lama)} → ${rp(c.harga_baru)}</td>` +
+                `<td>${Number(c.selisih) >= 0 ? '+' : ''}${rp(c.selisih)}</td></tr>`
+            )
+            .join('') +
+          '</tbody></table></div>' +
+          (pra.berubah > contoh.length
+            ? `<p style="font-size:0.82rem;color:var(--color-text-muted);margin:0 0 8px">Sepuluh menu dengan selisih terbesar; masih ada ${pra.berubah - contoh.length} baris lain.</p>`
+            : '')
+        : '') +
+      '<p style="margin-top:8px">Stok dan jumlah terjual <strong>tidak berubah</strong>. ' +
+      'Harga saat dicatat tetap tersimpan, jadi perubahannya bisa ditelusuri — tapi ia <strong>tidak bisa dibatalkan</strong> dengan satu tombol.</p>',
+    confirmText: `Ya, hitung ulang ${pra.berubah} baris`,
+    danger: true
+  });
+  if (!ok) return;
+
+  try {
+    const hasil = await hitungUlangHargaPenjualan({
+      businessUnitId,
+      outletId: v.outlet,
+      dari: v.dari,
+      sampai: v.sampai,
+      alasan: v.alasan
+    });
+    toast(
+      `${hasil.diubah} baris dihitung ulang. Omzet ${rp(hasil.omzet_lama)} → ${rp(hasil.omzet_baru)}.`,
+      'success'
+    );
+    await muatUlang();
+  } catch (error) {
+    toast(error.message ?? 'Gagal menghitung ulang harga.', 'error');
+  }
+}
+
 async function dialogSusulan({ businessUnitId, outlets, state, muatUlang }) {
   const outletAwal = state.outletId || outlets[0]?.id || '';
   if (!outletAwal) return toast('Pilih outletnya dulu.', 'warning');

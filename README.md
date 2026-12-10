@@ -12264,3 +12264,87 @@ Dijaga `tools/audit-panel-lipat.cjs` + `tools/sabotase-panel-lipat.mjs`
 paling mungkin: memindahkan peringatannya ke dalam lipatan.
 
 - [x] **Daftar menu tanpa harga bisa dilipat** — angka, akibat & tombol perbaikannya tetap terlihat
+
+---
+
+## Harga telat diperbarui: hitung ulang omzet yang sudah tercatat (`0202`)
+
+> "ini karena saya terlewat mengubah harga mulai 1 des di berjaya hub, jadi ada
+> selisih penjualan di pos esb dengan berjaya hub"
+
+Di seluruh repo ini omzet yang sudah tercatat tidak pernah bergeser. Harganya
+**disalin** ke barisnya sendiri saat dicatat (`0099`), dan bahkan pintu edit
+jumlah memakai salinan itu, bukan daftar harga (`0101`/`0112`) — kalau tidak,
+membetulkan salah ketik hari Senin akan menggeser omzet hari Sabtu ke harga
+yang baru naik, diam-diam.
+
+Aturan itu benar dan tetap. Tapi ia punya satu kasus yang tidak terlayani:
+**harga di master memang salah saat penjualannya dicatat.** Di kasir ESB
+pelanggan membayar Rp12.000; di Berjaya Hub harganya belum diperbarui, jadi
+tersimpan Rp10.000. Yang keliru bukan "harga berubah sesudahnya", melainkan
+"harga yang tercatat tidak pernah benar".
+
+### Koreksi, bukan penulisan ulang sejarah
+
+Bedanya ada pada tiga syarat, dan ketiganya ditegakkan:
+
+1. **Diminta orang.** Tidak ada trigger, tidak ada penjadwalan — auditnya
+   menolak migration ini kalau ada `create trigger` di dalamnya.
+2. **Meninggalkan jejak**: `harga_saat_dicatat`, siapa, kapan, dan **alasan
+   yang wajib** (minimal 10 huruf, tersimpan di setiap baris yang berubah).
+3. **Bisa dilihat sebelum terjadi** — dan pratinjaunya memakai saringan yang
+   **sama persis** (`baris_hitung_ulang_harga`) dengan yang menjalankan.
+   Dialog yang berkata "12 baris berubah" lalu mengubah 300 jauh lebih
+   berbahaya daripada dialog tanpa angka: yang membacanya menekan tombolnya
+   dengan yakin.
+
+`coalesce(harga_saat_dicatat, unit_price)` adalah baris terpenting di seluruh
+migration ini. Tanpanya, menjalankan penghitungan dua kali menimpa harga asli
+dengan hasil penghitungan sebelumnya — dan satu-satunya angka yang membuktikan
+apa yang semula tercatat hilang.
+
+### Yang sengaja tidak disentuh
+
+**Stok.** Harga tidak pernah menggerakkan stok — resep yang menggerakkannya,
+dan jumlah terjualnya tidak berubah. Auditnya menolak migration ini kalau kata
+`stock_movements` muncul sama sekali di dalamnya; menyentuhnya berarti memotong
+bahan dua kali untuk penjualan yang sama.
+
+**Jumlah terjual, tanggal, outlet lain, dan baris di luar rentang.** Yang
+dikoreksi harganya, bukan kejadiannya.
+
+**Baris tanpa harga berlaku** dilewati — dan **dihitung**, lalu disebut di
+layar. Dilewati diam-diam sama saja dengan hilang: omzetnya akan jadi NULL dan
+penjualan yang sah lenyap dari laporan.
+
+Ringkasan kiriman (`sales_submissions.total_revenue`) ikut disesuaikan. Kalau
+tidak, Staff App tetap menampilkan total lama untuk kiriman yang barisnya sudah
+berubah — dua angka untuk satu hal, dan yang salah justru yang lebih sering
+dilihat.
+
+### Batas warasnya
+
+Rentang lebih dari setahun ditolak. Itu bukan batas kebijakan melainkan penjaga
+salah ketik: mengetik "2025" alih-alih "2026" menghasilkan rentang ratusan
+hari, dan yang terjadi kemudian adalah seluruh omzet tahun lalu ikut dihitung
+ulang dalam satu tekanan tombol.
+
+### Verifikasinya
+
+`tools/test-migrasi-0202.mjs` — 39 pemeriksaan, dibuka dengan **membuktikan
+aturan 0099 masih berlaku** (memundurkan harga tidak menggeser omzet lama)
+sebelum alat ini dipasang. Termasuk: dijalankan dua kali tetap menyimpan harga
+asli, baris tanpa harga tidak ternolkan, pratinjau menghasilkan angka yang
+sama persis dengan yang terjadi, dan tidak satu pun pergerakan stok lahir.
+
+Ditambah `tools/audit-hitung-ulang-harga.cjs` dan
+`tools/sabotase-hitung-ulang-harga.mjs` (22 sabotase, semuanya tertangkap).
+Salah satu sabotasenya menyerang dari arah lain: membuat `ubah_penjualan`
+membaca ulang daftar harga — karena alat baru yang terlacak tidak ada gunanya
+kalau pintu lama yang tidak terlacak dibuka lagi.
+
+Sabotase itu juga memperlihatkan satu hal: `ubah_penjualan` sudah **ditulis
+ulang di 0112**, jadi harness yang menyerang 0101 tidak membuktikan apa pun.
+Auditnya membaca definisi yang berlaku, bukan berkas tempat aturannya lahir.
+
+- [x] **Hitung ulang harga penjualan** (`0202`) — untuk harga master yang telat diperbarui; berjejak, berpratinjau, dan tidak menyentuh stok

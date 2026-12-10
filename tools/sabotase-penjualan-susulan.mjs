@@ -322,8 +322,8 @@ console.log('\nLAYAR');
 sabotase(
   'tombol catat susulan dibuang',
   PAGE,
-  '`<button id="sr-susulan" class="primary" style="max-width:260px;margin-bottom:10px">+ Catat penjualan yang terlewat</button>`',
-  "''",
+  '<button id="sr-susulan" class="primary" style="max-width:260px">+ Catat penjualan yang terlewat</button>',
+  '<span></span>',
   AUDIT
 );
 
