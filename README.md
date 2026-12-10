@@ -12134,3 +12134,90 @@ menulisnya**, bukan dari 0096 — berkas lama itu masih memuat saringan yang
 justru dibuang di sini.
 
 - [x] **Satu saklar "menu dijual di outlet mana"** (`0201`) — harga berhenti jadi saklar kedua, koreksi penjualan lama tidak lagi buntu
+
+---
+
+## Penjualan yang terlewat semalam: tanggalnya bisa dipilih (dibatasi)
+
+> "kenapa seperti ini, coba cek, dan bagaimana cepat menyelesaikannya, karena
+> ini penjualan kemarin, hubungannya sama stock hari ini"
+
+### Kalimat panjang di layar itu bukan error
+
+Staff sedang memakai saringan, jadi dari 33 menu yang sudah diketik hanya satu
+yang terlihat di tabel. Kalimat itu justru penjaganya (lihat `ringkasIsian`):
+isian disimpan di ingatan layar, bukan di kotaknya, jadi **sekali tekan Simpan,
+ke-33-nya masuk semua**. Tanpa kalimat itu, tombol Simpan tampak seperti hanya
+akan menyimpan satu baris — dan yang paling sering terjadi, orangnya mengira 32
+isian lainnya hilang lalu mengetik ulang.
+
+### Yang sebenarnya bermasalah: tanggalnya terkunci
+
+Layar ini mengunci tanggal ke `todayWIB()` sejak awal. Keputusan itu masuk akal
+— ia dipakai sambil menutup shift, dan tanggal bebas adalah cara tercepat
+sehari penuh penjualan mendarat di bulan yang salah, lengkap dengan potongan
+stoknya.
+
+Yang tidak diperhitungkan: **"lupa input kemarin" itu kejadian biasa**, dan
+tanpa pilihan tanggal ia tidak punya jalan sama sekali di Staff App. Yang
+tersisa adalah dialog susulan di Admin Portal — satu dialog per menu. Untuk 33
+menu itu bukan jalan keluar; itu alasan orang menyerah dan mencatatnya di
+tanggal yang salah.
+
+Lebih buruk lagi: setelah tersimpan, tanggalnya **tidak bisa diperbaiki**.
+`ubah_penjualan` hanya mengubah jumlah.
+
+### Batasnya tiga hari, dan itu angkanya sendiri
+
+Tiga hari menutup kasus yang nyata (lupa semalam, libur akhir pekan) dan tetap
+menutup yang berbahaya (salah ketik tahun, salah pilih bulan). Yang lebih lama
+memang pantas lewat Admin Portal: pada jarak itu ia bukan lagi "lupa semalam",
+dan pantas meninggalkan alasan serta jejak siapa yang memutuskan.
+
+Batasnya ditegakkan **di kode**, bukan hanya lewat atribut `min`/`max`. Atribut
+itu menghalangi pemilih bawaan, dan tidak menghalangi apa pun yang diketik
+langsung atau dikirim peramban lama.
+
+Tanggal **di masa depan** ditolak dengan kalimatnya sendiri. Ia hampir selalu
+salah ketik, dan menggabungkannya ke kalimat "maksimal 3 hari ke belakang"
+membuat orangnya mencari kesalahan di tempat yang tidak ada.
+
+### Tanggal mundur harus terlihat, di tiga tempat
+
+Satu kotak tanggal di antara dua dropdown terlalu mudah terlewat oleh orang
+yang sedang buru-buru menutup shift. Jadi:
+
+1. **Kotak merah** di atas tombol, menyebut berapa hari dan bahwa stoknya ikut
+   terpotong di tanggal itu.
+2. **Tombolnya berubah bunyi** — "Simpan Penjualan Rabu, 09 Des".
+3. **Satu konfirmasi** sebelum tersimpan, yang hanya muncul saat tanggalnya
+   bukan hari ini. Karena jarang, ia masih berarti saat muncul — berbeda dari
+   peringatan harian yang berhenti dibaca dalam seminggu.
+
+Penandanya ikut **hilang** saat kembali ke hari ini: peringatan yang tertinggal
+di layar lebih berbahaya daripada tidak ada, karena yang berikutnya akan
+diabaikan.
+
+### Yang ikut berpindah bersama tanggalnya
+
+Berganti tanggal **mengosongkan isian**, persis seperti berganti outlet (dan
+karena alasan yang sama: angka yang masih menempel akan mendarat di tempat yang
+tidak dimaksudkan). Harga ikut dimuat ulang — harga yang baru berlaku hari ini
+bukan harga tiga hari lalu (0096). Rekap, daftar Edit/Hapus, dan teks WhatsApp
+semuanya mengikuti tanggal yang dipilih.
+
+Tidak ada migration: `record_sales` sudah menerima `p_date` sejak awal, dan
+tidak pernah memaksanya hari ini. Yang mengunci selama ini hanya layarnya.
+
+### Verifikasinya
+
+`tools/test-tanggal-penjualan.mjs` (14 pemeriksaan) menguji aturannya sebagai
+modul murni — termasuk batas yang **tepat** (tanggal ke-3 diterima, ke-4
+ditolak), pergantian bulan & tahun, dan 29 Februari di tahun kabisat. Hitungan
+tanggal yang ditulis tangan pecah tepat di sana, dan pecahnya cuma terlihat
+beberapa hari dalam setahun.
+
+Ditambah `tools/audit-tanggal-penjualan.cjs` dan
+`tools/sabotase-tanggal-penjualan.mjs` (17 sabotase, semuanya tertangkap).
+
+- [x] **Tanggal penjualan bisa dipilih staff, maksimal 3 hari ke belakang** — terlihat di tiga tempat, isian dikosongkan saat berpindah

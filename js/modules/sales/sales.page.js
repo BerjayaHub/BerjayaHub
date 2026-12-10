@@ -15,10 +15,16 @@ import { listHargaAktif } from '../menu/harga-outlet.service.js';
 import { listMyOutlets } from '../../core/my-outlets.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { saringMenu, ringkasIsian, isianTerkirim } from './saring-menu.js';
+import { BATAS_MUNDUR_HARI, mundurHari, bolehPilihTanggal, pesanTanggal } from './tanggal-penjualan.js';
 
 export async function renderSalesPage(container, { businessUnitId, outletId }) {
   container.innerHTML = loadingHtml('Memuat penjualan…');
-  const date = todayWIB();
+  const hariIni = todayWIB();
+
+  // Aturan tanggalnya ada di `tanggal-penjualan.js`, bukan di sini — layar ini
+  // cuma memakainya. Batas yang ditulis ulang di tiap pemakai adalah batas
+  // yang akan berbeda-beda begitu salah satunya diubah.
+  const tanggalPalingAwal = mundurHari(hariIni, BATAS_MUNDUR_HARI);
 
   let allOutlets, products;
   try {
@@ -44,6 +50,9 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
   const categories = [...new Set(menus.map((m) => m.category).filter(Boolean))].sort();
   const state = {
     outletId: myOutlets.some((o) => o.id === outletId) ? outletId : myOutlets[0].id,
+    // Tanggal penjualan yang sedang diisi. Bawaannya hari ini — yang lain
+    // harus dipilih dengan sengaja, dan layarnya berteriak kalau bukan hari ini.
+    tanggal: hariIni,
     category: '',
     q: '',
     summary: new Map(),
@@ -70,12 +79,18 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
 
   container.innerHTML = `
     <h1 style="margin-bottom:4px">Penjualan</h1>
-    <p style="color:var(--color-text-muted);font-size:0.82rem;margin:0 0 8px">Isi jumlah terjual tiap menu hari ini (${fmtDate(date)}), lalu Simpan. Stok bahan otomatis berkurang sesuai resep, omzet tercatat.</p>
+    <p style="color:var(--color-text-muted);font-size:0.82rem;margin:0 0 8px">Isi jumlah terjual tiap menu, lalu Simpan. Stok bahan otomatis berkurang sesuai resep, omzet tercatat pada tanggal yang dipilih.</p>
 
     <div class="panel-lengket-atas">
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <div class="field" style="margin:0;min-width:130px"><label>Outlet</label>
           <select id="sl-outlet">${myOutlets.map((o) => `<option value="${o.id}"${o.id === state.outletId ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
+        </div>
+        <!-- TANGGALNYA DI SEBELAH OUTLET, bukan disembunyikan di bawah.
+             Keduanya menentukan ke mana angka yang diketik akan mendarat, dan
+             yang satu sudah lama ada di situ. -->
+        <div class="field" style="margin:0;min-width:140px"><label>Tanggal penjualan</label>
+          <input type="date" id="sl-tanggal" value="${hariIni}" min="${tanggalPalingAwal}" max="${hariIni}" />
         </div>
         <div class="field" style="margin:0;min-width:120px"><label>Kategori</label>
           <select id="sl-cat"><option value="">Semua</option>${categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
@@ -91,6 +106,11 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
            bawahnya berarti staff yang mengisi lima menu di bagian atas harus
            menggulir melewati seluruh daftar untuk menyimpan — dan yang paling
            sering terjadi, ia lupa lalu pindah layar. -->
+      <!-- PERINGATAN TANGGAL DI ATAS TOMBOL, dan tombolnya ikut menyebut
+           tanggalnya. Satu kotak tanggal di antara dua dropdown terlalu mudah
+           terlewat; yang tidak terlewat adalah tombol yang bunyinya berubah
+           tepat sebelum ditekan. -->
+      <div id="sl-tgl-warning"></div>
       <button class="primary" id="sl-save" style="max-width:100%;margin-top:8px">Simpan Penjualan</button>
       <div id="sl-info" style="margin-top:8px"></div>
     </div>
@@ -197,7 +217,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
   /** Harga aktif outlet ini hari ini: Map<productId, harga>. */
   async function loadHarga() {
     try {
-      const semua = await listHargaAktif(businessUnitId, { tanggal: date });
+      const semua = await listHargaAktif(businessUnitId, { tanggal: state.tanggal });
       state.harga = new Map(semua.filter((h) => h.outlet_id === state.outletId).map((h) => [h.product_id, h.selling_price]));
     } catch {
       // Gagal memuat harga TIDAK dibiarkan diam. Tanpa harga di layar, staff
@@ -211,7 +231,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
   async function loadSummary() {
     const box = container.querySelector('#sl-summary');
     try {
-      state.summary = await getSalesSummary(state.outletId, date);
+      state.summary = await getSalesSummary(state.outletId, state.tanggal);
     } catch {
       state.summary = new Map();
     }
@@ -219,7 +239,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
     // beberapa baris (shift pagi & malam), dan menggabungkannya membuat
     // pertanyaan "yang mana yang salah ketik?" tidak bisa dijawab.
     try {
-      state.baris = await listSalesHariIni(state.outletId, date);
+      state.baris = await listSalesHariIni(state.outletId, state.tanggal);
     } catch {
       state.baris = [];
     }
@@ -241,7 +261,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
 
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;max-width:560px;flex-wrap:wrap">
-        <h2 style="font-size:1rem;margin:0">Rekap Penjualan Hari Ini</h2>
+        <h2 style="font-size:1rem;margin:0">Rekap Penjualan ${state.tanggal === hariIni ? 'Hari Ini' : fmtDate(state.tanggal)}</h2>
         ${rows.length ? '<button id="sl-share">📤 Kirim via WhatsApp</button>' : ''}
       </div>
       ${
@@ -288,7 +308,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
         });
       const text = [
         `*Rekap Penjualan — ${outletName}*`,
-        fmtDate(date),
+        fmtDate(state.tanggal),
         '',
         ...lines,
         '',
@@ -422,6 +442,78 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
     renderRows();
     await loadSummary();
   });
+  // =====================================================================
+  // TANGGAL
+  // =====================================================================
+  const tglInput = container.querySelector('#sl-tanggal');
+
+  /**
+   * Tanda "ini BUKAN hari ini", di dua tempat sekaligus.
+   *
+   * Satu kotak tanggal di antara dua dropdown terlalu mudah terlewat — apalagi
+   * di layar yang dipakai sambil menutup shift. Yang tidak terlewat adalah
+   * tombol yang bunyinya berubah tepat sebelum ditekan, dan kotak merah di
+   * atasnya.
+   *
+   * Dipanggil juga saat tanggalnya kembali ke hari ini, supaya tandanya
+   * benar-benar hilang: peringatan yang tertinggal di layar lebih berbahaya
+   * daripada tidak ada peringatan, karena yang berikutnya akan diabaikan.
+   */
+  function renderTanggal() {
+    const kotak = container.querySelector('#sl-tgl-warning');
+    const tombol = container.querySelector('#sl-save');
+    const pesan = pesanTanggal(hariIni, state.tanggal);
+    if (!pesan) {
+      kotak.innerHTML = '';
+      tombol.textContent = 'Simpan Penjualan';
+      return;
+    }
+    kotak.innerHTML = `
+      <div class="draft-ganda" style="margin-top:8px">
+        Tanggalnya <strong>${esc(fmtDate(state.tanggal))}</strong> — ${esc(pesan)}
+      </div>`;
+    tombol.textContent = `Simpan Penjualan ${fmtDate(state.tanggal)}`;
+  }
+
+  tglInput.addEventListener('change', async () => {
+    const pilih = tglInput.value;
+    // Batasnya ditegakkan DI SINI juga, bukan cuma lewat atribut min/max.
+    // `min`/`max` pada input tanggal menghalangi pemilih bawaan, dan tidak
+    // menghalangi apa pun yang diketik langsung atau dikirim peramban lama.
+    const izin = bolehPilihTanggal(hariIni, pilih);
+    if (!izin.boleh) {
+      tglInput.value = state.tanggal;
+      toast(izin.alasan, 'warning');
+      return;
+    }
+    if (pilih === state.tanggal) return;
+
+    // ISIAN TIDAK IKUT BERPINDAH TANGGAL DIAM-DIAM — alasannya sama persis
+    // dengan berganti outlet di atas: angka yang masih menempel akan mendarat
+    // di tanggal yang tidak dimaksudkan, dan stoknya ikut terpotong di sana.
+    const terisi = [...state.qty.values()].filter((q) => q > 0).length;
+    if (terisi) {
+      const ok = await confirmDialog({
+        title: 'Pindah tanggal?',
+        message: `${terisi} menu sudah diisi untuk ${fmtDate(state.tanggal)}. Isiannya akan dikosongkan supaya tidak tercatat di tanggal yang keliru.`,
+        confirmText: 'Pindah & kosongkan'
+      });
+      if (!ok) {
+        tglInput.value = state.tanggal;
+        return;
+      }
+      state.qty.clear();
+    }
+
+    state.tanggal = pilih;
+    // Harga menempel pada TANGGAL juga, bukan cuma outlet (0096): harga yang
+    // baru berlaku hari ini tidak boleh dipakai untuk penjualan tiga hari lalu.
+    await loadHarga();
+    renderTanggal();
+    renderRows();
+    await loadSummary();
+  });
+
   catSel.addEventListener('change', () => {
     state.category = catSel.value;
     renderRows();
@@ -513,6 +605,25 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
       return;
     }
 
+    // ============ TANGGAL MUNDUR DIKONFIRMASI SEKALI LAGI ============
+    //
+    // Kotak merah dan tombol yang menyebut tanggalnya sudah ada di layar, dan
+    // keduanya tetap bisa terlewat oleh orang yang sedang buru-buru menutup
+    // shift. Yang tidak bisa terlewat adalah pertanyaan yang menghalangi
+    // jalannya — dan pertanyaan itu hanya muncul pada keadaan yang memang
+    // jarang, jadi ia tidak akan berubah jadi tombol kedua yang ditekan
+    // refleks setiap hari.
+    if (state.tanggal !== hariIni) {
+      const ok = await confirmDialog({
+        title: `Catat di ${fmtDate(state.tanggal)}?`,
+        message:
+          `${items.length} menu akan tercatat sebagai penjualan ${fmtDate(state.tanggal)} — BUKAN hari ini.\n\n` +
+          'Stok bahannya ikut terpotong di tanggal itu. Tanggalnya tidak bisa diubah sesudah tersimpan.',
+        confirmText: `Ya, catat di ${fmtDate(state.tanggal)}`
+      });
+      if (!ok) return;
+    }
+
     // PENANDA DIBUAT SEKALI, DIPAKAI ULANG SAMPAI BERHASIL.
     //
     // Tombol yang dinonaktifkan tidak cukup: yang mau dicegah bukan klik ganda
@@ -523,7 +634,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
 
     e.target.disabled = true;
     try {
-      const hasil = await recordSales({ businessUnitId, outletId: state.outletId, date, items, ref: state.ref });
+      const hasil = await recordSales({ businessUnitId, outletId: state.outletId, date: state.tanggal, items, ref: state.ref });
 
       // Berhasil -> penanda dibuang, siap untuk kiriman berikutnya (shift kedua).
       state.ref = null;
@@ -577,6 +688,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
 
   await loadMenuAktif();
   await loadHarga();
+  renderTanggal();
   renderRows();
   await loadSummary();
 }
