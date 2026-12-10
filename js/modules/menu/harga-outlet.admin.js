@@ -101,7 +101,13 @@ export async function renderHargaOutletTab(content, ctx) {
     <div id="hg-isi">${loadingHtml('Memuat harga…')}</div>
   `;
 
-  const state = { outletId: '', cari: '', bolehUbah };
+  // `daftarKurangTerbuka` disimpan di `state`, bukan di DOM.
+  //
+  // Panelnya digambar ulang tiap kali outlet atau kotak cari berubah — dan
+  // `<details>` yang digambar ulang kembali ke keadaan bawaannya. Tanpa
+  // ingatan ini, daftar yang baru saja dibuka menutup sendiri setiap kali
+  // orangnya mengetik satu huruf di kotak pencarian.
+  const state = { outletId: '', cari: '', bolehUbah, daftarKurangTerbuka: false };
 
   content.querySelector('#hg-outlet').addEventListener('change', (e) => {
     state.outletId = e.target.value;
@@ -266,6 +272,13 @@ async function gambar(content, ctx, state, outlets) {
     )
   );
 
+  // Keadaan lipatannya diingat. Tanpa ini, daftar yang baru dibuka akan
+  // menutup sendiri begitu orangnya mengetik satu huruf di kotak pencarian —
+  // dan yang terlihat adalah lipatan yang "tidak mau tetap terbuka".
+  isi.querySelector('#hg-kurang-lipat')?.addEventListener('toggle', (e) => {
+    state.daftarKurangTerbuka = e.target.open;
+  });
+
   isi.querySelector('#hg-isi-kurang')?.addEventListener('click', () =>
     bukaIsiMassal(ctx, kurang, products, muatUlang)
   );
@@ -282,6 +295,22 @@ function panelBelumBerharga(kurang, state) {
   const tampil = state.outletId ? kurang.filter((k) => k.outletId === state.outletId) : kurang;
   if (!tampil.length) return '';
 
+  // ============ ANGKANYA TETAP, DAFTARNYA YANG DILIPAT ============
+  //
+  // Panel ini memang harus berdiri di atas tabel: sejak 0099 ia bukan
+  // informasi tambahan melainkan daftar hal yang akan MENOLAK transaksi
+  // staff. Tapi dua puluh tiga baris di atas layar berarti pekerjaan yang
+  // sedang dikerjakan — mengubah harga — terdorong keluar layar setiap kali
+  // halaman ini dibuka.
+  //
+  // Yang dilipat hanya DAFTARNYA. Kalimat "23 menu belum punya harga" dan
+  // akibatnya tetap terbaca tanpa menekan apa pun, begitu juga tombol "Isi
+  // harga sekaligus" — peringatan yang ikut tersembunyi di balik lipatan sama
+  // saja dengan peringatan yang dihapus.
+  //
+  // `<details>` bawaan peramban, bukan tombol + kelas CSS sendiri: ia bisa
+  // dibuka keyboard, terbaca pembaca layar, dan isinya ikut ditemukan Ctrl+F
+  // di sebagian peramban.
   return `
     <div class="report-note" style="border-left-color:#b91c1c;background:#fff5f5;margin-bottom:14px">
       <strong>${tampil.length} menu belum punya harga di outletnya.</strong>
@@ -289,19 +318,22 @@ function panelBelumBerharga(kurang, state) {
         Penjualan menu ini akan <strong>ditolak seluruhnya</strong> — bukan tersimpan dengan omzet Rp 0.
         Itu disengaja: omzet nol yang tersimpan diam-diam merusak margin, BEP, dan tidak akan ketahuan dari opname.
       </p>
-      <div class="table-scroll" style="margin:8px 0">
-        <table class="data-table">
-          <thead><tr><th>Outlet</th><th>Menu</th></tr></thead>
-          <tbody>
-            ${tampil
-              .slice(0, 25)
-              .map((k) => `<tr><td>${escapeHtml(k.outlet)}</td><td>${escapeHtml(k.menu)}</td></tr>`)
-              .join('')}
-          </tbody>
-        </table>
-      </div>
-      ${tampil.length > 25 ? `<p style="margin:0 0 8px">…dan ${tampil.length - 25} lagi.</p>` : ''}
-      ${state.bolehUbah ? '<button class="primary" id="hg-isi-kurang" style="min-height:44px">Isi harga sekaligus</button>' : ''}
+      <details class="lipat-daftar" id="hg-kurang-lipat"${state.daftarKurangTerbuka ? ' open' : ''}>
+        <summary>Lihat daftarnya (${tampil.length} menu)</summary>
+        <div class="table-scroll" style="margin:8px 0">
+          <table class="data-table">
+            <thead><tr><th>Outlet</th><th>Menu</th></tr></thead>
+            <tbody>
+              ${tampil
+                .slice(0, 25)
+                .map((k) => `<tr><td>${escapeHtml(k.outlet)}</td><td>${escapeHtml(k.menu)}</td></tr>`)
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+        ${tampil.length > 25 ? `<p style="margin:0 0 8px">…dan ${tampil.length - 25} lagi.</p>` : ''}
+      </details>
+      ${state.bolehUbah ? '<button class="primary" id="hg-isi-kurang" style="min-height:44px;margin-top:8px">Isi harga sekaligus</button>' : ''}
     </div>`;
 }
 

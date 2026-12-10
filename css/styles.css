@@ -4274,3 +4274,35 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
   padding: 0 4px;
   color: inherit;
 }
+
+/* ============ DAFTAR YANG BISA DILIPAT ============
+   Dipakai panel peringatan yang isinya panjang (mis. "N menu belum punya
+   harga"): angkanya tetap terbaca, daftarnya dilipat supaya pekerjaan yang
+   sedang dikerjakan tidak terdorong keluar layar.
+
+   `<details>` bawaan peramban — bisa dibuka keyboard, terbaca pembaca layar,
+   dan tidak menuntut satu pun baris JavaScript untuk membuka-tutupnya. */
+.lipat-daftar > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.86rem;
+  padding: 6px 2px;
+  /* Sasaran sentuh di HP. Baris teks setinggi 20px terlalu kecil untuk ibu
+     jari, dan yang meleset menekan tabel di belakangnya. */
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+}
+.lipat-daftar > summary::-webkit-details-marker { display: none; }
+/* Panah digambar sendiri: segitiga bawaan berbeda bentuk & posisinya di tiap
+   peramban, dan di Safari iOS ia menempel terlalu rapat ke teksnya. */
+.lipat-daftar > summary::before {
+  content: '▸';
+  display: inline-block;
+  transition: transform 0.15s ease;
+  color: var(--color-text-muted);
+}
+.lipat-daftar[open] > summary::before { transform: rotate(90deg); }
+.lipat-daftar > summary:hover { text-decoration: underline; }

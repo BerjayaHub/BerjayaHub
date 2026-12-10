@@ -12221,3 +12221,46 @@ Ditambah `tools/audit-tanggal-penjualan.cjs` dan
 `tools/sabotase-tanggal-penjualan.mjs` (17 sabotase, semuanya tertangkap).
 
 - [x] **Tanggal penjualan bisa dipilih staff, maksimal 3 hari ke belakang** — terlihat di tiga tempat, isian dikosongkan saat berpindah
+
+---
+
+## Daftar "menu belum punya harga" bisa dilipat
+
+> "tampilan ini, harga yang belum diberi harga di menu, saya ingin bisa di hide
+> dan expand"
+
+Panel merah di layar Harga per Outlet memuat 23 baris, dan ia berdiri **di
+atas** tabel harganya. Akibatnya pekerjaan yang sedang dikerjakan — mengubah
+harga — terdorong keluar layar setiap kali halaman itu dibuka.
+
+### Yang dilipat hanya daftarnya
+
+Panel ini bukan informasi tambahan. Sejak `0099`, menu tanpa harga outlet
+membuat **seluruh transaksi staff ditolak** — isinya adalah daftar hal yang
+akan menggagalkan penjualan malam nanti. Melipatnya utuh mengubah "sembunyikan
+daftar" menjadi **"sembunyikan peringatan"**, dan bedanya baru terlihat saat
+ada staff yang tidak bisa menyimpan penjualan.
+
+Jadi yang tetap berdiri di luar lipatan: **jumlahnya** ("23 menu belum punya
+harga"), **akibatnya** ("ditolak seluruhnya"), dan **tombol perbaikannya**
+("Isi harga sekaligus"). Yang masuk ke dalam lipatan cuma tabelnya, di balik
+ringkasan yang menyebut isinya: *"Lihat daftarnya (23 menu)"* — lipatan yang
+hanya berbunyi "Lihat daftarnya" tidak memberi alasan untuk dibuka.
+
+Memakai `<details>` bawaan peramban, bukan tombol + kelas CSS sendiri: ia bisa
+dibuka dengan keyboard, terbaca pembaca layar, dan tidak menuntut satu baris
+JavaScript pun untuk membuka-tutupnya.
+
+### Keadaan lipatannya diingat
+
+Panel ini digambar ulang setiap kali outlet atau kotak cari berubah, dan
+`<details>` yang digambar ulang kembali ke keadaan bawaannya. Tanpa
+`state.daftarKurangTerbuka`, daftar yang baru dibuka akan **menutup sendiri
+setiap kali orangnya mengetik satu huruf** — dan yang terlihat adalah lipatan
+yang "tidak mau tetap terbuka".
+
+Dijaga `tools/audit-panel-lipat.cjs` + `tools/sabotase-panel-lipat.mjs`
+(8 sabotase, semuanya tertangkap). Sabotase pertamanya persis kegagalan yang
+paling mungkin: memindahkan peringatannya ke dalam lipatan.
+
+- [x] **Daftar menu tanpa harga bisa dilipat** — angka, akibat & tombol perbaikannya tetap terlihat
