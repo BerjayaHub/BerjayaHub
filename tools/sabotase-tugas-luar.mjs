@@ -392,8 +392,14 @@ sabotase(
 sabotase(
   'keterangan tugas luar berhenti terisi dari jadwalnya',
   AP,
-  '        value: keteranganClockIn(mySchedule, jenisTLPerId, outletTLPerId),',
-  "        value: '',",
+  // Sejak 0203 ada DUA dialog yang mengisi kolom ini dari jadwal: clock in
+  // tugas luar (`openStoringDialog`) dan pengalihan sesi berjalan
+  // (`openAlihkanTugasLuarDialog`). Barisnya sama persis, jadi polanya
+  // dipanjangkan ke baris sebelumnya — yang kedua menyelipkan `minlength: 5`
+  // di antaranya. Tanpa itu sabotasenya cuma mengenai yang pertama, dan
+  // "tertangkap"-nya tidak membuktikan dialog yang dimaksud.
+  '        required: true,\n        value: keteranganClockIn(mySchedule, jenisTLPerId, outletTLPerId),',
+  "        required: true,\n        value: '',",
   AUDIT
 );
 sabotase(

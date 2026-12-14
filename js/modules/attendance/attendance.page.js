@@ -13,6 +13,7 @@ import {
   uploadAttendanceSelfie,
   getExitTaskMode,
   redeemExitOtp,
+  alihkanKeTugasLuar,
   getMyFaceDescriptor,
   saveMyFaceDescriptor,
   getSetelanPresensi,
@@ -353,6 +354,47 @@ export async function renderAttendancePage(container, ctx) {
     // dari rumah dan atas nama orang lain — dan justru tombol itu yang paling
     // sering ditekan dalam sehari. Foto selfie + kecocokan wajah + geofence:
     // ketiganya sama persis dengan yang dituntut clock out.
+    /**
+     * Gerbang area untuk Clock Out / Kembali dari Istirahat, dengan satu pintu
+     * tambahan saat ia menolak: mengalihkan sesi ke Tugas Luar.
+     *
+     * Tawarannya muncul HANYA setelah geofence benar-benar menolak, bukan
+     * sebagai tombol yang nongkrong di layar. Tombol pelewat gerbang yang
+     * selalu terlihat akan jadi tombol yang dipakai setiap hari — termasuk
+     * oleh yang sedang berdiri di dalam outlet.
+     *
+     * @returns {Promise<boolean>} true = boleh lanjut
+     */
+    async function gerbangAtauTugasLuar({ aksi, outletSesi }) {
+      try {
+        await pastikanDiAreaPresensi({ sesi: openSession, aksi, outlets: allOutlets, outletSesi });
+        return true;
+      } catch (error) {
+        const pesan = error?.message ?? 'Lokasi tidak memenuhi syarat.';
+        // Sesi yang SUDAH tugas luar tidak akan sampai ke sini (gerbangnya
+        // dilewati), jadi tawaran ini tidak pernah muncul dua kali.
+        const mau = await confirmDialog({
+          title: 'Kamu sedang tugas luar?',
+          message:
+            `${pesan}\n\n` +
+            'Kalau kamu memang sedang ditugaskan di luar outlet, sesi ini bisa dialihkan ke Tugas Luar — ' +
+            'jam pulangmu akan tercatat apa adanya, bukan ditutup otomatis sebagai "lupa clock out".\n\n' +
+            'Keterangan tugasnya wajib diisi dan tersimpan di presensimu.',
+          confirmText: 'Ya, alihkan ke Tugas Luar',
+          cancelText: 'Batal'
+        });
+        if (!mau) return false;
+
+        const alihkan = await openAlihkanTugasLuarDialog();
+        if (!alihkan) return false;
+        // Salinan di layar ikut ditandai, supaya penggambaran ulang berikutnya
+        // tidak menawarkan pengalihan yang sama untuk kedua kalinya.
+        openSession.is_storing = true;
+        toast('Sesi dialihkan ke Tugas Luar. Lanjutkan clock out.', 'success');
+        return true;
+      }
+    }
+
     const tombolAksi = main.querySelector(berjalan ? '#btn-istirahat-selesai' : '#btn-clock-out');
 
     const labelAksi = berjalan ? 'Kembali dari Istirahat' : 'Clock Out';
@@ -387,7 +429,14 @@ export async function renderAttendancePage(container, ctx) {
         // yang dibutuhkan cuma "apakah geofence-nya aktif", dan itu menentukan
         // apakah perilaku lama (bebas dari mana saja) dipertahankan.
         const outletSesi = allOutlets.find((o) => o.id === openSession.outlet_id) ?? null;
-        await pastikanDiAreaPresensi({ sesi: openSession, aksi: labelAksi, outlets: allOutlets, outletSesi });
+        // ============ DITOLAK GEOFENCE BUKAN LAGI JALAN BUNTU (0203) ============
+        //
+        // Yang paling sering terjadi di sini bukan orang yang curang,
+        // melainkan orang yang memang sedang di luar karena ditugaskan — dan
+        // sebelum ini satu-satunya "jalan keluar" baginya adalah membiarkan
+        // sesinya ditutup otomatis sebagai lupa clock out.
+        const lolos = await gerbangAtauTugasLuar({ aksi: labelAksi, outletSesi });
+        if (!lolos) return;
 
         if (berjalan) {
           const path = await uploadAttendanceSelfie({ outletId: openSession.outlet_id, kind: 'break_in', file: capturedOut.blob });
@@ -555,6 +604,68 @@ export async function renderAttendancePage(container, ctx) {
       storingZone.querySelector('#btn-enable-storing').addEventListener('click', openStoringDialog);
     }
     syncButtons();
+  }
+
+  /**
+   * Dialog pengalihan sesi berjalan ke Tugas Luar (0203).
+   *
+   * Sengaja TIDAK memakai ulang `openStoringDialog()`: yang itu menyiapkan
+   * clock in BARU (butuh outlet basis, lalu memanggil `clockIn`), sedangkan
+   * yang ini mengubah sesi yang sudah ada. Menyatukan keduanya berarti satu
+   * fungsi dengan dua maksud, dan cabang yang salah di antaranya akan
+   * membuat presensi ganda.
+   *
+   * Yang DISAMAKAN justru gerbangnya: OTP mengikuti `exit_task_mode` BU yang
+   * sama, lewat `redeemExitOtp` yang sama.
+   *
+   * @returns {Promise<boolean>} true kalau berhasil dialihkan
+   */
+  async function openAlihkanTugasLuarDialog() {
+    const fields = [
+      {
+        name: 'reason',
+        label: 'Keterangan tugas luar (wajib)',
+        type: 'text',
+        required: true,
+        minlength: 5,
+        value: keteranganClockIn(mySchedule, jenisTLPerId, outletTLPerId),
+        placeholder: 'mis. antar pesanan ke customer di Serpong'
+      }
+    ];
+    if (exitMode === 'otp') {
+      fields.unshift({ name: 'otp', label: 'Kode OTP dari admin (wajib)', type: 'text', required: true, placeholder: '6 digit' });
+    }
+    const values = await formDialog({
+      title: 'Alihkan ke Tugas Luar',
+      description:
+        'Sesi yang sedang berjalan akan ditandai Tugas Luar, jadi clock out bisa dilakukan dari luar area outlet. ' +
+        'Jam clock in-mu di outlet tidak berubah, dan tercatat bahwa pengalihannya terjadi di tengah sesi.',
+      fields,
+      submitText: 'Alihkan'
+    });
+    if (!values) return false;
+
+    let otpCodeId = null;
+    if (exitMode === 'otp') {
+      try {
+        otpCodeId = await redeemExitOtp(values.otp.trim(), nbmBase.business_unit_id);
+      } catch (error) {
+        toast(error.message ?? 'Gagal memverifikasi OTP.', 'error');
+        return false;
+      }
+      if (!otpCodeId) {
+        toast('Kode OTP salah, sudah dipakai, atau kedaluwarsa.', 'error');
+        return false;
+      }
+    }
+
+    try {
+      await alihkanKeTugasLuar(openSession.id, { alasan: values.reason.trim(), otpCodeId });
+      return true;
+    } catch (error) {
+      toast(error.message ?? 'Gagal mengalihkan ke Tugas Luar.', 'error');
+      return false;
+    }
   }
 
   async function openStoringDialog() {

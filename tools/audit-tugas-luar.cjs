@@ -304,8 +304,17 @@ if (ap) {
   } else if (iOff >= 0 && iTL > iOff) {
     salah('attendance.page.js: cabang tugas luar ditaruh sesudah `is_off` — urutannya harus sama dengan 0160.');
   }
-  if (!/value: keteranganClockIn\(mySchedule, jenisTLPerId, outletTLPerId\)/.test(kode)) {
-    salah('attendance.page.js: keterangan tugas luar tidak lagi terisi dari jadwalnya.');
+  // Dicari di dalam `openStoringDialog` SAJA.
+  //
+  // Sejak 0203 ada dialog kedua yang mengisi kolom yang sama dari jadwal
+  // (`openAlihkanTugasLuarDialog`, untuk sesi yang sudah berjalan). Pencarian
+  // ke seluruh berkas akan tetap hijau walaupun yang terisi tinggal dialog
+  // pengalihan — padahal yang dijaga di sini justru jalur clock in.
+  const iStoring = kode.indexOf('async function openStoringDialog');
+  if (iStoring < 0) {
+    salah('attendance.page.js: `openStoringDialog` hilang — anchor audit ini berubah.');
+  } else if (!/value: keteranganClockIn\(mySchedule, jenisTLPerId, outletTLPerId\)/.test(kode.slice(iStoring, iStoring + 2500))) {
+    salah('attendance.page.js: keterangan tugas luar tidak lagi terisi dari jadwalnya saat clock in.');
   }
 
   // ============ GERBANGNYA TIDAK BOLEH DILEWATI JADWAL ============

@@ -711,9 +711,19 @@ async function renderPresensiTab(container, businessUnitId) {
   await refresh();
 }
 
-/** Tipe presensi: Normal vs Tugas Luar/Storing. */
+/**
+ * Tipe presensi: Normal vs Tugas Luar/Storing.
+ *
+ * SESI YANG DIALIHKAN DI TENGAH JALAN DISEBUT BERBEDA (0203). "Tugas Luar"
+ * saja menyamakan dua hal yang berlainan artinya: yang seharian di luar, dan
+ * yang separuh hari di outlet lalu ditugaskan keluar. Perbedaan itu
+ * menentukan penilaian orang yang memeriksa rekap, dan ia tidak bisa
+ * disimpulkan dari kolom lain mana pun.
+ */
 function tipeOf(r) {
-  return r.is_storing ? `Tugas Luar/Storing${r.exit_method === 'otp' ? ' (OTP)' : ''}` : 'Normal';
+  if (!r.is_storing) return 'Normal';
+  const otp = r.exit_method === 'otp' ? ' (OTP)' : '';
+  return r.tugas_luar_dialihkan_at ? `Tugas Luar — dialihkan${otp}` : `Tugas Luar/Storing${otp}`;
 }
 
 /** Keterangan shift + status keterlambatan (kalau modul Shift dipakai). */

@@ -459,6 +459,29 @@ export async function clockIn({
   return data;
 }
 
+/**
+ * Alihkan sesi yang SEDANG BERJALAN ke Tugas Luar (0203).
+ *
+ * Untuk urutan yang paling lazim dan selama ini tidak terlayani: clock in di
+ * outlet pagi hari, lalu ditugaskan keluar, lalu selesai di tempat customer.
+ * Tanpa ini sesinya menggantung sampai ditutup otomatis sebagai "lupa clock
+ * out" — jam pulang yang sebenarnya hilang, dan orangnya tercatat lalai
+ * padahal sedang bekerja.
+ *
+ * Lewat RPC, bukan `.update()` langsung: gerbangnya (keterangan wajib, OTP
+ * sesuai setelan BU, sesi milik sendiri & belum ditutup) harus ditegakkan di
+ * server. Kalau ditegakkan di layar saja, ia bukan gerbang — ia saran.
+ */
+export async function alihkanKeTugasLuar(recordId, { alasan, otpCodeId = null } = {}) {
+  const { data, error } = await supabase.rpc('alihkan_ke_tugas_luar', {
+    p_sesi: recordId,
+    p_alasan: alasan,
+    p_otp_code_id: otpCodeId
+  });
+  if (error) throw new Error(error.message ?? String(error));
+  return data ?? null;
+}
+
 export async function clockOut(recordId, { photoPath, faceMatch } = {}) {
   const loc = await getGeolocation();
   const { error } = await supabase
@@ -653,7 +676,7 @@ export async function reverseGeocode(lat, lng) {
  * menjelaskan kenapa.
  */
 const KOLOM_REKAP_PRESENSI =
-  'id, user_id, clock_in_at, clock_out_at, clock_in_lat, clock_in_lng, clock_out_lat, clock_out_lng, notes, is_storing, exit_method, exit_reason, clock_in_photo_path, clock_out_photo_path, clock_in_face_match, clock_out_face_match, clock_in_accuracy_m, shift_name, late_minutes, late_status, late_status_awal, late_menit_awal, late_dinilai_ulang_at, late_dinilai_ulang_alasan, business_unit_id, nbm_business_unit_id, nbm_outlet_id, nbm_outlet_note, outlet_id, user_profiles!user_id(full_name)';
+  'id, user_id, clock_in_at, clock_out_at, clock_in_lat, clock_in_lng, clock_out_lat, clock_out_lng, notes, is_storing, exit_method, exit_reason, tugas_luar_dialihkan_at, clock_in_photo_path, clock_out_photo_path, clock_in_face_match, clock_out_face_match, clock_in_accuracy_m, shift_name, late_minutes, late_status, late_status_awal, late_menit_awal, late_dinilai_ulang_at, late_dinilai_ulang_alasan, business_unit_id, nbm_business_unit_id, nbm_outlet_id, nbm_outlet_note, outlet_id, user_profiles!user_id(full_name)';
 
 export async function listAttendanceForAdmin({ businessUnitId, outletId, dateFrom, dateTo, outletMode = 'lokasi' }) {
   const ambil = (kolom) =>

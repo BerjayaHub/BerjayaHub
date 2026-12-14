@@ -42,6 +42,12 @@
  *   --cadangan=./cadangan-foto-nota   folder salinan berkas ASLI
  *   --tanpa-cadangan          lanjut tanpa menyimpan salinan (tidak disarankan)
  *   --batas=50                berhenti sesudah N berkas (untuk mencoba dulu)
+ *   --pulihkan                KEMBALIKAN dari folder cadangan ke Storage
+ *
+ * Memulihkan (kalau ada foto yang ternyata tidak terbaca):
+ *
+ *   node tools/kompres-ulang-foto-nota.mjs --pulihkan             # pratinjau
+ *   node tools/kompres-ulang-foto-nota.mjs --pulihkan --jalankan  # kembalikan
  *
  * ============ YANG DIJAGA ============
  *
@@ -70,6 +76,7 @@ const arg = (nama, bawaan = null) => {
 const ada = (nama) => process.argv.includes(`--${nama}`);
 
 const JALANKAN = ada('jalankan');
+const PULIHKAN = ada('pulihkan');
 const BUCKET = arg('bucket', 'receipt-photos');
 const MIN_BYTE = Number(arg('min-kb', '300')) * 1024;
 const MAX_PX = Number(arg('px', '1280'));
@@ -209,6 +216,50 @@ async function timpa(p, buf, contentType) {
     body: buf
   });
   if (!r.ok) throw new Error(`unggah gagal (${r.status}): ${(await r.text()).slice(0, 160)}`);
+}
+
+// ---------------------------------------------------------------
+// PULIHKAN — mengembalikan berkas ASLI dari folder cadangan
+//
+// Cadangan yang tidak bisa dikembalikan bukan cadangan; ia cuma folder berisi
+// 800 MB yang menenangkan. Jalur ini yang membuatnya benar-benar berarti.
+//
+// Nama berkas cadangan menyimpan path aslinya dengan `/` diganti `__`, jadi
+// pemetaan baliknya pasti: `<outletId>__<berkas>.jpg` -> `<outletId>/<berkas>.jpg`.
+// Hanya `__` PERTAMA yang dikembalikan jadi `/` — nama berkas Supabase tidak
+// pernah memuat garis miring, dan path kita selalu tepat satu tingkat.
+// ---------------------------------------------------------------
+if (PULIHKAN) {
+  if (!fs.existsSync(DIR_CADANGAN)) berhenti(`Folder cadangan tidak ada: ${DIR_CADANGAN}`);
+  const isi = fs.readdirSync(DIR_CADANGAN).filter((n) => n.includes('__'));
+  if (!isi.length) berhenti(`Tidak ada berkas cadangan di ${DIR_CADANGAN}`);
+
+  console.log(`\nBucket      : ${BUCKET}`);
+  console.log(`Mode        : PULIHKAN ${JALANKAN ? '(menulis)' : '(PRATINJAU, tidak menulis apa pun)'}`);
+  console.log(`Cadangan    : ${DIR_CADANGAN}`);
+  console.log(`\n${isi.length} berkas cadangan ditemukan.\n`);
+
+  let pulih = 0;
+  let galat = 0;
+  for (const nama of isi) {
+    const i = nama.indexOf('__');
+    const tujuan = `${nama.slice(0, i)}/${nama.slice(i + 2)}`;
+    const buf = fs.readFileSync(path.join(DIR_CADANGAN, nama));
+    try {
+      if (JALANKAN) await timpa(tujuan, buf, 'image/jpeg');
+      pulih += 1;
+      console.log(`${JALANKAN ? '✓' : '·'} ${tujuan} — ${kb(buf.length)}${JALANKAN ? '' : '  [pratinjau]'}`);
+    } catch (e) {
+      galat += 1;
+      console.error(`✗ ${tujuan} — GAGAL: ${e.message}`);
+    }
+  }
+  console.log('\n─────────────────────────────────────────────');
+  console.log(`Dipulihkan  : ${pulih}${JALANKAN ? '' : ' (pratinjau — belum ditulis)'}`);
+  console.log(`Gagal       : ${galat}`);
+  if (!JALANKAN) console.log('\nUlangi dengan  --pulihkan --jalankan  untuk benar-benar mengembalikannya.\n');
+  else console.log('\nSelesai. Foto kembali ke ukuran aslinya.\n');
+  process.exit(galat ? 1 : 0);
 }
 
 // ---------------------------------------------------------------

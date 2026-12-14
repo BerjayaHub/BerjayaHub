@@ -12415,3 +12415,105 @@ berhenti total, bukan cuma unggahan yang gagal.
 
 - [x] **Foto nota dikompres sebelum diunggah** — satu jalur yang terlewat sejak awal, 2,7 MB → ~70 KB per foto
 - [x] **Audit kompresi unggahan** — menelusuri nilai yang diunggah, bukan nama fungsinya
+
+---
+
+## Clock out dari luar outlet saat ditugaskan ke luar (`0203`)
+
+> "cek di modul presensi, apakah jika staff absen di outlet, lalu keluar untuk
+> tugas luar, dia masih bisa absen clock out diluar?"
+
+**Tidak bisa.** Tugas Luar melewati geofence sepenuhnya, tapi ia hanya bisa
+dinyalakan **saat clock in** — dialognya muncul ketika GPS tidak menemukan satu
+pun outlet di sekitar. Begitu sesinya berjalan sebagai presensi biasa, tidak
+ada jalan mengubahnya.
+
+Jadi urutan yang paling lazim justru yang tidak terlayani: masuk pagi di
+outlet, jam tiga disuruh mengantar, selesai jam enam di tempat customer.
+Tombol Clock Out-nya ada, dan ditolak.
+
+### Akibatnya bukan sekadar merepotkan
+
+Sesinya menggantung sampai `tutup_presensi_tertinggal` (`0196`) menutupnya
+dengan *"Lupa clock out — ditutup setelah jam kerja standar N jam"*. Jam pulang
+yang sebenarnya hilang, dan di laporan SDM ia terbaca sebagai **kelalaian** —
+padahal orangnya justru sedang bekerja. Satu-satunya "jalan keluar" yang
+tersedia sebelum ini adalah membiarkan hal itu terjadi.
+
+### Yang sebenarnya dijaga gerbang itu: layar, bukan data
+
+Perlu ditulis terus terang supaya `0203` tidak disalahpahami sebagai "membuka
+kunci". Clock out adalah `update` biasa pada `attendance_records`, dan policy
+`attendance_update_own` (`0003`) hanya memeriksa `user_id = auth.uid()` —
+**tidak ada pemeriksaan lokasi di database**. Geofence clock out seluruhnya
+hidup di `pastikanDiAreaPresensi()` di layar. (Clock IN berbeda:
+`attendance_insert_own` menegakkan `is_within_outlet_geofence` di database.)
+
+Yang ditambahkan bukan lubang baru, melainkan **jalan resmi yang tercatat**
+untuk sesuatu yang hari ini terpaksa diselesaikan tanpa jejak sama sekali.
+
+### Bentuknya: tawaran sesudah penolakan, bukan tombol tetap
+
+`alihkan_ke_tugas_luar(p_sesi, p_alasan, p_otp_code_id)` menandai sesi yang
+**sedang berjalan** sebagai Tugas Luar. Jam clock in di outlet tidak bergeser.
+
+Di layar, tawarannya muncul **hanya setelah geofence benar-benar menolak** —
+bukan sebagai tombol yang nongkrong di halaman presensi. Tombol pelewat gerbang
+yang selalu terlihat akan jadi tombol yang dipakai setiap hari, termasuk oleh
+yang sedang berdiri di dalam outlet.
+
+Gerbangnya **sama persis dengan jalur clock in**, dibaca dari
+`business_units.exit_task_mode` yang sudah ada: BU yang menuntut OTP tetap
+menuntut OTP di sini, dan kodenya dicocokkan dengan pemiliknya, BU-nya, serta
+umurnya (30 menit). Dua jalur menuju keadaan yang sama tidak boleh punya syarat
+yang berbeda — yang longgar akan jadi satu-satunya yang dipakai.
+
+Yang ditolak: sesi orang lain, sesi yang **sudah** di-clock out (kalau boleh, ia
+jadi jalan memutihkan presensi yang sudah selesai beserta bonusnya — yang
+terlanjur tertutup diperbaiki admin), sesi yang sudah bertanda Tugas Luar, dan
+keterangan di bawah 5 huruf.
+
+### Kenapa jejaknya perlu kolom sendiri
+
+`is_storing = true` saja tidak bisa membedakan dua hal yang berbeda artinya:
+
+| | artinya |
+|---|---|
+| dimulai sebagai Tugas Luar | seharian di luar |
+| dialihkan di tengah sesi | separuh hari di outlet, separuh di luar |
+
+Perbedaan itu menentukan penilaian orang yang memeriksa, dan ia tidak bisa
+disimpulkan dari kolom lain. `tugas_luar_dialihkan_at/by` menyimpannya, dan
+kolom **Tipe** di Admin Portal menampilkannya sebagai *"Tugas Luar —
+dialihkan"*.
+
+**Yang sengaja tidak diubah:** `storing_bonus_amount` dibayar per sesi
+berdasarkan `is_storing` saja. Sesi yang dialihkan karenanya menerima bonus
+penuh, sama dengan yang seharian di luar. Itu bisa benar (bonusnya untuk
+transport & makan di perjalanan) dan bisa tidak — keputusannya milik yang punya
+usaha. Yang disediakan `0203` adalah **datanya**.
+
+### Verifikasinya
+
+`tools/test-migrasi-0203.mjs` — 36 pemeriksaan, termasuk: sesi yang dimulai
+sebagai Tugas Luar tidak ikut bertanda dialihkan, kode OTP milik orang lain /
+dari BU lain / yang sudah lewat 30 menit ditolak, kode yang terlanjur dikirim
+client **tidak** tersimpan di BU yang tidak memintanya, dan jam clock in tidak
+bergeser.
+
+Ditambah `tools/audit-alihkan-tugas-luar.cjs` dan
+`tools/sabotase-alihkan-tugas-luar.mjs` (22 sabotase, semuanya tertangkap).
+
+Dua sabotase hanya bisa dijaga **audit**, bukan tes, dan itu dicatat di
+harness-nya: satu-satunya keadaan yang membuat klausa `where` gagal sementara
+pemeriksaan di atasnya lolos adalah **balapan** — dua ketukan yang sama-sama
+membaca barisnya sebelum salah satunya menulis. Tes PGlite berjalan di satu
+sambungan, jadi keadaan itu tidak bisa disusun di sana; dan sabotase yang
+"tertangkap" karena alasan lain akan menyembunyikan bahwa jaring balapannya
+sudah hilang.
+
+Auditnya juga menelusuri **nilai** yang diteruskan ke RPC, bukan nama
+argumennya: `p_otp_code_id: null` yang dipatok di tempat memuaskan pemeriksaan
+"argumennya ada" sambil membuat setiap BU ber-OTP menolak kode yang benar.
+
+- [x] **Alihkan sesi berjalan ke Tugas Luar** (`0203`) — clock out dari luar outlet saat memang ditugaskan; berketerangan, ber-OTP sesuai setelan BU, dan berjejak
