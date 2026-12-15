@@ -12635,3 +12635,197 @@ yang berbeda dari tombol Kembali.
 - [x] **Presensi satu ketukan** — tombol aksi membuka kamera, konfirmasinya bernama aksinya sendiri
 - [x] **Kartu presensi baru** — jam besar yang hidup, lokasi hasil deteksi, dua tombol aksi
 - [x] **Selfie tidak tercermin** — pratinjau & hasilnya searah dari satu konstanta, dipasang lewat JS supaya tidak tertinggal di cache CSS
+
+---
+
+## Angka yang tidak dipakai siapa pun: kanal penjualan (`0204`)
+
+> "ternyata selama ini, admin tidak melihat value penjualan dari bobichan app,
+> tapi langsung dari app merchant online food gofood dan grabfood"
+
+Itu kalimat terpenting dalam seluruh perkara ini, dan ia bukan keluhan soal
+fitur. Penjualan Bobichan **sudah** masuk ke Berjaya Hub sejak lama, stoknya
+**sudah** terpotong benar lewat resep, rekapnya **sudah** rapi — tapi tidak ada
+seorang pun yang membukanya, karena angkanya tidak sama dengan uang yang masuk
+ke rekening.
+
+Angka yang rapi, selalu tersedia, dan tidak dipercaya siapa pun lebih buruk
+daripada tidak ada angka sama sekali: ia memakan biaya untuk dipelihara sambil
+menyembunyikan kenyataan bahwa pertanyaannya belum terjawab.
+
+### Dua sebab selisihnya
+
+1. **Harga.** Harga di GoFood/GrabFood dinaikkan dari harga di tempat untuk
+   menutup komisi. `harga_outlet_aktif` hanya mengenal **satu** harga per
+   outlet, jadi seluruh pesanan online dihitung memakai harga makan di tempat.
+2. **Komisi.** Potongan platform tidak pernah dicatat. Bobichan sebetulnya
+   menyimpannya (`order_type_settings.fee_percent`, 20%), tapi saat mengirim ke
+   Berjaya Hub yang dikirim hanya `{product_id, qty}` — tipe ordernya dibuang
+   di perjalanan.
+
+Keduanya menumpuk ke arah yang sama, jadi selisihnya tidak pernah kebetulan
+nol.
+
+### Bentuknya
+
+`sales_channels` per BU (Langsung, GoFood, GrabFood, …) beserta komisinya.
+Lalu tiga hal menempel padanya:
+
+- **`outlet_menu_prices.channel_id`** — null berarti **harga dasar**, dipakai
+  kanal mana pun yang belum punya harganya sendiri. Semua harga yang sudah ada
+  otomatis jadi harga dasar, jadi tidak ada satu outlet pun yang kehilangan
+  harganya hari ini.
+- **`sales.komisi_percent`** disalin saat dicatat, dengan `komisi_amount` dan
+  `revenue_bersih` sebagai **kolom turunan**.
+- **`record_sales` menerima `p_kanal`** (kode kanal), dan Bobichan
+  mengirimkannya.
+
+`revenue` tetap berarti **kotor** — seluruh rekap omzet, NBM, dan laporan lama
+bersandar pada arti kolom itu. Mengubahnya jadi bersih akan menggeser setiap
+angka yang pernah dicetak tanpa satu baris pun berubah.
+
+### Jebakan termahal di migration ini
+
+`omp_jaga_rentang` (`0096`) menutup harga lama yang masih terbuka untuk
+(outlet, produk). Dibiarkan apa adanya, memasukkan harga GoFood akan
+**menutup harga dasar outlet itu** — dan sejak detik itu penjualan langsung
+ditolak *"harga belum disetting"*, pada hari kerja, di kasir. Ketiga
+langkahnya (penguncian, penutupan, pemeriksaan tumpang tindih) karena itu
+diberi ruang lingkup `channel_id`, dengan `is not distinct from` supaya null
+dibandingkan sebagai nilai dan bukan sebagai "tidak diketahui".
+
+### Kenapa kolom turunan, bukan diisi fungsi
+
+`revenue` ditulis oleh beberapa jalur berbeda: koreksi jumlah terjual
+(`0112`) dan hitung ulang harga (`0202`) — dan besok mungkin satu lagi. Kalau
+omzet bersih ikut diisi tangan oleh masing-masing, yang pertama lupa akan
+menghasilkan baris berkotor baru dan berbersih lama. Tidak ada galat; yang
+muncul hanya laporan laba yang meleset pada baris-baris yang pernah dikoreksi
+— dan itu justru baris yang paling diperhatikan orang. Kolom turunan tidak
+bisa lupa.
+
+Yang **disalin** hanyalah persennya, karena perjanjian dengan platform yang
+berubah tahun depan tidak boleh menggeser laba tahun ini.
+
+### Kanal berkomisi 0% tidak lahir sendiri
+
+Hanya `langsung` yang dibuatkan otomatis. GoFood dan GrabFood sengaja tidak,
+walaupun gampang: kanal yang muncul sendiri dengan komisi 0% adalah keadaan
+rusak yang sedang diperbaiki, cuma dengan nama baru — terlihat sudah tersetel,
+langsung terpakai, dan menghasilkan omzet bersih yang sama salahnya. Dibuat
+tangan lewat `atur_kanal`, angka komisinya terisi pada saat yang sama dengan
+saat kanalnya lahir.
+
+Dengan alasan sejenis, kanal yang **tidak dikenal ditolak keras** — tidak
+diam-diam jatuh ke harga dasar. Lebih baik kasir melihat penolakan hari ini
+daripada admin menemukan selisihnya sebulan lagi tanpa jejak.
+
+### Yang tidak dijanjikan
+
+Angka ini **tidak** akan cocok sampai ke rupiah dengan laporan GoFood/GrabFood.
+Promo yang ditanggung platform, pembatalan, denda keterlambatan, dan
+penyesuaian sepihak tetap menimbulkan beda. Targetnya adalah **selisih yang
+bisa dijelaskan** — sama seperti cek silang harian vs Turboly di modul Bengkel.
+Angka yang meleset 2% dengan sebab yang diketahui bisa dipakai mengambil
+keputusan; angka yang meleset 2% tanpa sebab yang diketahui tidak bisa dipakai
+sama sekali.
+
+### Verifikasinya
+
+`tools/test-migrasi-0204.mjs` — 46 pemeriksaan, dibuka dengan **membuktikan
+perilaku lamanya dulu** (tanpa kanal, semuanya memakai harga dasar) sebelum
+0204 dipasang. Ditambah `tools/audit-kanal-penjualan.cjs` dan
+`tools/sabotase-kanal-penjualan.mjs` (20 sabotase, semuanya tertangkap).
+
+Dua hal yang ditemukan justru oleh harness-nya sendiri:
+
+- Dugaan pertama tes soal tumpang tindih **keliru**. Rentang tertutup yang
+  dimulai sesudah baris terbuka tidak ditolak, karena langkah penutupan di
+  trigger lebih dulu menutup baris terbukanya. Itu perilaku `0096` dan bukan
+  urusan `0204` — tapi akibatnya nyata: harga kanal jadi berlubang sesudah
+  tanggal akhirnya.
+- Versi pertama auditnya ditembus sabotase yang cukup menambahkan `* 0.8` di
+  belakang rumus omzet: polanya masih ada, auditnya hijau, dan setiap rekap
+  bergeser 20%. Sekarang yang dicocokkan seluruh tupel nilainya.
+
+- [x] **Kanal penjualan** (`0204`) — harga per kanal, komisi platform tersalin per baris, omzet bersih sebagai kolom turunan
+- [x] **Bobichan mengirim kanalnya** — tipe order yang selama ini dibuang di perjalanan
+
+---
+
+## Password `bu_admin` yang terbaca siapa pun: Edge Function `pos-bobichan`
+
+POS Bobichan adalah halaman statis di Netlify yang dipakai **tanpa login**.
+Supaya bisa menulis ke Berjaya Hub, ia menyimpan email + password akun service
+**di dalam `index.html`** — berkas yang dikirim utuh ke browser setiap orang
+yang membuka alamatnya.
+
+Tidak ada layar login di aplikasinya, jadi dari luar tidak terlihat ada
+password sama sekali. Yang terjadi: aplikasinya login sendiri di latar
+belakang (`grant_type=password`), menyimpan tokennya di memori, lalu memanggil
+`record_sales`.
+
+### Akunnya ternyata `bu_admin`
+
+```
+full_name                        role       business_unit_id
+Bobichan App (Service Account)   bu_admin   3421c98f-… (BU Cafe)
+```
+
+Jadi yang terbuka bukan "mencatat penjualan". Dengan password itu, siapa pun
+bisa membaca **resep beserta takaran per porsinya**, seluruh riwayat omzet,
+harga, supplier, kas yang terbaca admin BU, dan kode OTP tugas luar — serta
+mengubah sebagian darinya. Dari mana saja, tanpa alat apa pun.
+
+Resep itu yang membuatnya mendesak. Angka omzet bisa diperdebatkan nilainya;
+takaran per porsi adalah hal yang membedakan satu dapur dari dapur sebelah.
+
+### Bentuk perbaikannya
+
+Kredensialnya pindah ke secret Edge Function. Yang sampai ke browser tinggal
+alamat fungsi dan tiga kata kerja: **stok, catat, batal** — ketiganya terkunci
+pada satu outlet di sisi server.
+
+**Login, bukan service role.** Pola lazim di repo ini (`submit-reservation`)
+memakai service role, yang melewati seluruh RLS. Di sini sengaja tidak: fungsi
+ini login sebagai akun POS lalu memanggil RPC dengan tokennya, sehingga
+`allow_sales`, `boleh_ubah_penjualan`, dan scope outlet tetap berlaku — dan
+`created_by` tetap terisi akun POS, bukan "sistem". Service role akan membuat
+fungsi ini **lebih** berkuasa daripada yang digantikannya, kebalikan dari
+maksudnya.
+
+**BU & outlet dari secret, tidak pernah dari badan permintaan.** Nilai yang
+datang dari browser bisa ditulis ulang siapa pun; kalau outletnya ikut
+dikirim, pintu ini bisa dipakai menulis ke outlet mana pun di organisasi
+cukup dengan mengubah satu angka.
+
+**Pembatalan dibatasi 7 hari.** Tanpa batas itu, satu permintaan berulang bisa
+menghapus seluruh riwayat penjualan outlet — dan penghapusannya sah secara
+aturan, jadi tidak ada yang menghalangi. Koreksi yang lebih lama lewat Admin
+Portal, tempat jejaknya tercatat sebagai keputusan admin.
+
+### Yang tidak dijanjikan
+
+Alamat fungsinya tetap ada di kode halaman Bobichan, dan `POS_APP_KEY` ikut
+terbaca di sana. Kunci itu **bukan rahasia**: ia hanya menyaring orang yang
+menemukan alamat fungsinya tanpa pernah membuka halamannya.
+
+Yang benar-benar berubah adalah **besar kerusakannya** — dari seluruh
+kekuasaan admin BU Cafe, menjadi paling jauh menyisipkan atau membatalkan
+penjualan di satu outlet, dalam rentang hari yang dibatasi.
+
+Jejak "siapa yang mencatat" tetap tidak ada, dan itu memang keputusan yang
+diambil sadar: kasir tidak login. Kalau suatu hari dibutuhkan, jawabannya
+login kasir — bukan fungsi ini.
+
+### Verifikasinya
+
+`tools/audit-pos-bobichan.cjs` + `tools/sabotase-pos-bobichan.mjs`
+(12 sabotase, semuanya tertangkap), termasuk satu yang menyelipkan aksi
+`baca_resep` ke pintu tanpa login ini.
+
+Versi pertama auditnya ditembus sabotase yang membuang saringan outlet dari
+**pembatalan** saja: polanya masih ada di aksi `stok`, jadi auditnya hijau.
+Penjaga yang dihitung di tempat yang salah sama saja dengan tidak ada.
+
+- [x] **Edge Function `pos-bobichan`** — kredensial pindah ke server, tiga kata kerja, satu outlet

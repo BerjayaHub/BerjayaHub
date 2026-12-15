@@ -1,0 +1,269 @@
+/**
+ * SABOTASE kanal penjualan (0204) — memeriksa tes & auditnya MENGGIGIT.
+ *
+ * Seluruh kerusakan di sini tidak berupa galat. Penjualan tetap tersimpan,
+ * stok tetap terpotong, rekapnya tetap rapi — yang berubah cuma apakah
+ * angkanya sama dengan uang yang masuk ke rekening. Itu persis keadaan yang
+ * sudah berjalan berbulan-bulan tanpa ada yang menyadarinya, sampai ada yang
+ * membandingkan dengan laporan GoFood.
+ *
+ * Jalankan: node tools/sabotase-kanal-penjualan.mjs
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const AKAR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const P = (rel) => path.join(AKAR, rel);
+
+const MIG = 'supabase/migrations/0204_kanal_penjualan.sql';
+
+const asli = new Map();
+for (const rel of [MIG]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+
+const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
+const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
+const lepasTanda = () => {
+  try {
+    fs.unlinkSync(PENANDA);
+  } catch {
+    /* belum pernah ada — tidak apa-apa */
+  }
+};
+
+const pulih = () => {
+  if (process.env.SABOTASE_PERIKSA_POLA) return lepasTanda();
+  for (const [rel, isi] of asli) fs.writeFileSync(P(rel), isi);
+  lepasTanda();
+};
+process.on('exit', pulih);
+process.on('SIGINT', () => process.exit(130));
+process.on('SIGTERM', () => process.exit(143));
+
+const jalan = (cmd) => {
+  try {
+    execFileSync('node', [cmd], { cwd: AKAR, stdio: 'pipe' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+let gagal = 0;
+const sabotase = (nama, rel, dari, ke, pemeriksa) => {
+  if (!fs.existsSync(P(pemeriksa))) {
+    gagal++;
+    console.error(`❌ PEMERIKSANYA TIDAK ADA: ${pemeriksa} — "tertangkap" di sini tidak berarti apa-apa.`);
+    return;
+  }
+  const isi = asli.get(rel);
+  if (typeof dari === 'string') {
+    const n = isi.split(dari).length - 1;
+    if (n > 1) {
+      gagal++;
+      console.error(`❌ POLANYA MUNCUL >1 KALI: ${nama} di ${rel} — sabotasenya cuma mengenai yang pertama.`);
+      return;
+    }
+  }
+  const rusak = isi.replace(dari, ke);
+  if (rusak === isi) {
+    gagal++;
+    console.error(`❌ SABOTASE TIDAK TERPASANG: ${nama} — polanya tidak ketemu di ${rel}.`);
+    return;
+  }
+  if (process.env.SABOTASE_PERIKSA_POLA) {
+    console.log(`   ✔ pola terpasang: ${nama}`);
+    return;
+  }
+  tandai(rel);
+  fs.writeFileSync(P(rel), rusak);
+  const hijau = jalan(pemeriksa);
+  pulih();
+  if (hijau) {
+    gagal++;
+    console.error(`❌ LOLOS: ${nama}\n   ${pemeriksa} tetap hijau padahal ${rel} sudah dirusak.`);
+  } else {
+    console.log(`   ✔ tertangkap: ${nama}`);
+  }
+};
+
+const AUDIT = 'tools/audit-kanal-penjualan.cjs';
+const TES = 'tools/test-migrasi-0204.mjs';
+
+console.log('\n== HARGA PER KANAL ==');
+
+sabotase(
+  'harga kanal tidak lagi didahulukan — harga GoFood yang sudah diisi admin diam-diam tidak terpakai',
+  MIG,
+  '   order by (channel_id is null), effective_from desc',
+  '   order by effective_from desc',
+  TES
+);
+
+sabotase(
+  'harga kanal berhenti jatuh ke harga dasar — menu tanpa harga GoFood ditolak di kasir padahal harga dasarnya ada',
+  MIG,
+  '     and (channel_id = p_kanal or channel_id is null)',
+  '     and channel_id is not distinct from p_kanal',
+  TES
+);
+
+sabotase(
+  'batas tanggal berlaku ikut hilang saat kanal ditambahkan',
+  MIG,
+  '     and effective_from <= p_tanggal',
+  '     and true',
+  AUDIT
+);
+
+console.log('\n== TRIGGER RENTANG: JEBAKAN YANG PALING MAHAL ==');
+
+sabotase(
+  'penutupan harga lama tidak mengenal kanal — memasukkan harga GoFood MENUTUP harga dasar, kasir ditolak "harga belum disetting"',
+  MIG,
+  '       and channel_id is not distinct from new.channel_id\n       and effective_to is null',
+  '       and effective_to is null',
+  TES
+);
+
+sabotase(
+  'pemeriksaan tumpang tindih tidak mengenal kanal — harga GoFood ditolak karena bentrok dengan harga dasar',
+  MIG,
+  '     and p.channel_id is not distinct from new.channel_id',
+  '     and true',
+  TES
+);
+
+sabotase(
+  'kanal dibandingkan dengan `=` — null = null bukan true, jadi dua harga dasar berlaku bersamaan',
+  MIG,
+  '       and channel_id is not distinct from new.channel_id\n       and effective_to is null',
+  '       and channel_id = new.channel_id\n       and effective_to is null',
+  AUDIT
+);
+
+sabotase(
+  'kunci serialisasi lupa kanalnya',
+  MIG,
+  "      new.outlet_id::text || '|' || new.product_id::text || '|' || coalesce(new.channel_id::text, '-'), 0",
+  "      new.outlet_id::text || '|' || new.product_id::text, 0",
+  AUDIT
+);
+
+sabotase(
+  'kanal BU lain boleh menempel di harga',
+  MIG,
+  "      raise exception 'Kanal ini bukan milik Business Unit yang disebut';",
+  '      null;',
+  TES
+);
+
+console.log('\n== KOMISI & OMZET BERSIH ==');
+
+sabotase(
+  'komisi tidak disalin ke barisnya — perjanjian platform yang berubah tahun depan menggeser laba tahun ini',
+  MIG,
+  '      v_kanal.id, coalesce(v_kanal.komisi_percent, 0)',
+  '      v_kanal.id, 0',
+  TES
+);
+
+sabotase(
+  'omzet bersih berhenti jadi kolom turunan — koreksi jumlah menghasilkan kotor baru dengan bersih lama',
+  MIG,
+  '  add column if not exists revenue_bersih numeric\n  generated always as (coalesce(revenue, 0) - round(coalesce(revenue, 0) * komisi_percent / 100, 2)) stored;',
+  '  add column if not exists revenue_bersih numeric;',
+  TES
+);
+
+sabotase(
+  'komisi_amount berhenti jadi kolom turunan',
+  MIG,
+  '  add column if not exists komisi_amount numeric\n  generated always as (round(coalesce(revenue, 0) * komisi_percent / 100, 2)) stored;',
+  '  add column if not exists komisi_amount numeric;',
+  TES
+);
+
+sabotase(
+  '`revenue` diisi omzet BERSIH — setiap rekap lama bergeser artinya tanpa satu baris pun berubah',
+  MIG,
+  '      v_harga.selling_price, v_harga.selling_price * v_qty, v_uid, p_ref,',
+  '      v_harga.selling_price, v_harga.selling_price * v_qty * 0.8, v_uid, p_ref,',
+  AUDIT
+);
+
+console.log('\n== KANAL YANG TIDAK DIKENAL ==');
+
+sabotase(
+  'kanal salah ketik diam-diam jatuh ke harga dasar — persis kegagalan yang diperbaiki migration ini',
+  MIG,
+  "      raise exception 'Kanal penjualan \"%\" belum terdaftar di BU ini. Minta admin menambahkannya beserta komisinya.', p_kanal;",
+  '      v_kanal := null;',
+  TES
+);
+
+sabotase(
+  'kanal yang sudah dinonaktifkan masih bisa dipakai',
+  MIG,
+  '    if not v_kanal.aktif then',
+  '    if false then',
+  TES
+);
+
+sabotase(
+  'pencarian harga lupa mengirim kanalnya — harga GoFood tidak pernah terpakai',
+  MIG,
+  '    v_harga := harga_outlet_aktif(p_outlet, v_pid, p_date, v_kanal.id);\n\n    insert into sales (',
+  '    v_harga := harga_outlet_aktif(p_outlet, v_pid, p_date);\n\n    insert into sales (',
+  TES
+);
+
+console.log('\n== KANAL YANG LAHIR SENDIRI ==');
+
+sabotase(
+  'GoFood dibuatkan otomatis dengan komisi 0% — terlihat tersetel, langsung terpakai, dan sama salahnya dengan sebelum 0204 ada',
+  MIG,
+  "select bu.id, 'langsung', 'Langsung', 0, 0",
+  "select bu.id, 'gofood', 'GoFood', 0, 0",
+  AUDIT
+);
+
+sabotase(
+  'versi lama record_sales dibiarkan hidup — panggilan 5-argumen jadi ambigu saat DIPANGGIL, bukan saat dipasang',
+  MIG,
+  'drop function if exists record_sales(uuid, uuid, date, jsonb, uuid);',
+  '-- (dibiarkan)',
+  AUDIT
+);
+
+sabotase(
+  'versi lama harga_outlet_aktif dibiarkan hidup',
+  MIG,
+  'drop function if exists harga_outlet_aktif(uuid, uuid, date);',
+  '-- (dibiarkan)',
+  AUDIT
+);
+
+console.log('\n== WEWENANG ==');
+
+sabotase(
+  'staff biasa bisa mengubah komisi kanal',
+  MIG,
+  '  if not is_bu_admin(v_uid, p_bu) then',
+  '  if false then',
+  TES
+);
+
+sabotase(
+  'komisi di luar batas diterima — salah ketik 100 membuat seluruh omzet lenyap',
+  MIG,
+  '  if p_komisi is null or p_komisi < 0 or p_komisi >= 100 then',
+  '  if false then',
+  TES
+);
+
+console.log('');
+if (gagal === 0) console.log('Semua sabotase kanal penjualan tertangkap. Tes & auditnya menggigit. ✅');
+else console.error(`${gagal} sabotase LOLOS / tidak terpasang.`);
+process.exit(gagal === 0 ? 0 : 1);

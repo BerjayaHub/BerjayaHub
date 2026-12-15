@@ -100,7 +100,11 @@ if (!HARGA.isi) {
       salah(`${HARGA.berkas}: \`harga_outlet_aktif\` kehilangan batas tanggal berlakunya — harga yang belum/ sudah tidak berlaku ikut terpakai.`);
     }
   }
-  if (!/order by effective_from desc/.test(HARGA.isi)) {
+  // `effective_from desc` boleh didahului kunci urut lain — sejak 0204, harga
+  // khusus kanal diurutkan di atas harga dasar lewat `(channel_id is null)`.
+  // Yang dijaga tetap sama: di antara baris yang memenuhi syarat, yang TERBARU
+  // yang menang.
+  if (!/order by [^\n]*effective_from desc/.test(HARGA.isi)) {
     salah(`${HARGA.berkas}: \`harga_outlet_aktif\` tidak lagi mengambil yang TERBARU — harga lama bisa menang atas harga yang baru berlaku.`);
   }
 }

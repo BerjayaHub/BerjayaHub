@@ -1,0 +1,267 @@
+/**
+ * AUDIT: kanal penjualan (0204).
+ *
+ * ============ ANGKA YANG TIDAK DIPAKAI SIAPA PUN ============
+ *
+ *   "admin tidak melihat value penjualan dari bobichan app, tapi langsung dari
+ *    app merchant online food gofood dan grabfood"
+ *
+ * Penjualan Bobichan sudah masuk ke Berjaya Hub sejak lama dan stoknya sudah
+ * terpotong benar — tapi angkanya tidak pernah dibuka siapa pun, karena tidak
+ * sama dengan uang yang masuk ke rekening. Dua sebabnya: harga online yang
+ * dinaikkan tidak dikenal, dan komisi platform tidak pernah dicatat.
+ *
+ * Yang dijaga di sini adalah hal-hal yang kalau hilang mengembalikan keadaan
+ * itu — tanpa satu pun galat, dan tanpa ada yang menyadarinya sampai ada yang
+ * membandingkan dengan laporan platform lagi:
+ *
+ *   1. Harga per kanal didahulukan, dan jatuh ke harga dasar kalau tidak ada.
+ *   2. Trigger rentang harga mengenal kanal. Tanpa ini, memasukkan harga
+ *      GoFood MENUTUP harga dasar — dan kasir ditolak "harga belum disetting".
+ *   3. Komisi disalin ke barisnya, bukan dibaca ulang dari master.
+ *   4. Omzet bersih kolom TURUNAN, supaya tidak bisa tertinggal saat omzetnya
+ *      dikoreksi lewat jalur mana pun.
+ *   5. Kanal yang tidak dikenal DITOLAK, bukan diam-diam jatuh ke harga dasar.
+ *   6. `revenue` tetap berarti KOTOR — seluruh rekap lama bersandar padanya.
+ *   7. Kanal berkomisi 0% tidak lahir sendiri.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const AKAR = path.dirname(__dirname);
+let gagal = 0;
+const salah = (pesan) => {
+  gagal++;
+  console.error(`❌ ${pesan}`);
+};
+
+const baca = (rel) => {
+  const p = path.join(AKAR, rel);
+  if (!fs.existsSync(p)) {
+    salah(`${rel} tidak ada — audit ini kehilangan sasarannya.`);
+    return null;
+  }
+  return fs.readFileSync(p, 'utf8');
+};
+
+const tanpaKomentarSql = (sql) =>
+  sql
+    .split('\n')
+    .map((b) => (b.trim().startsWith('--') ? '' : b))
+    .join('\n');
+
+const DIR_MIG = path.join(AKAR, 'supabase', 'migrations');
+const berkasMig = fs.existsSync(DIR_MIG) ? fs.readdirSync(DIR_MIG).filter((f) => f.endsWith('.sql')).sort() : [];
+
+/** Definisi fungsi dari migration TERAKHIR yang menulisnya. */
+const fungsiEfektif = (nama) => {
+  for (let i = berkasMig.length - 1; i >= 0; i--) {
+    const isi = tanpaKomentarSql(fs.readFileSync(path.join(DIR_MIG, berkasMig[i]), 'utf8'));
+    const j = isi.indexOf(`create or replace function ${nama}(`);
+    if (j < 0) continue;
+    const akhir = isi.indexOf('\n$$;', j);
+    return { berkas: `supabase/migrations/${berkasMig[i]}`, isi: isi.slice(j, akhir < 0 ? isi.length : akhir) };
+  }
+  return { berkas: '(tidak ada)', isi: '' };
+};
+
+// ---------------------------------------------------------------
+// 1. Berkas 0204 sendiri.
+// ---------------------------------------------------------------
+const mig = baca('supabase/migrations/0204_kanal_penjualan.sql');
+if (mig) {
+  const sql = tanpaKomentarSql(mig);
+
+  if (!/create table if not exists sales_channels/.test(sql)) {
+    salah('0204: tabel `sales_channels` tidak lagi dibuat.');
+  }
+  if (!/add column if not exists channel_id uuid references sales_channels/.test(sql)) {
+    salah('0204: `outlet_menu_prices.channel_id` hilang — harga per kanal tidak punya tempat, dan pesanan online kembali dihitung memakai harga makan di tempat.');
+  }
+
+  // ============ KANAL BERKOMISI 0% TIDAK BOLEH LAHIR SENDIRI ============
+  //
+  // Kanal GoFood yang muncul otomatis dengan komisi 0 adalah keadaan rusak
+  // yang sedang diperbaiki, cuma dengan nama baru: ia terlihat sudah
+  // tersetel, langsung terpakai, dan menghasilkan omzet bersih yang sama
+  // salahnya dengan sebelum migration ini ada.
+  const iSeed = sql.indexOf('insert into sales_channels');
+  if (iSeed < 0) {
+    salah('0204: kanal "langsung" tidak lagi dibuatkan — BU tanpa satu pun kanal membuat layar kanal kosong tanpa petunjuk.');
+  } else {
+    const blokSeed = sql.slice(iSeed, sql.indexOf(';', iSeed));
+    for (const kode of ['gofood', 'grabfood', 'shopeefood']) {
+      if (new RegExp(`'${kode}'`).test(blokSeed)) {
+        salah(
+          `0204: kanal "${kode}" ikut dibuat otomatis. Kanal yang lahir dengan komisi 0% terlihat sudah tersetel dan ` +
+            'langsung terpakai — omzet bersihnya sama salahnya dengan keadaan sebelum migration ini ada. Komisinya harus ' +
+            'terisi pada saat yang sama dengan saat kanalnya dibuat.'
+        );
+      }
+    }
+  }
+
+  // Omzet bersih harus kolom TURUNAN.
+  if (!/revenue_bersih numeric\s*\n?\s*generated always as/.test(sql)) {
+    salah(
+      '0204: `revenue_bersih` bukan lagi kolom turunan. `revenue` ditulis oleh beberapa jalur berbeda (koreksi jumlah ' +
+        '0112, hitung ulang harga 0202), dan yang pertama lupa memperbarui bersihnya akan menghasilkan baris berkotor ' +
+        'baru dan berbersih lama — tanpa galat, tepat pada baris yang paling diperhatikan orang.'
+    );
+  }
+  if (!/komisi_amount numeric\s*\n?\s*generated always as/.test(sql)) {
+    salah('0204: `komisi_amount` bukan lagi kolom turunan — lihat alasan yang sama seperti `revenue_bersih`.');
+  }
+  // Persennya DISALIN, bukan dibaca ulang: perjanjian platform yang berubah
+  // tahun depan tidak boleh menggeser laba tahun ini.
+  if (!/add column if not exists komisi_percent numeric not null default 0/.test(sql)) {
+    salah('0204: `sales.komisi_percent` hilang — komisi akan dibaca ulang dari master, dan perjanjian baru menggeser laba tahun lalu.');
+  }
+
+  // Versi lama fungsinya harus DIBUANG, bukan dibiarkan berdampingan.
+  for (const [pola, nama] of [
+    [/drop function if exists harga_outlet_aktif\(uuid, uuid, date\)/, 'harga_outlet_aktif 3-argumen'],
+    [/drop function if exists record_sales\(uuid, uuid, date, jsonb, uuid\)/, 'record_sales 5-argumen']
+  ]) {
+    if (!pola.test(sql)) {
+      salah(
+        `0204: \`${nama}\` tidak dibuang. Dua fungsi senama yang salah satunya berdefault membuat panggilan lama jadi ` +
+          'ambigu — dan Postgres menolaknya saat DIPANGGIL, bukan saat dipasang. Jadi migration-nya hijau, lalu kasir yang kena.'
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------
+// 2. Harga yang berlaku: kanal didahulukan, dasar jadi cadangan.
+// ---------------------------------------------------------------
+const H = fungsiEfektif('harga_outlet_aktif');
+if (!H.isi) {
+  salah('`harga_outlet_aktif` tidak ditemukan di satu pun migration.');
+} else {
+  if (!/p_kanal uuid default null/.test(H.isi)) {
+    salah(`${H.berkas}: \`harga_outlet_aktif\` tidak lagi menerima kanal — seluruh pesanan online kembali dihitung memakai harga makan di tempat.`);
+  }
+  if (!/channel_id = p_kanal or channel_id is null/.test(H.isi)) {
+    salah(
+      `${H.berkas}: harga kanal tidak lagi jatuh ke harga dasar saat kanalnya belum punya harga sendiri. Menu yang ` +
+        'belum diberi harga GoFood akan ditolak "harga belum disetting" di kasir, padahal harga dasarnya jelas ada.'
+    );
+  }
+  if (!/order by \(channel_id is null\)/.test(H.isi)) {
+    salah(
+      `${H.berkas}: harga khusus kanal tidak lagi didahulukan atas harga dasar. Keduanya sama-sama memenuhi syarat, ` +
+        'jadi yang menang jadi soal urutan kebetulan — dan harga GoFood yang sudah diisi admin diam-diam tidak terpakai.'
+    );
+  }
+  // Yang HARUS tetap ada dari 0096/0201 — kanal tidak boleh ikut melonggarkan
+  // tanggal berlaku atau menghidupkan lagi saringan `is_available` (0201).
+  for (const [pola, apa] of [
+    [/effective_from <= p_tanggal/, 'batas tanggal mulai'],
+    [/effective_to is null or effective_to >= p_tanggal/, 'batas tanggal berakhir'],
+    [/effective_from desc/, 'pemilihan harga TERBARU']
+  ]) {
+    if (!pola.test(H.isi)) salah(`${H.berkas}: \`harga_outlet_aktif\` kehilangan ${apa}.`);
+  }
+  if (/\bis_available\b/.test(H.isi)) {
+    salah(`${H.berkas}: saringan \`is_available\` hidup lagi di \`harga_outlet_aktif\` — aturan 0201 dibatalkan diam-diam.`);
+  }
+}
+
+// ---------------------------------------------------------------
+// 3. Trigger rentang harga HARUS mengenal kanal.
+// ---------------------------------------------------------------
+//
+// Ini bagian yang paling bisa merusak data yang sudah ada. Tanpa ruang
+// lingkup kanal, memasukkan harga GoFood akan menutup harga dasar outlet itu
+// — dan sejak detik itu penjualan langsung ditolak "harga belum disetting",
+// pada hari kerja, di kasir.
+const T = fungsiEfektif('omp_jaga_rentang');
+if (!T.isi) {
+  salah('`omp_jaga_rentang` tidak ditemukan di satu pun migration.');
+} else {
+  const cocok = (T.isi.match(/channel_id is not distinct from new\.channel_id/g) ?? []).length;
+  if (cocok < 2) {
+    salah(
+      `${T.berkas}: \`omp_jaga_rentang\` tidak membatasi kanal pada penutupan harga lama DAN pemeriksaan tumpang tindih ` +
+        `(ditemukan ${cocok} dari 2). Memasukkan harga GoFood akan menutup harga dasar outlet itu — dan penjualan ` +
+        'langsung ditolak "harga belum disetting" di kasir, pada hari kerja.'
+    );
+  }
+  // `is not distinct from`, bukan `=`: null (harga dasar) harus dibandingkan
+  // sebagai nilai, bukan sebagai "tidak diketahui" yang tak pernah sama.
+  if (/channel_id = new\.channel_id/.test(T.isi)) {
+    salah(
+      `${T.berkas}: kanal dibandingkan dengan \`=\`. Harga dasar ber-channel_id null, dan \`null = null\` bukan true — ` +
+        'jadi harga dasar lama tidak pernah tertutup, dan dua harga dasar berlaku bersamaan.'
+    );
+  }
+  if (!/hashtextextended/.test(T.isi) || !/coalesce\(new\.channel_id::text/.test(T.isi)) {
+    salah(`${T.berkas}: kunci serialisasi tidak lagi menyertakan kanal — dua harga kanal berbeda untuk produk yang sama berbaris sia-sia, atau tidak berbaris sama sekali.`);
+  }
+  // Pemeriksaan BU-nya tidak boleh hilang saat trigger ditulis ulang.
+  if (!/bukan milik Business Unit/.test(T.isi)) {
+    salah(`${T.berkas}: pemeriksaan "outlet milik BU yang disebut" hilang saat trigger ditulis ulang.`);
+  }
+}
+
+// ---------------------------------------------------------------
+// 4. record_sales: kanal ditolak keras, komisi disalin, kotor tetap kotor.
+// ---------------------------------------------------------------
+const R = fungsiEfektif('record_sales');
+if (!R.isi) {
+  salah('`record_sales` tidak ditemukan di satu pun migration.');
+} else {
+  if (!/p_kanal text default null/.test(R.isi)) {
+    salah(`${R.berkas}: \`record_sales\` tidak lagi menerima kanal — Bobichan tidak punya cara memberitahu pesanan ini datang dari mana.`);
+  }
+  if (!/belum terdaftar di BU ini/.test(R.isi)) {
+    salah(
+      `${R.berkas}: kanal yang tidak dikenal tidak lagi ditolak. Diam-diam jatuh ke harga dasar adalah PERSIS kegagalan ` +
+        'yang diperbaiki migration ini: pesanan online dihitung memakai harga makan di tempat, tanpa ada yang tahu ' +
+        'sampai ada yang membandingkan dengan laporan platform.'
+    );
+  }
+  if (!/harga_outlet_aktif\(p_outlet, v_pid, p_date, v_kanal\.id\)/.test(R.isi)) {
+    salah(`${R.berkas}: pencarian harga tidak lagi mengirim kanalnya — harga GoFood yang sudah diisi admin tidak pernah terpakai.`);
+  }
+  if (!/komisi_percent/.test(R.isi) || !/v_kanal\.komisi_percent/.test(R.isi)) {
+    salah(`${R.berkas}: komisi kanal tidak disalin ke baris penjualannya.`);
+  }
+  // `revenue` TETAP kotor. Seluruh rekap omzet, NBM, dan laporan lama
+  // bersandar pada arti kolom ini; mengubahnya jadi bersih akan menggeser
+  // setiap angka yang pernah dicetak, tanpa satu baris pun berubah.
+  //
+  // Dicocokkan SELURUH tupelnya, bukan sekadar "ada `selling_price * v_qty`
+  // di dekat kata revenue". Versi pertama audit ini ditembus sabotase yang
+  // cukup menambahkan `* 0.8` di belakangnya: polanya masih ada, auditnya
+  // hijau, dan setiap rekap omzet bergeser 20%.
+  if (!/v_harga\.selling_price, v_harga\.selling_price \* v_qty, v_uid, p_ref,/.test(R.isi)) {
+    salah(
+      `${R.berkas}: \`revenue\` tidak lagi diisi harga × jumlah. Kalau ia berubah jadi omzet BERSIH, setiap rekap lama ` +
+        'ikut bergeser artinya tanpa satu baris pun berubah — dan tidak ada yang bisa membandingkannya dengan cetakan kemarin.'
+    );
+  }
+  if (!/v_kanal\.aktif/.test(R.isi)) {
+    salah(`${R.berkas}: kanal yang sudah dinonaktifkan masih bisa dipakai mencatat penjualan.`);
+  }
+}
+
+// ---------------------------------------------------------------
+// 5. atur_kanal: wewenang & kewarasannya.
+// ---------------------------------------------------------------
+const A = fungsiEfektif('atur_kanal');
+if (!A.isi) {
+  salah('`atur_kanal` tidak ditemukan — tidak ada jalan mengatur komisi selain menulis SQL tangan.');
+} else {
+  for (const [pola, apa] of [
+    [/is_bu_admin\(v_uid, p_bu\)/, 'pembatasan Admin BU'],
+    [/p_komisi < 0 or p_komisi >= 100/, 'batas komisi 0–100'],
+    [/on conflict \(business_unit_id, kode\) do update/, 'perbaruan kanal yang sudah ada (bukan menggandakan)']
+  ]) {
+    if (!pola.test(A.isi)) salah(`${A.berkas}: \`atur_kanal\` kehilangan ${apa}.`);
+  }
+}
+
+console.log(gagal ? `\n❌ audit-kanal-penjualan: ${gagal} masalah` : '\n✅ audit-kanal-penjualan: bersih');
+process.exit(gagal ? 1 : 0);

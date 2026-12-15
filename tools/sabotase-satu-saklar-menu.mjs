@@ -21,9 +21,14 @@ const MIG = 'supabase/migrations/0201_satu_saklar_menu_dijual.sql';
 const SVC = 'js/modules/menu/harga-outlet.service.js';
 const ADM = 'js/modules/menu/harga-outlet.admin.js';
 const SALES = 'js/modules/sales/sales.admin.page.js';
+// `harga_outlet_aktif` DITULIS ULANG di 0204 (harga per kanal). Sabotase yang
+// diperiksa AUDIT harus mengenai berkas itu, bukan 0201 — auditnya membaca
+// definisi yang BERLAKU, jadi merusak berkas tempat aturannya lahir tidak
+// membuktikan apa pun dan akan "lolos" dengan benar.
+const MIG204 = 'supabase/migrations/0204_kanal_penjualan.sql';
 
 const asli = new Map();
-for (const rel of [MIG, SVC, ADM, SALES]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, SVC, ADM, SALES, MIG204]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -106,9 +111,9 @@ sabotase(
 
 sabotase(
   'batas tanggal berlaku ikut terbuang bersama saringannya',
-  MIG,
-  '     and (effective_to is null or effective_to >= p_tanggal)\n   order by effective_from desc\n   limit 1;',
-  '   order by effective_from desc\n   limit 1;',
+  MIG204,
+  '     and (effective_to is null or effective_to >= p_tanggal)\n   order by (channel_id is null), effective_from desc',
+  '   order by (channel_id is null), effective_from desc',
   AUDIT
 );
 
