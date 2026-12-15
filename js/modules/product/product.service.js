@@ -88,6 +88,24 @@ export async function listProducts(businessUnitId) {
   }
 }
 
+/**
+ * Tampil/tidaknya satu menu di layar kasir POS (0205).
+ *
+ * `.select()` WAJIB: PostgREST tidak menganggap penolakan RLS sebagai error.
+ * UPDATE yang ditolak pulang sukses dengan nol baris, dan centangnya akan
+ * tetap menyala seolah tersimpan.
+ */
+export async function setTampilPos(productId, tampil) {
+  const { data, error } = await supabase
+    .from('products')
+    .update({ tampil_pos: !!tampil })
+    .eq('id', productId)
+    .select('id');
+  if (error) throw new Error(error.message ?? String(error));
+  if (!data?.length) throw new Error('Perubahannya ditolak — hanya Admin BU yang bisa mengatur tampil di POS.');
+  return true;
+}
+
 export async function createProduct(p) {
   const { error } = await supabase.from('products').insert({
     business_unit_id: p.businessUnitId,

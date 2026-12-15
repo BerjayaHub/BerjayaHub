@@ -1,6 +1,6 @@
 import { toast, confirmDialog, formDialog } from '../../core/ui.js';
 import { formatRupiah, formatNum, formatThousands, parseNumber, attachThousandsInput } from '../../core/format.js';
-import { createProduct, listProducts, listRecipesFull, costForMode, sebabHppKosong, pindahVarianResep, updateSalePrice, updateProductCategory, deleteRecipe } from '../product/product.service.js';
+import { createProduct, listProducts, listRecipesFull, costForMode, sebabHppKosong, pindahVarianResep, updateSalePrice, updateProductCategory, deleteRecipe, setTampilPos } from '../product/product.service.js';
 import { openRecipeEditor, MODE_LABEL } from '../product/recipe-editor.js';
 import { downloadMenuTemplate } from '../product/product-import.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
@@ -305,12 +305,55 @@ export async function renderMenuAdminPage(container, { businessUnitId }) {
       </div>`;
   }
 
+  /**
+   * Blok "Tampil di layar kasir (POS)" — 0205.
+   *
+   * ============ PERTANYAAN YANG BERBEDA DARI YANG DI ATASNYA ============
+   *
+   * Letaknya sengaja tepat di bawah "Dijual di outlet mana", karena keduanya
+   * paling mudah tertukar:
+   *
+   *   dijual di outlet mana -> BOLEH atau tidaknya menu ini dijual di sana
+   *   tampil di layar kasir -> KELIHATAN atau tidaknya di POS Bobichan
+   *
+   * Tumpeng memang dijual di CK Tangerang, dan memang tidak pantas memenuhi
+   * layar kasir Bobichan. Memakai saklar yang di atas untuk menyembunyikannya
+   * akan ikut MENOLAK penjualannya — kebingungan ditukar dengan kebuntuan.
+   *
+   * Disimpan langsung saat dicentang, tanpa tombol Simpan tersendiri: ia satu
+   * nilai, dan tombol Simpan kedua di panel yang sudah punya satu adalah cara
+   * tercepat membuat orang menekan yang salah lalu mengira keduanya tersimpan.
+   */
+  function blokPos(menuId) {
+    const p = namaProduk.get(menuId);
+    // `undefined` berarti kolomnya belum ada di database (0205 belum
+    // dijalankan). Bloknya tidak digambar sama sekali — kotak centang yang
+    // tidak bisa disimpan lebih buruk daripada kotak centang yang tidak ada.
+    if (!p || p.tampil_pos === undefined) return '';
+
+    return `<div style="padding:10px 4px;border-top:1px solid var(--color-border,#e5e5e5)" data-pos="${menuId}">
+        <div style="font-weight:600;margin-bottom:4px">Tampil di layar kasir (POS)</div>
+        <p style="font-size:0.78rem;color:var(--color-text-muted);margin:0 0 8px;max-width:520px">
+          Hanya mengatur <strong>kelihatan atau tidaknya</strong> menu ini di POS Bobichan.
+          Tidak mengubah boleh atau tidaknya ia dijual — itu pengaturan di atas.
+        </p>
+        <label style="display:flex;gap:7px;align-items:center;font-size:0.86rem;font-weight:400;margin:0;max-width:320px">
+          <input type="checkbox" class="pos-tampil" data-id="${menuId}"${p.tampil_pos ? ' checked' : ''}${
+            bolehUbah ? '' : ' disabled'
+          } style="margin:0" />
+          Tampilkan di POS
+        </label>
+        <p class="error-text pos-error" data-id="${menuId}" style="margin:6px 0 0;font-size:0.8rem"></p>
+        ${bolehUbah ? '' : '<p style="font-size:0.78rem;color:var(--color-text-muted);margin:4px 0 0">Hanya admin BU yang bisa mengubahnya.</p>'}
+      </div>`;
+  }
+
   /** Panel bahan per varian — bentuknya sengaja sama dengan tab Resep. */
   function gambarRincian(menuId) {
     const sel = tableBox.querySelector(`.mn-detail[data-for="${menuId}"] td`);
     if (!sel) return;
     const menu = namaProduk.get(menuId);
-    sel.innerHTML = blokOutlet(menuId) + MENU_MODES.map((mode) => {
+    sel.innerHTML = blokOutlet(menuId) + blokPos(menuId) + MENU_MODES.map((mode) => {
       const r = resepPer.get(`${menuId}|${mode}`);
       const baris = (r?.items ?? [])
         .map((it) => {
@@ -365,6 +408,33 @@ export async function renderMenuAdminPage(container, { businessUnitId }) {
           }
         </div>`;
     }).join('');
+
+    // ---- Blok "Tampil di layar kasir (POS)" ----
+    const posBox = sel.querySelector(`.pos-tampil[data-id="${menuId}"]`);
+    posBox?.addEventListener('click', (e) => e.stopPropagation());
+    posBox?.addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const errPos = sel.querySelector(`.pos-error[data-id="${menuId}"]`);
+      const mau = e.target.checked;
+      e.target.disabled = true;
+      if (errPos) errPos.textContent = '';
+      try {
+        await setTampilPos(menuId, mau);
+        // Salinan di layar ikut diperbarui supaya panel yang digambar ulang
+        // tidak kembali menampilkan keadaan sebelum perubahannya.
+        const p = namaProduk.get(menuId);
+        if (p) p.tampil_pos = mau;
+        toast(mau ? 'Menu ini tampil di POS.' : 'Menu ini disembunyikan dari POS.', 'success');
+      } catch (error) {
+        // Centangnya DIKEMBALIKAN saat gagal. Membiarkannya menyala pada
+        // penyimpanan yang ditolak adalah layar yang berbohong: orangnya
+        // pergi yakin sudah mengatur sesuatu yang tidak pernah tersimpan.
+        e.target.checked = !mau;
+        if (errPos) errPos.textContent = error.message ?? 'Gagal menyimpan.';
+      } finally {
+        e.target.disabled = false;
+      }
+    });
 
     // ---- Blok "Dijual di outlet mana" ----
     const errEl = sel.querySelector(`.mo-error[data-id="${menuId}"]`);

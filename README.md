@@ -12886,8 +12886,14 @@ mentah, bumbu, dan kemasan) muncul di layar kasir pada menit migration-nya
 jalan. Layar kosong berketerangan adalah keadaan salah yang **terlihat**;
 daftar penuh bahan mentah adalah keadaan salah yang terlihat benar.
 
-Dicentang di Admin Portal → Master Produk, dengan kalimat yang menyebutkan apa
-yang **bukan** dilakukannya.
+Dicentang di **Admin Portal → Menu**, di dalam panel rincian menunya, tepat
+di bawah *"Dijual di outlet mana"* — dengan kalimat yang menyebutkan apa yang
+**bukan** dilakukannya.
+
+Letaknya di sana bukan kebetulan: kedua saklar itu paling mudah tertukar, dan
+menaruhnya berjauhan membuat orang memakai yang salah. Percobaan pertama
+menaruh centangnya di Master Produk sementara pesan di POS menunjuk ke layar
+Menu — yang membukanya menyimpulkan fiturnya belum dibuat.
 
 ### `menu_pos()` — satu aturan harga, bukan dua
 

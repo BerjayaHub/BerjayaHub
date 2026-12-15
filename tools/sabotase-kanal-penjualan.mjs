@@ -22,9 +22,11 @@ const MIG5 = 'supabase/migrations/0205_menu_tampil_pos.sql';
 const MIG6 = 'supabase/migrations/0206_sisa_porsi_menu_pos.sql';
 const SVC = 'js/modules/menu/harga-outlet.service.js';
 const ADM = 'js/modules/menu/harga-outlet.admin.js';
+const MENU = 'js/modules/menu/menu.admin.page.js';
+const PSVC = 'js/modules/product/product.service.js';
 
 const asli = new Map();
-for (const rel of [MIG, MIG5, MIG6, SVC, ADM]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, MIG5, MIG6, SVC, ADM, MENU, PSVC]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -389,6 +391,32 @@ sabotase(
   '       and h.id is not null\n     order by p.name;',
   '       and h.id is not null\n       and coalesce((select min(floor(coalesce(s.qty,0) * r.yield_qty / ri.qty)) from recipe_items ri left join saldo s on s.product_id = ri.ingredient_product_id where ri.recipe_id = r.id and ri.qty > 0), 1) > 0\n     order by p.name;',
   TES5
+);
+
+console.log('\n== CENTANG TAMPIL DI POS ==');
+
+sabotase(
+  'centangnya hilang dari layar Menu — orang mencarinya di sana dan menyimpulkan fiturnya belum ada',
+  MENU,
+  '    sel.innerHTML = blokOutlet(menuId) + blokPos(menuId) + MENU_MODES.map((mode) => {',
+  '    sel.innerHTML = blokOutlet(menuId) + MENU_MODES.map((mode) => {',
+  AUDIT
+);
+
+sabotase(
+  'centang yang gagal disimpan dibiarkan menyala — layarnya menampilkan keadaan yang tidak pernah tersimpan',
+  MENU,
+  '        e.target.checked = !mau;',
+  '        /* dibiarkan */',
+  AUDIT
+);
+
+sabotase(
+  'penolakan RLS ditelan — UPDATE yang ditolak pulang sukses dengan nol baris',
+  PSVC,
+  "  if (!data?.length) throw new Error('Perubahannya ditolak — hanya Admin BU yang bisa mengatur tampil di POS.');",
+  '  void data;',
+  AUDIT
 );
 
 console.log('');

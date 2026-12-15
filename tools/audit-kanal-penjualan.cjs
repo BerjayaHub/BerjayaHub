@@ -392,5 +392,43 @@ if (F6.isi) {
   }
 }
 
+
+// ---------------------------------------------------------------
+// 9. Centangnya ada DI LAYAR MENU — tempat orang mencarinya.
+// ---------------------------------------------------------------
+//
+// Versi pertama menaruhnya hanya di Master Produk, sementara pesan di POS
+// menunjuk ke layar Menu. Yang membukanya menyimpulkan fiturnya belum ada.
+const relMenu = 'js/modules/menu/menu.admin.page.js';
+const isiMenu = baca(relMenu);
+if (isiMenu) {
+  // Dicocokkan pada PEMANGGILANNYA, bukan definisinya: `function
+  // blokPos(menuId)` tetap ada walaupun bloknya tidak pernah digambar, dan
+  // audit yang membaca definisi akan hijau pada layar yang kosong.
+  if (!/blokOutlet\(menuId\) \+ blokPos\(menuId\)/.test(isiMenu) || !/class="pos-tampil"/.test(isiMenu)) {
+    salah(
+      `${relMenu}: centang "Tampilkan di POS" tidak ada di layar Menu. Di sinilah orang mencarinya — ia duduk tepat ` +
+        'di bawah "Dijual di outlet mana", yang paling mudah tertukar dengannya.'
+    );
+  }
+  if (!/setTampilPos\(menuId, mau\)/.test(isiMenu)) {
+    salah(`${relMenu}: centang POS tidak menyimpan apa pun.`);
+  }
+  // Centang yang gagal disimpan harus DIKEMBALIKAN. Membiarkannya menyala
+  // adalah layar yang berbohong: orangnya pergi yakin sudah mengatur sesuatu.
+  if (!/e\.target\.checked = !mau;/.test(isiMenu)) {
+    salah(`${relMenu}: centang POS tidak dikembalikan saat penyimpanannya gagal — layarnya menampilkan keadaan yang tidak pernah tersimpan.`);
+  }
+}
+
+const relProdSvc = 'js/modules/product/product.service.js';
+const isiProdSvc = baca(relProdSvc);
+if (isiProdSvc && !/\.select\('id'\);[\s\S]{0,200}hanya Admin BU yang bisa mengatur tampil di POS/.test(isiProdSvc)) {
+  salah(
+    `${relProdSvc}: \`setTampilPos\` tidak memeriksa jumlah baris yang berubah. PostgREST tidak menganggap penolakan ` +
+      'RLS sebagai error — UPDATE yang ditolak pulang sukses dengan nol baris, dan centangnya tetap menyala seolah tersimpan.'
+  );
+}
+
 console.log(gagal ? `\n❌ audit-kanal-penjualan: ${gagal} masalah` : '\n✅ audit-kanal-penjualan: bersih');
 process.exit(gagal ? 1 : 0);
