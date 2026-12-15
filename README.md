@@ -12735,7 +12735,7 @@ sama sekali.
 `tools/test-migrasi-0204.mjs` — 46 pemeriksaan, dibuka dengan **membuktikan
 perilaku lamanya dulu** (tanpa kanal, semuanya memakai harga dasar) sebelum
 0204 dipasang. Ditambah `tools/audit-kanal-penjualan.cjs` dan
-`tools/sabotase-kanal-penjualan.mjs` (20 sabotase, semuanya tertangkap).
+`tools/sabotase-kanal-penjualan.mjs` (25 sabotase, semuanya tertangkap).
 
 Dua hal yang ditemukan justru oleh harness-nya sendiri:
 
@@ -12748,8 +12748,37 @@ Dua hal yang ditemukan justru oleh harness-nya sendiri:
   belakang rumus omzet: polanya masih ada, auditnya hijau, dan setiap rekap
   bergeser 20%. Sekarang yang dicocokkan seluruh tupel nilainya.
 
+### Mengaturnya tanpa SQL
+
+Admin Portal → Menu → **Harga per Outlet** mendapat pemilih **Kanal** dan
+tombol **⚙️ Kanal & Komisi**.
+
+Kanal dan harga sengaja berada di **satu layar**, bukan dua: keduanya adalah
+satu pertanyaan yang dipecah — "berapa yang dibayar pembeli" dan "berapa yang
+sampai ke rekening". Dipisah, orang mengisi harga GoFood tanpa pernah melihat
+komisinya, lalu heran kenapa omzet bersihnya tidak masuk akal.
+
+Pemilih kanalnya punya tiga keadaan, dan bedanya ditulis di layar supaya tidak
+perlu ditebak: **harga dasar** (bawaan), **satu kanal**, atau **semua kanal**.
+Satu kalimat di bawahnya menyebutkan akibat pilihan itu — tanpa itu, layar yang
+sedang menyaring GoFood terlihat persis seperti layar harga dasar, dan harga
+yang diisi mendarat di kanal yang tidak dimaksud orangnya.
+
+Dua hal kecil yang menentukan di belakangnya:
+
+- Harga dasar disaring dengan `.is('channel_id', null)`, bukan
+  `.eq('channel_id', null)` — PostgREST tidak menerjemahkan yang kedua jadi
+  `is null`, jadi layar harga dasar akan kosong melompong padahal datanya ada.
+- Kenaikan harga mewarisi kanal **dari barisnya**, bukan dari saringan layar.
+  Kalau dari saringan, mengganti pilihan di atas sementara dialognya terbuka
+  akan memindahkan harganya ke kanal lain tanpa ada yang memintanya.
+- `listKanal` dibungkus `.catch(() => [])`: BU yang belum menjalankan 0204
+  tetap bisa mengatur harga dasarnya. Tanpa itu, satu tabel yang belum ada
+  menjatuhkan seluruh layar harga.
+
 - [x] **Kanal penjualan** (`0204`) — harga per kanal, komisi platform tersalin per baris, omzet bersih sebagai kolom turunan
 - [x] **Bobichan mengirim kanalnya** — tipe order yang selama ini dibuang di perjalanan
+- [x] **Kanal & harga per kanal di Admin Portal** — tidak perlu SQL tangan
 
 ---
 

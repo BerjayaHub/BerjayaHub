@@ -18,9 +18,11 @@ const AKAR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const P = (rel) => path.join(AKAR, rel);
 
 const MIG = 'supabase/migrations/0204_kanal_penjualan.sql';
+const SVC = 'js/modules/menu/harga-outlet.service.js';
+const ADM = 'js/modules/menu/harga-outlet.admin.js';
 
 const asli = new Map();
-for (const rel of [MIG]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, SVC, ADM]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -261,6 +263,48 @@ sabotase(
   '  if p_komisi is null or p_komisi < 0 or p_komisi >= 100 then',
   '  if false then',
   TES
+);
+
+console.log('\n== ADMIN PORTAL ==');
+
+sabotase(
+  'harga dasar disaring dengan `.eq(channel_id, null)` — PostgREST tidak menerjemahkannya jadi "is null", layarnya kosong melompong',
+  SVC,
+  "    if (channelId === null) q = q.is('channel_id', null);",
+  "    if (channelId === null) q = q.eq('channel_id', null);",
+  AUDIT
+);
+
+sabotase(
+  'kanalnya tidak ikut tersimpan — setiap harga yang diisi mendarat sebagai harga dasar',
+  SVC,
+  '      channel_id: channelId,',
+  '      channel_id: null,',
+  AUDIT
+);
+
+sabotase(
+  'pengaturan kanal tidak lagi lewat RPC — wewenang Admin BU & batas komisi ikut hilang',
+  SVC,
+  "  const { data, error } = await supabase.rpc('atur_kanal', {",
+  "  const { data, error } = await supabase.from('sales_channels').upsert({",
+  AUDIT
+);
+
+sabotase(
+  'harga baru mengambil kanal dari saringan layar, bukan dari barisnya — kenaikan harga GoFood bisa mendarat di harga dasar',
+  ADM,
+  '      channelId: baris.channel_id ?? null,',
+  '      channelId: null,',
+  AUDIT
+);
+
+sabotase(
+  'kegagalan membaca kanal menjatuhkan seluruh layar harga — termasuk harga dasar yang tidak ada hubungannya',
+  ADM,
+  '      listKanal(ctx.businessUnitId).catch(() => [])',
+  '      listKanal(ctx.businessUnitId)',
+  AUDIT
 );
 
 console.log('');

@@ -263,5 +263,50 @@ if (!A.isi) {
   }
 }
 
+
+// ---------------------------------------------------------------
+// 6. Admin Portal: kanal bisa diatur tanpa SQL, dan harga per kanal
+//    tidak tertukar dengan harga dasar.
+// ---------------------------------------------------------------
+const relSvc = 'js/modules/menu/harga-outlet.service.js';
+const isiSvc = baca(relSvc);
+if (isiSvc) {
+  if (!/atur_kanal/.test(isiSvc)) {
+    salah(`${relSvc}: \`simpanKanal\` tidak lagi lewat RPC \`atur_kanal\` — pemeriksaan wewenang Admin BU dan batas komisi 0–100 ikut hilang, karena keduanya ada di RPC itu.`);
+  }
+  // `.eq('channel_id', null)` TIDAK menghasilkan "is null" di PostgREST, jadi
+  // harga dasar tidak akan pernah ketemu. Gejalanya: layar harga dasar kosong
+  // melompong, padahal datanya ada.
+  if (!/q\.is\('channel_id', null\)/.test(isiSvc)) {
+    salah(
+      `${relSvc}: harga dasar tidak lagi disaring dengan \`.is('channel_id', null)\`. PostgREST tidak menerjemahkan ` +
+        '`.eq(kolom, null)` jadi "is null", jadi layar harga dasar akan kosong melompong padahal datanya ada.'
+    );
+  }
+  if (!/channel_id: channelId/.test(isiSvc)) {
+    salah(`${relSvc}: \`pasangHargaBaru\` tidak lagi menyimpan kanalnya — setiap harga yang diisi mendarat sebagai harga dasar.`);
+  }
+}
+
+const relAdm = 'js/modules/menu/harga-outlet.admin.js';
+const isiAdm = baca(relAdm);
+if (isiAdm) {
+  if (!/id="hg-kanal"/.test(isiAdm) || !/dialogKanal/.test(isiAdm)) {
+    salah(`${relAdm}: pemilih kanal / dialog pengaturannya hilang — kanal kembali hanya bisa diatur lewat SQL tangan.`);
+  }
+  // Kanal diambil dari BARISNYA, bukan dari saringan layar: kalau dari
+  // saringan, mengganti pilihan di atas sementara dialognya terbuka akan
+  // memindahkan harga ke kanal lain tanpa ada yang memintanya.
+  if (!/channelId: baris\.channel_id/.test(isiAdm)) {
+    salah(`${relAdm}: harga baru tidak lagi mewarisi kanal dari barisnya — kenaikan harga GoFood bisa mendarat di harga dasar.`);
+  }
+  if (!/listKanal\(ctx\.businessUnitId\)\.catch/.test(isiAdm)) {
+    salah(
+      `${relAdm}: kegagalan membaca kanal tidak lagi ditangkap. BU yang belum menjalankan 0204 akan kehilangan SELURUH ` +
+        'layar harga — termasuk harga dasarnya, yang tidak ada hubungannya dengan kanal.'
+    );
+  }
+}
+
 console.log(gagal ? `\n❌ audit-kanal-penjualan: ${gagal} masalah` : '\n✅ audit-kanal-penjualan: bersih');
 process.exit(gagal ? 1 : 0);

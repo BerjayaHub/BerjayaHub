@@ -27,22 +27,62 @@ import { ambilSemua } from '../../core/ambil-semua.js';
  */
 
 const KOLOM =
-  'id, business_unit_id, outlet_id, product_id, selling_price, packaging_cost, ' +
+  'id, business_unit_id, outlet_id, product_id, channel_id, selling_price, packaging_cost, ' +
   'fee_online_percent, promo_percent, effective_from, effective_to, is_available, notes, created_at';
 
 /** Harga yang BERLAKU HARI INI untuk seluruh outlet sebuah BU. */
-export async function listHargaAktif(businessUnitId, { tanggal = null } = {}) {
+export async function listHargaAktif(businessUnitId, { tanggal = null, channelId = undefined } = {}) {
   const hari = tanggal ?? new Date().toISOString().slice(0, 10);
-  return ambilSemua((dari, sampai) =>
-    supabase
+  return ambilSemua((dari, sampai) => {
+    let q = supabase
       .from('outlet_menu_prices')
       .select(`${KOLOM}, outlets!outlet_id(name), products!product_id(name, category)`)
       .eq('business_unit_id', businessUnitId)
       .lte('effective_from', hari)
-      .or(`effective_to.is.null,effective_to.gte.${hari}`)
-      .order('outlet_id')
-      .range(dari, sampai)
-  );
+      .or(`effective_to.is.null,effective_to.gte.${hari}`);
+    // `undefined` = semua kanal; `null` = HARGA DASAR saja. Dibedakan dengan
+    // sengaja: `.eq('channel_id', null)` tidak menghasilkan "is null" di
+    // PostgREST, jadi harga dasar tidak akan pernah ketemu kalau keduanya
+    // diperlakukan sama.
+    if (channelId === null) q = q.is('channel_id', null);
+    else if (channelId) q = q.eq('channel_id', channelId);
+    return q.order('outlet_id').range(dari, sampai);
+  });
+}
+
+// ---------------------------------------------------------
+// KANAL PENJUALAN (0204)
+// ---------------------------------------------------------
+
+/** Seluruh kanal sebuah BU, termasuk yang nonaktif (untuk layar setelan). */
+export async function listKanal(businessUnitId) {
+  const { data, error } = await supabase
+    .from('sales_channels')
+    .select('id, kode, nama, komisi_percent, aktif, urutan')
+    .eq('business_unit_id', businessUnitId)
+    .order('urutan')
+    .order('nama');
+  if (error) throw error;
+  return data ?? [];
+}
+
+/**
+ * Tambah atau perbarui satu kanal.
+ *
+ * Lewat RPC, bukan `upsert` langsung ke tabel: RPC-nya yang memeriksa
+ * wewenang Admin BU dan kewarasan komisinya (0–100), dan menaruh pemeriksaan
+ * itu di layar saja berarti ia hilang pada setiap pemanggil berikutnya.
+ */
+export async function simpanKanal({ businessUnitId, kode, nama, komisiPercent, aktif = true }) {
+  const { data, error } = await supabase.rpc('atur_kanal', {
+    p_bu: businessUnitId,
+    p_kode: kode,
+    p_nama: nama,
+    p_komisi: komisiPercent,
+    p_aktif: aktif
+  });
+  if (error) throw new Error(error.message ?? String(error));
+  return data ?? null;
 }
 
 /** Seluruh riwayat harga satu (outlet, produk) — termasuk yang sudah ditutup. */
@@ -67,6 +107,10 @@ export async function pasangHargaBaru({
   businessUnitId,
   outletId,
   productId,
+  // null = HARGA DASAR, dipakai kanal mana pun yang belum punya harga sendiri
+  // (0204). Diisi = harga khusus kanal itu, mis. harga GoFood yang dinaikkan
+  // untuk menutup komisi.
+  channelId = null,
   sellingPrice,
   packagingCost = 0,
   feeOnlinePercent = 0,
@@ -82,6 +126,7 @@ export async function pasangHargaBaru({
       business_unit_id: businessUnitId,
       outlet_id: outletId,
       product_id: productId,
+      channel_id: channelId,
       selling_price: sellingPrice,
       packaging_cost: packagingCost,
       fee_online_percent: feeOnlinePercent,

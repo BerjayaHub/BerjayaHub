@@ -120,8 +120,12 @@ console.log('\n== KEADAAN LIPATANNYA DIINGAT ==');
 sabotase(
   'keadaannya tidak lagi disimpan — lipatan menutup sendiri tiap ketikan di kotak cari',
   ADM,
-  '  const state = { outletId: \'\', cari: \'\', bolehUbah, daftarKurangTerbuka: false };',
-  "  const state = { outletId: '', cari: '', bolehUbah };",
+  // Dipatok pada SATU kuncinya saja, bukan seluruh baris `state`.
+  // Baris itu bertambah isi setiap kali layar harga dapat saringan baru
+  // (`channelId` & `kanal` sejak 0204), dan sabotase yang menyalin barisnya
+  // utuh akan lepas sendiri tanpa ada yang rusak.
+  '  const state = { outletId: \'\', cari: \'\', bolehUbah, daftarKurangTerbuka: false,',
+  "  const state = { outletId: '', cari: '', bolehUbah,",
   AUDIT
 );
 

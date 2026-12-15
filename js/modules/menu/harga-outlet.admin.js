@@ -24,7 +24,9 @@ import {
   perbaikiHarga,
   setKetersediaan,
   menuTanpaHarga,
-  jumlahMasihBawaan
+  jumlahMasihBawaan,
+  listKanal,
+  simpanKanal
 } from './harga-outlet.service.js';
 
 /**
@@ -61,14 +63,19 @@ export async function renderHargaOutletTab(content, ctx) {
   content.innerHTML = loadingHtml('Memuat outlet…');
 
   let outlets;
+  let kanal = [];
   let bolehUbah = false;
   try {
-    const [daftar, admin] = await Promise.all([
+    const [daftar, admin, daftarKanal] = await Promise.all([
       listOutletsForBu(ctx.businessUnitId),
-      sayaAdminBu(ctx.businessUnitId).catch(() => false)
+      sayaAdminBu(ctx.businessUnitId).catch(() => false),
+      // Gagal membaca kanal TIDAK boleh menggagalkan layar harga: BU yang
+      // belum menjalankan 0204 tetap harus bisa mengatur harga dasarnya.
+      listKanal(ctx.businessUnitId).catch(() => [])
     ]);
     outlets = daftar.filter((o) => o.is_active !== false);
     bolehUbah = admin;
+    kanal = daftarKanal;
   } catch (error) {
     content.innerHTML = `<p class="error-text">Gagal memuat outlet: ${escapeHtml(error?.message ?? String(error))}</p>`;
     return;
@@ -94,10 +101,26 @@ export async function renderHargaOutletTab(content, ctx) {
         </select>
       </div>
       <div class="field" style="margin:0;flex:1;min-width:180px">
+        <label style="font-size:0.72rem">Kanal</label>
+        <select id="hg-kanal">
+          <option value="dasar">Harga dasar (semua kanal)</option>
+          ${kanal
+            .filter((k) => k.kode !== 'langsung')
+            .map(
+              (k) =>
+                `<option value="${k.id}">${escapeHtml(k.nama)} — komisi ${formatNum(k.komisi_percent)}%${k.aktif ? '' : ' (nonaktif)'}</option>`
+            )
+            .join('')}
+          <option value="semua">Semua kanal</option>
+        </select>
+      </div>
+      <div class="field" style="margin:0;flex:1;min-width:180px">
         <label style="font-size:0.72rem">Cari menu</label>
         <input type="search" id="hg-cari" placeholder="nama menu…" />
       </div>
+      ${bolehUbah ? '<button type="button" id="hg-kelola-kanal" style="min-height:38px">⚙️ Kanal &amp; Komisi</button>' : ''}
     </div>
+    <p class="report-note" id="hg-kanal-nota" style="margin:-4px 0 12px"></p>
     <div id="hg-isi">${loadingHtml('Memuat harga…')}</div>
   `;
 
@@ -107,7 +130,10 @@ export async function renderHargaOutletTab(content, ctx) {
   // `<details>` yang digambar ulang kembali ke keadaan bawaannya. Tanpa
   // ingatan ini, daftar yang baru saja dibuka menutup sendiri setiap kali
   // orangnya mengetik satu huruf di kotak pencarian.
-  const state = { outletId: '', cari: '', bolehUbah, daftarKurangTerbuka: false };
+  // `channelId`: `null` = harga dasar (bawaan), `undefined` = semua kanal,
+  // selain itu id kanalnya. Dibedakan karena harga dasar BUKAN "tidak
+  // disaring" — ia baris tersendiri yang channel_id-nya kosong.
+  const state = { outletId: '', cari: '', bolehUbah, daftarKurangTerbuka: false, channelId: null, kanal };
 
   content.querySelector('#hg-outlet').addEventListener('change', (e) => {
     state.outletId = e.target.value;
@@ -117,6 +143,15 @@ export async function renderHargaOutletTab(content, ctx) {
     state.cari = e.target.value.trim().toLowerCase();
     gambar(content, ctx, state, outlets);
   });
+  content.querySelector('#hg-kanal').addEventListener('change', (e) => {
+    const v = e.target.value;
+    state.channelId = v === 'dasar' ? null : v === 'semua' ? undefined : v;
+    gambar(content, ctx, state, outlets);
+  });
+  content.querySelector('#hg-kelola-kanal')?.addEventListener('click', async () => {
+    const berubah = await dialogKanal(ctx, kanal);
+    if (berubah) await renderHargaOutletTab(content, ctx);
+  });
 
   await gambar(content, ctx, state, outlets);
 }
@@ -125,12 +160,28 @@ async function gambar(content, ctx, state, outlets) {
   const isi = content.querySelector('#hg-isi');
   isi.innerHTML = loadingHtml('Memuat harga…');
 
+  // Kalimat yang menyebutkan AKIBAT pilihan kanalnya.
+  //
+  // Tanpa ini, layar yang sedang menyaring GoFood terlihat persis seperti
+  // layar yang sedang menyaring harga dasar — dan harga yang diisi di sana
+  // mendarat di kanal yang tidak dimaksud orangnya, tanpa satu pun tanda.
+  const nota = content.querySelector('#hg-kanal-nota');
+  if (nota) {
+    const k = state.kanal?.find((x) => x.id === state.channelId);
+    nota.textContent =
+      state.channelId === null
+        ? 'Menampilkan harga dasar — dipakai kanal mana pun yang belum punya harga sendiri.'
+        : state.channelId === undefined
+        ? 'Menampilkan semua kanal sekaligus. Pilih satu kanal dulu kalau mau menambah harga.'
+        : `Menampilkan harga khusus ${k?.nama ?? 'kanal ini'}. Harga baru yang kamu simpan di sini hanya berlaku untuk kanal itu; menu yang tidak diisi tetap memakai harga dasar.`;
+  }
+
   let harga;
   let products;
   let pembatasan;
   try {
     [harga, products, pembatasan] = await Promise.all([
-      listHargaAktif(ctx.businessUnitId),
+      listHargaAktif(ctx.businessUnitId, { channelId: state.channelId }),
       listProducts(ctx.businessUnitId),
       listMenuOutlet(ctx.businessUnitId)
     ]);
@@ -280,7 +331,7 @@ async function gambar(content, ctx, state, outlets) {
   });
 
   isi.querySelector('#hg-isi-kurang')?.addEventListener('click', () =>
-    bukaIsiMassal(ctx, kurang, products, muatUlang)
+    bukaIsiMassal(ctx, kurang, products, muatUlang, state)
   );
 }
 
@@ -362,6 +413,11 @@ async function bukaUbahHarga(baris, namaMenu, namaOutlet, muatUlang) {
       businessUnitId: baris.business_unit_id,
       outletId: baris.outlet_id,
       productId: baris.product_id,
+      // Kanal diambil dari BARISNYA, bukan dari saringan layar: baris yang
+      // sedang dinaikkan harganya sudah tahu ia milik kanal mana, dan
+      // mengambilnya dari saringan akan memindahkan harga ke kanal lain
+      // begitu orangnya mengganti pilihan di atas tanpa menutup dialognya.
+      channelId: baris.channel_id ?? null,
       sellingPrice: nilai.selling_price,
       packagingCost: nilai.packaging_cost || 0,
       feeOnlinePercent: Number(nilai.fee_online_percent) || 0,
@@ -490,7 +546,7 @@ async function bukaRiwayat(baris, namaMenu, namaOutlet) {
  * tersedia. Dikatakan apa adanya di dialognya supaya tidak dikira harga yang
  * sudah benar per outlet.
  */
-async function bukaIsiMassal(ctx, kurang, products, muatUlang) {
+async function bukaIsiMassal(ctx, kurang, products, muatUlang, state) {
   const acuan = new Map(products.map((p) => [p.id, p.sale_price]));
   const bisa = kurang.filter((k) => acuan.get(k.productId) != null);
   const tanpaAcuan = kurang.length - bisa.length;
@@ -519,6 +575,7 @@ async function bukaIsiMassal(ctx, kurang, products, muatUlang) {
         businessUnitId: ctx.businessUnitId,
         outletId: k.outletId,
         productId: k.productId,
+        channelId: state?.channelId ?? null,
         sellingPrice: acuan.get(k.productId),
         effectiveFrom: nilai.effective_from,
         notes: 'Diisi massal dari harga acuan BU.'
@@ -544,4 +601,81 @@ async function bukaIsiMassal(ctx, kurang, products, muatUlang) {
     });
   }
   await muatUlang();
+}
+
+/**
+ * Dialog pengaturan kanal penjualan (0204).
+ *
+ * ============ KENAPA ADA DI LAYAR HARGA ============
+ *
+ * Kanal dan harga adalah satu pertanyaan yang dipecah dua: "berapa yang
+ * dibayar pembeli" dan "berapa yang sampai ke rekening". Menaruhnya di layar
+ * terpisah membuat orang mengisi harga GoFood tanpa pernah melihat komisinya,
+ * lalu heran kenapa omzet bersihnya tidak masuk akal.
+ *
+ * @returns {Promise<boolean>} true kalau ada yang berubah (layarnya perlu digambar ulang)
+ */
+async function dialogKanal(ctx, kanal) {
+  const daftar = kanal.filter((k) => k.kode !== 'langsung');
+
+  const ringkas = daftar.length
+    ? daftar
+        .map(
+          (k) =>
+            `<li><strong>${escapeHtml(k.nama)}</strong> (${escapeHtml(k.kode)}) — komisi ${formatNum(k.komisi_percent)}%${
+              k.aktif ? '' : ' · <em>nonaktif</em>'
+            }</li>`
+        )
+        .join('')
+    : '<li><em>Belum ada kanal online. Tambahkan GoFood/GrabFood beserta komisinya.</em></li>';
+
+  // `description` (teks polos) untuk kalimatnya, dan satu field `html` untuk
+  // daftarnya. `formDialog` memang tidak menerima HTML di deskripsinya — ia
+  // meng-escape apa pun yang masuk ke sana, dan itu disengaja.
+  const nilai = await formDialog({
+    title: '⚙️ Kanal & Komisi',
+    description:
+      'Kanal menentukan harga mana yang dipakai dan berapa potongan platform yang dicatat. Omzet kotor tetap ' +
+      'sebesar yang dibayar pembeli; komisinya disimpan terpisah supaya omzet bersihnya bisa dibandingkan dengan ' +
+      'laporan merchant. Mengisi kode yang sudah ada akan MEMPERBARUI kanal itu, bukan menggandakannya. Komisi ' +
+      'yang diubah hanya berlaku untuk penjualan berikutnya — yang sudah tercatat memakai angka saat itu.',
+    submitText: 'Simpan kanal',
+    fields: [
+      {
+        name: 'daftar',
+        type: 'html',
+        label: 'Kanal yang sudah ada',
+        html: `<ul style="margin:0;padding-left:18px;font-size:0.86rem">${ringkas}</ul>`
+      },
+      {
+        name: 'kode',
+        label: 'Kode kanal (huruf kecil, tanpa spasi)',
+        type: 'text',
+        required: true,
+        placeholder: 'gofood'
+      },
+      { name: 'nama', label: 'Nama yang ditampilkan', type: 'text', required: true, placeholder: 'GoFood' },
+      { name: 'komisi', label: 'Komisi platform (%)', type: 'number', required: true, placeholder: '20' },
+      { name: 'aktif', label: 'Aktif (boleh dipakai mencatat penjualan)', type: 'checkbox', value: true }
+    ]
+  });
+  if (!nilai) return false;
+
+  try {
+    await simpanKanal({
+      businessUnitId: ctx.businessUnitId,
+      kode: String(nilai.kode).trim().toLowerCase(),
+      nama: String(nilai.nama).trim(),
+      komisiPercent: Number(nilai.komisi),
+      aktif: nilai.aktif !== false
+    });
+    toast('Kanal tersimpan.', 'success');
+    return true;
+  } catch (error) {
+    // Pesan dari RPC diteruskan apa adanya — kalimatnya memang ditulis untuk
+    // dibaca orang ("Komisi harus antara 0 dan 100 persen"), dan menggantinya
+    // dengan "gagal menyimpan" membuang petunjuk satu-satunya.
+    toast(error.message ?? 'Gagal menyimpan kanal.', 'error');
+    return false;
+  }
 }
