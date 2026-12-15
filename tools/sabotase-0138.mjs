@@ -376,8 +376,13 @@ console.log('\nSABOTASE PERINGATAN & PENEGASAN:');
 sabotase(
   'Clock Out tetap tampil berdampingan saat istirahat — orang pulang padahal cuma mau kembali',
   HAL,
-  '          berjalan\n            ? `<button class="primary btn-att-back" id="btn-istirahat-selesai" disabled>↩️ Kembali dari Istirahat</button>`\n            : `<button class="primary btn-att-out" id="btn-clock-out" disabled>🏁 Clock Out</button>`',
-  '          `<button class="primary btn-att-out" id="btn-clock-out" disabled>🏁 Clock Out</button>`',
+  // Dipasang pada KEPALA ternarinya, bukan pada seluruh markup tombolnya:
+  // tulisan & kelas tombol presensi memang berubah tiap kali tampilannya
+  // dirapikan, dan sabotase yang menyalin markup lengkap akan lepas sendiri
+  // tanpa ada yang rusak. Yang disabotase di sini: Clock Out dipindahkan ke
+  // cabang yang SAMA dengan tombol Kembali, jadi keduanya tergambar bersama.
+  '          berjalan\n            ? `<div class="att-aksi-row att-aksi-tunggal">\n                 <button class="primary btn-att-back att-aksi" id="btn-istirahat-selesai">',
+  '          true\n            ? `<div class="att-aksi-row">\n                 <button class="primary btn-att-out att-aksi" id="btn-clock-out"></button>\n                 <button class="primary btn-att-back att-aksi" id="btn-istirahat-selesai">',
   AUDIT
 );
 sabotase(

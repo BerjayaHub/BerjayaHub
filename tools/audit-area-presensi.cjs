@@ -188,7 +188,17 @@ if (page) {
   // Kelas warnanya boleh bertambah (`btn-att-back` sejak pembaruan UI), yang
   // dijaga tetap: saat istirahat berjalan, tombol yang digambar adalah
   // "Kembali" — BUKAN Clock Out.
-  if (!/berjalan\n\s*\? `<button class="primary[^"]*" id="btn-istirahat-selesai"/.test(kode)) {
+  //
+  // DIPERIKSA LEWAT LETAKNYA, BUKAN EJAAN MARKUP-NYA. Versi sebelumnya
+  // mencari satu baris `berjalan\n ? \`<button class="primary..."` apa adanya,
+  // dan ia merah begitu tombolnya dibungkus baris aksi dua kolom — padahal
+  // aturannya sama sekali tidak dilanggar. Yang dijaga: tombol Clock Out
+  // berada di CABANG LAIN dari tombol Kembali, jadi keduanya tidak pernah
+  // tergambar bersamaan.
+  const iKembali = kode.indexOf('id="btn-istirahat-selesai"');
+  const iPulang = kode.indexOf('id="btn-clock-out"');
+  const dicabangLain = iKembali >= 0 && iPulang > iKembali && /:\s*`/.test(kode.slice(iKembali, iPulang));
+  if (!dicabangLain) {
     salah(
       'attendance.page.js: tombol Clock Out tidak lagi digantikan "Kembali dari Istirahat" saat istirahat berjalan. ' +
         'Dua tombol utama berdampingan membuat orang menekan yang salah — dan di sini "salah" berarti pulang padahal ' +

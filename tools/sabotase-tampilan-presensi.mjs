@@ -107,16 +107,16 @@ console.log('SABOTASE WARNA — yang kalah tanpa bersuara:');
 sabotase(
   'kartu presensi tidak lagi dikecualikan dari aturan tombol sekunder',
   CSS,
-  ':not(.module-card):not(.att-mini):not(.btn-att-break):not(.scope-remove)',
-  ':not(.module-card):not(.btn-att-break):not(.scope-remove)',
+  ':not(.module-card):not(.att-mini):not(.btn-att-break):not(.att-aksi-mati):not(.scope-remove)',
+  ':not(.module-card):not(.btn-att-break):not(.att-aksi-mati):not(.scope-remove)',
   AUDIT
 );
 
 sabotase(
   'tombol istirahat tidak lagi dikecualikan — warnanya kalah',
   CSS,
-  ':not(.att-mini):not(.btn-att-break):not(.scope-remove)',
-  ':not(.att-mini):not(.scope-remove)',
+  ':not(.att-mini):not(.btn-att-break):not(.att-aksi-mati):not(.scope-remove)',
+  ':not(.att-mini):not(.att-aksi-mati):not(.scope-remove)',
   AUDIT
 );
 

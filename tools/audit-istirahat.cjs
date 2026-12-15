@@ -343,7 +343,15 @@ if (hal) {
   // sini "yang salah" berarti pulang padahal ia cuma mau kembali bekerja.
   // Kelas warnanya boleh bertambah; yang dijaga tetap tombol mana yang
   // digambar saat istirahat berjalan.
-  if (!/berjalan\s*\n?\s*\? `<button class="primary[^"]*" id="btn-istirahat-selesai"/.test(kode)) {
+  //
+  // DIPERIKSA LEWAT LETAKNYA, BUKAN EJAAN MARKUP-NYA: tombol Clock Out harus
+  // berada di CABANG LAIN dari tombol Kembali. Mencocokkan satu baris markup
+  // apa adanya membuat audit ini merah setiap kali tampilannya dirapikan —
+  // dan audit yang merah tanpa ada yang rusak adalah audit yang diabaikan.
+  const iKembali = kode.indexOf('id="btn-istirahat-selesai"');
+  const iPulang = kode.indexOf('id="btn-clock-out"');
+  const dicabangLain = iKembali >= 0 && iPulang > iKembali && /:\s*`/.test(kode.slice(iKembali, iPulang));
+  if (!dicabangLain) {
     salah(
       'attendance.page.js: tombol Clock Out tidak digantikan tombol Kembali saat istirahat berjalan. ' +
         'Dua tombol utama berdampingan membuat orang pulang padahal ia cuma mau kembali bekerja.'

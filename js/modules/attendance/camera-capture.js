@@ -1,6 +1,29 @@
 import { loadFaceModels, getFaceDescriptor } from './face-recognition.js';
 
 /**
+ * ============ KAMERA DEPAN MEMBALIK GAMBARNYA ============
+ *
+ *   "Foto selfie saya ingin kamu ubah tidak mirror"
+ *
+ * Aliran kamera depan di HP datang sebagai BAYANGAN CERMIN: tulisan di kaos,
+ * papan nama outlet, dan nomor di belakang orangnya terbaca terbalik. Itu
+ * nyaman saat membidik — persis seperti bercermin — tapi fotonya tersimpan
+ * selamanya dalam keadaan terbalik, dan foto presensi dilihat orang lain,
+ * bukan oleh yang difoto.
+ *
+ * Jadi yang dibalik hanya gambar yang DISIMPAN. Pratinjau langsungnya
+ * dibiarkan seperti cermin supaya orangnya tetap mudah membidik — sama seperti
+ * aplikasi kamera bawaan HP.
+ *
+ * Kalau suatu hari fotonya justru jadi terbalik, penandanya mudah: watermark
+ * ditempel SESUDAH pembalikan, jadi ia selalu terbaca normal. Kalau tulisan di
+ * dalam fotonya terbaca normal sementara wajahnya terasa "bukan kamu yang
+ * biasa di cermin", berarti aliran kamera perangkat itu memang sudah tidak
+ * mencerminkan — dan konstanta ini yang dimatikan, satu baris.
+ */
+const CERMIN_KAMERA_DEPAN = true;
+
+/**
  * Buka kamera depan langsung di dalam app (bukan file picker/galeri), staff ambil
  * foto, watermark (teks) otomatis ditempel ke foto sebelum dikonfirmasi.
  *
@@ -8,12 +31,16 @@ import { loadFaceModels, getFaceDescriptor } from './face-recognition.js';
  *   supaya jam di watermark akurat sesuai waktu jepret, bukan waktu modal dibuka.
  * @param {boolean} [extractFace=true] - kalau true, coba deteksi & ambil face
  *   descriptor dari frame sebelum watermark ditempel (dipakai buat face recognition).
- * @param {boolean} [requireFace=false] - kalau true, tombol "Pakai Foto" baru aktif
+ * @param {boolean} [requireFace=false] - kalau true, tombol konfirmasi baru aktif
  *   setelah wajah berhasil terdeteksi (dipakai saat registrasi wajah, wajib jelas).
+ * @param {string} [aksiLabel='Pakai Foto'] - tulisan tombol konfirmasinya.
+ *   Diisi NAMA AKSINYA ("CLOCK IN", "CLOCK OUT") supaya satu ketukan di sini
+ *   benar-benar menyelesaikan presensinya — tidak ada lagi "Pakai Foto" yang
+ *   cuma mengembalikan orangnya ke layar sebelumnya untuk menekan tombol kedua.
  * @returns {Promise<{blob: Blob, descriptor: number[]|null}>} foto JPEG + descriptor
  *   wajah (null kalau extractFace=false atau tidak ada wajah terdeteksi).
  */
-export function openCameraCapture({ getWatermarkText, extractFace = true, requireFace = false }) {
+export function openCameraCapture({ getWatermarkText, extractFace = true, requireFace = false, aksiLabel = 'Pakai Foto' }) {
   return new Promise((resolve, reject) => {
     const overlay = document.createElement('div');
     overlay.className = 'camera-overlay';
@@ -25,7 +52,7 @@ export function openCameraCapture({ getWatermarkText, extractFace = true, requir
         <div class="camera-controls">
           <button id="camera-shoot" class="primary" disabled>Ambil Foto</button>
           <button id="camera-retake" style="display:none">Ulangi</button>
-          <button id="camera-confirm" class="primary" style="display:none">Pakai Foto</button>
+          <button id="camera-confirm" class="primary camera-aksi" style="display:none"></button>
           <button id="camera-cancel">Batal</button>
         </div>
       </div>
@@ -39,6 +66,10 @@ export function openCameraCapture({ getWatermarkText, extractFace = true, requir
     const retakeBtn = overlay.querySelector('#camera-retake');
     const confirmBtn = overlay.querySelector('#camera-confirm');
     const cancelBtn = overlay.querySelector('#camera-cancel');
+    // `textContent`, bukan interpolasi ke innerHTML — labelnya memang selalu
+    // teks dari kode kita, tapi satu-satunya cara memastikan itu tetap benar
+    // setahun lagi adalah tidak pernah menaruhnya di jalur HTML sama sekali.
+    confirmBtn.textContent = aksiLabel;
     let stream;
 
     function cleanup() {
@@ -73,12 +104,27 @@ export function openCameraCapture({ getWatermarkText, extractFace = true, requir
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      // ============ FRAME MENTAH DULU, BARU DIBALIK ============
+      //
+      // Descriptor wajah diambil dari frame MENTAH — persis seperti sebelum
+      // pembalikan ini ada.
+      //
+      // Itu bukan kerapian, melainkan syarat: setiap wajah yang sudah
+      // terdaftar di sistem ini direkam dari frame mentah. Mengambil
+      // descriptor dari gambar yang sudah dibalik berarti membandingkan wajah
+      // bercermin dengan pendaftaran yang tidak bercermin — kecocokannya
+      // melemah diam-diam, dan bentuk kegagalannya adalah seluruh staff tiba-
+      // tiba ditolak "wajah tidak cocok" di pagi hari, tanpa satu pun galat.
+      const mentah = document.createElement('canvas');
+      mentah.width = canvas.width;
+      mentah.height = canvas.height;
+      mentah.getContext('2d').drawImage(video, 0, 0, mentah.width, mentah.height);
 
       if (extractFace) {
         errorEl.textContent = 'Mendeteksi wajah...';
         try {
-          capturedDescriptor = await getFaceDescriptor(canvas);
+          capturedDescriptor = await getFaceDescriptor(mentah);
           errorEl.textContent = capturedDescriptor
             ? ''
             : requireFace
@@ -88,6 +134,19 @@ export function openCameraCapture({ getWatermarkText, extractFace = true, requir
           capturedDescriptor = null;
           errorEl.textContent = '';
         }
+      }
+
+      // Gambar yang DISIMPAN: dibalik balik supaya tidak lagi jadi bayangan
+      // cermin. Watermark ditempel SESUDAH `restore()` — kalau ikut terbalik,
+      // jam dan nama outlet di foto justru jadi tidak terbaca.
+      if (CERMIN_KAMERA_DEPAN) {
+        ctx.save();
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(mentah, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      } else {
+        ctx.drawImage(mentah, 0, 0, canvas.width, canvas.height);
       }
 
       const text = getWatermarkText();

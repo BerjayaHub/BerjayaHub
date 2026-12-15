@@ -274,16 +274,15 @@ export async function renderAttendancePage(container, ctx) {
 
     main.innerHTML = `
       <div class="att-card fade-in ${rupaKini.kelas}">
-        <div class="att-mini-head-row" style="margin-bottom:8px">
-          <span class="att-lencana" aria-hidden="true">${rupaKini.lencana}</span>
-          <span class="att-judul-status">${esc(rupaKini.judul)}</span>
-        </div>
-        <div class="att-status-line"><span class="att-dot"></span> Sedang bekerja sejak <strong>${formatTime(openSession.clock_in_at)}</strong>${
+        ${heroHtml({
+          lokasi: `${outletName(openSession.outlet_id)}${openSession.is_storing ? ' · Tugas Luar' : ''}`,
+          chipHtml: `<div class="att-chip att-chip-kerja"><span class="att-dot"></span> ${esc(rupaKini.judul)}</div>`
+        })}
+        <div class="att-status-line">Sedang bekerja sejak <strong>${formatTime(openSession.clock_in_at)}</strong>${
           // Tanggal disebut HANYA kalau clock in-nya bukan hari ini. Tanpa itu,
           // "sejak 22.00" pada pukul 7 pagi terbaca seperti kekeliruan.
           sameDayWIB(openSession.clock_in_at) ? '' : ` <span class="badge badge-pending" style="font-size:0.68rem">${esc(fmtTanggalPendek(openSession.clock_in_at))}</span>`
         }</div>
-        <p class="att-hint">Lokasi: ${esc(outletName(openSession.outlet_id))}${openSession.is_storing ? ' · <strong>Tugas Luar</strong>' : ''}</p>
 
         <div class="att-istirahat">
           ${
@@ -309,14 +308,13 @@ export async function renderAttendancePage(container, ctx) {
                  <p class="att-hint">
                    Kelalaian absen kembali tercatat di rekap dan ditandai untuk atasanmu.
                  </p>`
-              : `<button class="btn-att-break" id="btn-istirahat-mulai"${bolehMulai.boleh ? '' : ' disabled'}>☕ Ambil Istirahat</button>
-                 ${
-                   // SEBABNYA DIKATAKAN. Tombol yang mati tanpa keterangan akan
-                   // ditekan berulang kali lalu dilaporkan sebagai aplikasi rusak.
-                   bolehMulai.boleh
-                     ? ''
-                     : `<p class="att-hint" style="color:var(--color-text-muted)">${esc(bolehMulai.sebab)}</p>`
-                 }`
+              : // Tombolnya sendiri ada di baris aksi bersama Clock Out —
+                // di sini tinggal SEBAB kalau ia mati. Tombol yang mati tanpa
+                // keterangan akan ditekan berulang kali lalu dilaporkan
+                // sebagai aplikasi rusak.
+                bolehMulai.boleh
+                ? ''
+                : `<p class="att-hint" style="color:var(--color-text-muted)">${esc(bolehMulai.sebab)}</p>`
           }
           ${
             rekapIstirahat.menit
@@ -327,25 +325,40 @@ export async function renderAttendancePage(container, ctx) {
           }
         </div>
 
-        <div class="att-photo-row">
-          <button type="button" class="att-shoot" id="btn-shoot-out"><span>📷</span> Ambil Foto Selfie</button>
-          <img id="preview-out" class="selfie-preview" style="display:none" />
-        </div>
         ${
           // SAAT ISTIRAHAT, TOMBOL CLOCK OUT DISEMBUNYIKAN — bukan sekadar
           // dinonaktifkan.
           //
           // Dua tombol utama berdampingan membuat orang menekan yang salah, dan
           // di sini "yang salah" berarti pulang padahal ia cuma mau kembali
-          // bekerja. Tombol Kembali mengambil tempat dan sorotan yang sama
-          // supaya tidak ada yang perlu dibaca dua kali.
+          // bekerja. Tombol Kembali mengambil SELURUH baris aksinya supaya
+          // tidak ada yang perlu dibaca dua kali.
+          //
+          // Karena itu baris aksi di bawah ini tidak pernah memuat tiga tombol:
+          // sedang istirahat -> satu tombol Kembali; sedang bekerja -> Ambil
+          // Istirahat + Clock Out berdampingan.
           berjalan
-            ? `<button class="primary btn-att-back" id="btn-istirahat-selesai" disabled>↩️ Kembali dari Istirahat</button>`
-            : `<button class="primary btn-att-out" id="btn-clock-out" disabled>🏁 Clock Out</button>`
+            ? `<div class="att-aksi-row att-aksi-tunggal">
+                 <button class="primary btn-att-back att-aksi" id="btn-istirahat-selesai">
+                   <span class="att-aksi-ikon">↩️</span>
+                   <span class="att-aksi-teks"><strong>Kembali Kerja</strong><small>Selesai istirahat</small></span>
+                 </button>
+               </div>`
+            : `<div class="att-aksi-row">
+                 <button class="btn-att-break att-aksi" id="btn-istirahat-mulai"${bolehMulai.boleh ? '' : ' disabled'}>
+                   <span class="att-aksi-ikon">☕</span>
+                   <span class="att-aksi-teks"><strong>Ambil Istirahat</strong><small>Jeda sejenak</small></span>
+                 </button>
+                 <button class="primary btn-att-out att-aksi" id="btn-clock-out">
+                   <span class="att-aksi-ikon">🏁</span>
+                   <span class="att-aksi-teks"><strong>Absen Pulang</strong><small>Selesai bekerja</small></span>
+                 </button>
+               </div>`
         }
         <p class="error-text" id="att-error"></p>
       </div>`;
 
+    hidupkanJam(main);
     const errorEl = main.querySelector('#att-error');
 
     // ISTIRAHAT MEMAKAI GERBANG YANG SAMA DENGAN CLOCK IN/OUT.
@@ -399,28 +412,26 @@ export async function renderAttendancePage(container, ctx) {
 
     const labelAksi = berjalan ? 'Kembali dari Istirahat' : 'Clock Out';
 
-    main.querySelector('#btn-shoot-out').addEventListener('click', async () => {
-      errorEl.textContent = '';
-      try {
-        capturedOut = await openCameraCapture({
-          getWatermarkText: () => formatWatermarkText(outletName(openSession.outlet_id), labelAksi),
-          requireFace: true
-        });
-        const preview = main.querySelector('#preview-out');
-        preview.src = URL.createObjectURL(capturedOut.blob);
-        preview.style.display = 'block';
-        tombolAksi.disabled = false;
-        toast(`Foto siap. Lanjut ${labelAksi}.`, 'info');
-      } catch (error) {
-        errorEl.textContent = error.message ?? 'Gagal mengambil foto.';
-      }
-    });
-
     tombolAksi.addEventListener('click', async (e) => {
       errorEl.textContent = '';
-      e.target.disabled = true;
+      const tombol = e.currentTarget;
+      tombol.disabled = true;
       try {
-        if (!capturedOut) throw new Error('Ambil foto selfie dulu.');
+        // ============ SATU KETUKAN, BUKAN DUA ============
+        //
+        // Kameranya dibuka LANGSUNG oleh tombol aksinya, dan tombol konfirmasi
+        // di dalam kamera memakai nama aksinya sendiri ("CLOCK OUT").
+        //
+        // Susunan lamanya — "Ambil Foto Selfie" dulu, lalu tombol aksi yang
+        // baru menyala sesudahnya — membuat orang berdiri di depan outlet
+        // dengan foto yang sudah diambil tapi presensi yang belum tercatat,
+        // karena langkah keduanya tidak terlihat seperti langkah. Yang hilang
+        // dari situ bukan kenyamanan, melainkan jam pulangnya.
+        capturedOut = await openCameraCapture({
+          getWatermarkText: () => formatWatermarkText(outletName(openSession.outlet_id), labelAksi),
+          requireFace: true,
+          aksiLabel: berjalan ? 'KEMBALI KERJA' : 'CLOCK OUT'
+        });
         if (!capturedOut.descriptor) throw new Error('Wajah tidak terdeteksi di foto. Ulangi dengan pencahayaan cukup & wajah menghadap kamera.');
         if (!isSameFace(capturedOut.descriptor, myFaceDescriptor)) {
           throw new Error(`Wajah tidak cocok dengan yang terdaftar. ${labelAksi} ditolak.`);
@@ -469,7 +480,7 @@ export async function renderAttendancePage(container, ctx) {
         await renderAttendancePage(container, ctx);
       } catch (error) {
         errorEl.textContent = error.message ?? `Gagal ${labelAksi.toLowerCase()}.`;
-        e.target.disabled = false;
+        tombol.disabled = false;
       }
     });
 
@@ -481,8 +492,13 @@ export async function renderAttendancePage(container, ctx) {
       sekaliJalan(async () => {
         errorEl.textContent = '';
         try {
-          // Gerbang yang sama dengan clock out: foto, wajah, lalu lokasi.
-          if (!capturedOut) throw new Error('Ambil foto selfie dulu sebelum mulai istirahat.');
+          // Gerbang yang sama dengan clock out: foto, wajah, lalu lokasi —
+          // dan kameranya juga dibuka langsung oleh tombolnya sendiri.
+          capturedOut = await openCameraCapture({
+            getWatermarkText: () => formatWatermarkText(outletName(openSession.outlet_id), 'Istirahat'),
+            requireFace: true,
+            aksiLabel: 'MULAI ISTIRAHAT'
+          });
           if (!capturedOut.descriptor) throw new Error('Wajah tidak terdeteksi di foto. Ulangi dengan pencahayaan cukup & wajah menghadap kamera.');
           if (!isSameFace(capturedOut.descriptor, myFaceDescriptor)) {
             throw new Error('Wajah tidak cocok dengan yang terdaftar. Istirahat ditolak.');
@@ -546,32 +562,47 @@ export async function renderAttendancePage(container, ctx) {
 
   main.innerHTML = `
     <div class="att-card fade-in">
+      ${heroHtml({
+        // Sebelum deteksi selesai, lokasi yang DITULIS adalah outlet basis —
+        // dengan kata "basis" ikut disebut. Menulis nama outlet polos di sini
+        // akan terbaca seperti hasil deteksi yang belum terjadi, dan orang
+        // yang sebenarnya sedang berdiri di outlet lain tidak akan curiga.
+        lokasi: baseOutlet?.name ? `${baseOutlet.name} (basis)` : 'Mendeteksi lokasi…'
+      })}
       ${shiftInfoHtml}
       <div class="detect-banner" id="detect-banner">📍 Mendeteksi lokasi kamu…</div>
       <button type="button" id="btn-retry-loc" style="display:none;max-width:200px;margin:6px 0 0">↻ Coba Deteksi Lagi</button>
       <div id="storing-zone"></div>
-      <div class="att-photo-row">
-        <button type="button" class="att-shoot" id="btn-shoot-in" disabled><span>📷</span> Ambil Foto Selfie</button>
-        <img id="preview-in" class="selfie-preview" style="display:none" />
+      <div class="att-aksi-row">
+        <button class="primary btn-att-in att-aksi" id="btn-clock-in" disabled>
+          <span class="att-aksi-ikon">🟢</span>
+          <span class="att-aksi-teks"><strong>Absen Masuk</strong><small>Mulai bekerja</small></span>
+        </button>
+        <button class="att-aksi att-aksi-mati" id="btn-clock-out-mati" disabled>
+          <span class="att-aksi-ikon">🏁</span>
+          <span class="att-aksi-teks"><strong>Absen Pulang</strong><small>Belum absen masuk</small></span>
+        </button>
       </div>
-      <button class="primary btn-att-in" id="btn-clock-in" disabled>🟢 Clock In</button>
       <p class="error-text" id="att-error"></p>
     </div>`;
 
+  hidupkanJam(main);
   const errorEl = main.querySelector('#att-error');
   const banner = main.querySelector('#detect-banner');
+  const heroLokasi = main.querySelector('.att-hero-lokasi');
   const retryBtn = main.querySelector('#btn-retry-loc');
   // Ketelitian fix yang dipakai untuk deteksi, ikut disimpan ke baris presensi.
   let lokasiAkurasi = null;
   retryBtn.addEventListener('click', () => runDetection());
   const storingZone = main.querySelector('#storing-zone');
-  const shootBtn = main.querySelector('#btn-shoot-in');
   const clockInBtn = main.querySelector('#btn-clock-in');
 
   function syncButtons() {
+    // Satu syarat saja sekarang: lokasinya sudah jelas (di dalam area, atau
+    // tugas luar yang sudah dikonfirmasi). Fotonya tidak lagi jadi syarat
+    // tombol ini — ia justru yang dibuka OLEH tombol ini.
     const ready = mode === 'inside' || (mode === 'outside' && storing);
-    shootBtn.disabled = !ready;
-    clockInBtn.disabled = !(ready && capturedIn);
+    clockInBtn.disabled = !ready;
   }
 
   function renderStoringZone() {
@@ -590,7 +621,6 @@ export async function renderAttendancePage(container, ctx) {
       storingZone.querySelector('#btn-cancel-storing').addEventListener('click', () => {
         storing = null;
         capturedIn = null;
-        main.querySelector('#preview-in').style.display = 'none';
         renderStoringZone();
         syncButtons();
         toast('Mode tugas luar dibatalkan.', 'info');
@@ -730,7 +760,7 @@ export async function renderAttendancePage(container, ctx) {
 
     storing = { reason: values.reason, method, otpCodeId };
     renderStoringZone();
-    toast('Mode Tugas Luar aktif. Silakan ambil foto selfie.', 'success');
+    toast('Mode Tugas Luar aktif. Tekan Absen Masuk untuk berfoto.', 'success');
   }
 
   // Ambang ketelitiannya ada di `area-outlet.js` beserta alasannya — SATU
@@ -774,19 +804,29 @@ export async function renderAttendancePage(container, ctx) {
     const jarakTerdekat = hasilArea?.jarakTerdekat ?? Infinity;
     const lewatToleransi = hasilArea?.lewatToleransi ?? false;
 
+    // Lokasi di kepala kartu mengikuti HASIL deteksi, bukan outlet basis.
+    // Keduanya sering berbeda — staff yang dipinjam ke outlet lain adalah
+    // kejadian sehari-hari — dan kepala kartu yang tetap menyebut outlet
+    // basis akan membuat orangnya mengira presensinya tercatat di sana.
+    const tulisLokasi = (teks) => {
+      if (heroLokasi) heroLokasi.innerHTML = `<span aria-hidden="true">📍</span> ${esc(teks)}`;
+    };
+
     if (best) {
       detected = best;
       mode = 'inside';
+      tulisLokasi(best.name);
       banner.className = 'detect-banner detect-in';
       banner.innerHTML =
         `✅ Terdeteksi di <strong>${esc(best.business_unit_name)}</strong> / <strong>${esc(best.name)}</strong>` +
         `<div style="font-size:0.74rem;opacity:0.85">${Math.round(bestDist)} m dari titik outlet · ketelitian ±${Math.round(loc.accuracy)} m${
           lewatToleransi ? ' · diterima lewat batas ketelitian' : ''
         }</div>`;
-      toast(`Terdeteksi di ${best.name}. Silakan ambil foto selfie.`, 'success');
+      toast(`Terdeteksi di ${best.name}. Tekan Absen Masuk untuk berfoto.`, 'success');
     } else {
       detected = null;
       mode = 'outside';
+      tulisLokasi(loc ? 'Di luar area outlet' : 'Lokasi belum terbaca');
       banner.className = 'detect-banner detect-out';
       retryBtn.style.display = 'inline-block';
 
@@ -811,29 +851,23 @@ export async function renderAttendancePage(container, ctx) {
     syncButtons();
   }
 
-  shootBtn.addEventListener('click', async () => {
+  clockInBtn.addEventListener('click', async (e) => {
     errorEl.textContent = '';
+    const tombol = e.currentTarget;
+    tombol.disabled = true;
     try {
+      // ============ SATU KETUKAN, BUKAN DUA ============
+      //
+      // Tombol ini yang membuka kameranya, dan tombol konfirmasi di dalam
+      // kamera bertuliskan "CLOCK IN" — jadi ketukan kedua itulah yang
+      // menyelesaikan presensinya, bukan mengembalikan orangnya ke layar ini
+      // untuk mencari tombol ketiga.
       const wmOutlet = mode === 'inside' ? detected.name : `${baseOutlet?.name ?? 'Tugas Luar'} (Tugas Luar)`;
       capturedIn = await openCameraCapture({
         getWatermarkText: () => formatWatermarkText(wmOutlet, 'Clock In'),
-        requireFace: true
+        requireFace: true,
+        aksiLabel: 'CLOCK IN'
       });
-      const preview = main.querySelector('#preview-in');
-      preview.src = URL.createObjectURL(capturedIn.blob);
-      preview.style.display = 'block';
-      syncButtons();
-      toast('Foto siap. Lanjut Clock In.', 'info');
-    } catch (error) {
-      errorEl.textContent = error.message ?? 'Gagal mengambil foto.';
-    }
-  });
-
-  clockInBtn.addEventListener('click', async (e) => {
-    errorEl.textContent = '';
-    e.target.disabled = true;
-    try {
-      if (!capturedIn) throw new Error('Ambil foto selfie dulu.');
       if (!capturedIn.descriptor) throw new Error('Wajah tidak terdeteksi di foto. Ulangi dengan pencahayaan cukup & wajah menghadap kamera.');
       if (!isSameFace(capturedIn.descriptor, myFaceDescriptor)) throw new Error('Wajah tidak cocok dengan yang terdaftar. Presensi ditolak.');
 
@@ -971,7 +1005,12 @@ export async function renderAttendancePage(container, ctx) {
       //
       // Pada jalur sukses ini tidak berpengaruh: `renderAttendancePage`
       // menggambar ulang seluruh panelnya, jadi tombol ini sudah dibuang.
-      e.target.disabled = false;
+      //
+      // `tombol` (= `e.currentTarget`), BUKAN `e.target`: sejak tombolnya
+      // berisi ikon dan dua baris teks, ketukan di atas tulisannya membuat
+      // `e.target` menunjuk `<span>` di dalamnya — dan menyalakan `disabled`
+      // pada sebuah span tidak melakukan apa pun. Tombolnya akan tetap mati.
+      tombol.disabled = false;
     }
   });
 
@@ -1033,6 +1072,54 @@ function fmtTanggalPendek(iso) {
 
 function formatTime(iso) {
   return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+/** 'Senin, 14 Des 2026' — kepala kartu presensi. */
+function fmtTanggalPanjang(d = new Date()) {
+  return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+}
+
+/** 'HH.MM' waktu WIB — jam besar di kepala kartu. */
+function jamWIB(d = new Date()) {
+  return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace(/[:.]/, '.');
+}
+
+/**
+ * Kepala kartu presensi: tanggal, jam besar, lokasi, lalu satu baris keadaan.
+ *
+ * Jamnya BESAR dan hidup karena pertanyaan pertama orang yang membuka layar
+ * ini selalu sama — "sekarang jam berapa, dan apakah saya terlambat" — dan
+ * jam HP yang dipakai sendiri tidak cukup: yang menentukan terlambat atau
+ * tidak adalah jam yang dipakai sistem ini.
+ *
+ * @param {string} lokasi nama outlet (atau keterangan lokasi) yang ditampilkan
+ * @param {string} chipHtml satu baris keadaan di bawah lokasi (HTML, sudah aman)
+ */
+function heroHtml({ lokasi, chipHtml = '' }) {
+  return `
+    <div class="att-hero">
+      <div class="att-hero-tanggal"><span aria-hidden="true">📅</span> ${esc(fmtTanggalPanjang())}</div>
+      <div class="att-hero-jam" id="att-jam" aria-live="off">${esc(jamWIB())}</div>
+      <div class="att-hero-lokasi"><span aria-hidden="true">📍</span> ${esc(lokasi)}</div>
+      ${chipHtml}
+    </div>`;
+}
+
+/**
+ * Menghidupkan jam di kepala kartu.
+ *
+ * Berhenti sendiri begitu elemennya tidak lagi ada di halaman. Tanpa itu,
+ * setiap penggambaran ulang meninggalkan satu interval yang terus berjalan
+ * menunjuk elemen yang sudah dibuang — layar presensi yang digambar ulang
+ * setiap selesai aksi akan mengumpulkan puluhan di antaranya dalam satu shift.
+ */
+function hidupkanJam(root) {
+  const el = root.querySelector('#att-jam');
+  if (!el) return;
+  const id = setInterval(() => {
+    if (!el.isConnected) return clearInterval(id);
+    el.textContent = jamWIB();
+  }, 1000);
 }
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

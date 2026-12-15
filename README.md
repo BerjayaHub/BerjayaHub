@@ -12517,3 +12517,107 @@ argumennya: `p_otp_code_id: null` yang dipatok di tempat memuaskan pemeriksaan
 "argumennya ada" sambil membuat setiap BU ber-OTP menolak kode yang benar.
 
 - [x] **Alihkan sesi berjalan ke Tugas Luar** (`0203`) — clock out dari luar outlet saat memang ditugaskan; berketerangan, ber-OTP sesuai setelan BU, dan berjejak
+
+---
+
+## Presensi satu ketukan & selfie yang tidak tercermin
+
+> "tombol clock in bila di tap akan masuk ke foto selfie, jadi tidak ada tombol
+> ambil foto selfie lagi … jadi user hanya 2 kali tap"
+>
+> "Foto selfie saya ingin kamu ubah tidak mirror"
+
+### Dua tombol untuk satu niat
+
+Susunan lamanya menuntut dua niat berurutan: **Ambil Foto Selfie** dulu, lalu
+tombol presensi yang baru menyala sesudahnya.
+
+Bentuk kegagalannya bukan galat. Orangnya memotret, melihat fotonya muncul di
+layar, lalu menutup aplikasi — karena foto yang sudah terpasang terbaca seperti
+urusan yang selesai. Fotonya memang ada; presensinya tidak ada di mana pun. Yang
+hilang adalah jam masuk atau jam pulangnya, dan itu baru ketahuan saat rekap.
+
+Sekarang tombol aksinya sendiri yang membuka kamera, dan tombol konfirmasi di
+dalam kamera memakai **nama aksinya**:
+
+| tombol di modul | tombol konfirmasi di kamera |
+|---|---|
+| Absen Masuk | **CLOCK IN** |
+| Absen Pulang | **CLOCK OUT** |
+| Ambil Istirahat | **MULAI ISTIRAHAT** |
+| Kembali Kerja | **KEMBALI KERJA** |
+
+Kalimat "Pakai Foto" dihapus justru karena ia yang paling sopan sekaligus
+paling menyesatkan: ia menjanjikan foto yang terpakai, bukan presensi yang
+tercatat.
+
+Yang **tidak** ikut dipercepat adalah gerbangnya. Wajah terdeteksi, wajah cocok
+dengan yang terdaftar, dan geofence — ketiganya tetap diperiksa sesudah kamera,
+sebelum apa pun tersimpan. Tombol Absen Masuk juga tetap menunggu lokasinya
+jelas sebelum bisa ditekan: membuka kamera lebih dulu berarti penolakannya baru
+datang setelah orangnya selesai berfoto.
+
+### Kartu presensinya
+
+Jam besar, tanggal, lokasi menurut aplikasi, lalu dua tombol. Jamnya besar
+bukan sebagai hiasan — jam di HP sendiri tidak menjawab pertanyaan yang
+sebenarnya ("apakah saya terlambat **menurut sistem ini**"), dan ia hidup,
+berhenti sendiri begitu elemennya dibuang.
+
+Lokasi di kepala kartu mengikuti **hasil deteksi**, bukan outlet basis. Staff
+yang dipinjam ke outlet lain adalah kejadian sehari-hari, dan kepala kartu yang
+tetap menyebut outlet basis akan membuat orangnya mengira presensinya tercatat
+di sana.
+
+Baris aksinya tidak pernah memuat tiga tombol. Sedang istirahat → satu tombol
+**Kembali Kerja** selebar baris; sedang bekerja → **Ambil Istirahat** dan
+**Absen Pulang** berdampingan. Aturan `0138` tidak dilonggarkan: saat istirahat
+berjalan, Clock Out **disembunyikan**, bukan sekadar dinonaktifkan.
+
+### Selfie tidak lagi tercermin
+
+Aliran kamera depan datang sebagai bayangan cermin — tulisan di kaos, papan nama
+outlet, dan nomor di belakang orangnya terbaca terbalik. Nyaman saat membidik,
+tapi foto presensi dilihat **orang lain**, bukan oleh yang difoto.
+
+Jadi yang dibalik hanya gambar yang disimpan; pratinjau langsungnya dibiarkan
+seperti cermin supaya tetap mudah membidik, persis seperti aplikasi kamera
+bawaan HP.
+
+Dua hal yang menentukan di sini, dan keduanya dijaga audit:
+
+1. **Descriptor wajah diambil dari frame MENTAH**, sebelum pembalikan. Setiap
+   wajah yang sudah terdaftar di sistem ini direkam dari frame mentah;
+   mengambilnya dari gambar yang sudah dibalik berarti membandingkan wajah
+   bercermin dengan pendaftaran yang tidak. Tidak ada galat — yang muncul
+   adalah **seluruh staff ditolak "wajah tidak cocok" pada pagi yang sama**.
+2. **Watermark ditempel sesudah `restore()`**. Kalau ikut terbalik, jam dan nama
+   outlet di foto jadi tidak terbaca — dan justru itu bagian foto yang dibaca
+   orang saat ada sengketa.
+
+Kalau suatu hari ada perangkat yang alirannya memang sudah tidak mencerminkan,
+penandanya mudah: watermark selalu terbaca normal, jadi yang diperiksa adalah
+tulisan **di dalam** fotonya. Saklarnya satu baris:
+`CERMIN_KAMERA_DEPAN` di `camera-capture.js`.
+
+### Verifikasinya
+
+`tools/audit-presensi-satu-ketukan.cjs` + `tools/sabotase-presensi-satu-ketukan.mjs`
+(16 sabotase, semuanya tertangkap).
+
+Satu sabotase menembus versi pertama auditnya dan layak dicatat: auditnya cuma
+bertanya *"apakah `confirmBtn.textContent = aksiLabel` ada"*, dan sabotasenya
+menambahkan baris **kedua** yang menimpanya kembali jadi "Pakai Foto". Barisnya
+masih ada, auditnya hijau, tombolnya salah. Sekarang yang dihitung adalah
+**berapa kali** label itu ditulis.
+
+Empat harness lama ikut dilabuhkan ulang (`0138`, `area-presensi`,
+`cuti-presensi`, `tampilan-presensi`): semuanya mencocokkan markup tombol apa
+adanya, jadi merapikan tampilan membuat mereka merah tanpa ada yang rusak —
+dan audit yang merah tanpa sebab adalah audit yang diabaikan. Aturannya kini
+diperiksa lewat **letaknya**: tombol Clock Out harus berada di cabang ternary
+yang berbeda dari tombol Kembali.
+
+- [x] **Presensi satu ketukan** — tombol aksi membuka kamera, konfirmasinya bernama aksinya sendiri
+- [x] **Kartu presensi baru** — jam besar yang hidup, lokasi hasil deteksi, dua tombol aksi
+- [x] **Selfie tidak tercermin** — descriptor tetap dari frame mentah, watermark tetap terbaca

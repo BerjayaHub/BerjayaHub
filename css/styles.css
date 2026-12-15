@@ -147,7 +147,7 @@ h4 { font-size: var(--teks-sm); line-height: 1.4; }
    yang baru ditulis kalah, dan tidak ada satu pun galat yang menyebutkannya.
    Kalau sebuah tombol punya warnanya sendiri, ia harus didaftarkan di sini. */
 .app-content button:not(.primary):not(.tab-btn):not(.btn-ghost):not(.btn-danger):not(.btn-whatsapp):not(.btn-nota):not(.btn-samakan):not(.scope-remove):not(.scope-edit):not(.scope-primary):not(.ln-remove),
-.staff-main button:not(.primary):not(.tab-btn):not(.btn-ghost):not(.btn-danger):not(.btn-whatsapp):not(.btn-nota):not(.btn-samakan):not(.topbar-btn):not(.module-card):not(.att-mini):not(.btn-att-break):not(.scope-remove):not(.scope-edit):not(.scope-primary):not(.ln-remove) {
+.staff-main button:not(.primary):not(.tab-btn):not(.btn-ghost):not(.btn-danger):not(.btn-whatsapp):not(.btn-nota):not(.btn-samakan):not(.topbar-btn):not(.module-card):not(.att-mini):not(.btn-att-break):not(.att-aksi-mati):not(.scope-remove):not(.scope-edit):not(.scope-primary):not(.ln-remove) {
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
@@ -4306,3 +4306,118 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
 }
 .lipat-daftar[open] > summary::before { transform: rotate(90deg); }
 .lipat-daftar > summary:hover { text-decoration: underline; }
+
+/* =========================================================
+   KEPALA KARTU PRESENSI & BARIS AKSI
+   ---------------------------------------------------------
+   Layar presensi dibuka sambil berdiri, sering satu tangan, sering dalam
+   keadaan buru-buru. Yang dicari orangnya selalu tiga hal yang sama dan
+   dalam urutan yang sama: jam berapa sekarang, saya di mana menurut
+   aplikasi, dan tombol mana yang harus ditekan.
+
+   Karena itu jamnya besar — bukan hiasan. Jam di HP sendiri tidak menjawab
+   pertanyaan yang sebenarnya ("apakah saya terlambat menurut sistem ini"),
+   dan angka kecil di pojok akan dicari dua kali oleh orang yang sedang
+   terburu-buru.
+   ========================================================= */
+.att-hero {
+  /* Ungu sendiri, bukan `--color-primary`.
+     Warna utama aplikasi ini mendekati hitam (#2b2d31) — dipakai di sini ia
+     menghasilkan panel gelap yang terbaca seperti layar yang belum selesai
+     dimuat, bukan kepala kartu. Panel ini memang disengaja berbeda dari
+     sekitarnya: ia satu-satunya bagian layar presensi yang dibaca dari jarak
+     sejengkal sambil berjalan. */
+  background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%);
+  color: #fff;
+  border-radius: 14px;
+  padding: 16px 18px 14px;
+  margin: 0 0 16px;
+}
+.att-hero-tanggal {
+  font-size: 0.84rem;
+  font-weight: 600;
+  opacity: 0.92;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.att-hero-jam {
+  font-size: 2.9rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 2px 0 4px;
+  /* Angka selebar sama supaya jamnya tidak bergeser-geser tiap menit —
+     teks yang bergerak sendiri terbaca seperti layar yang belum selesai
+     dimuat. */
+  font-variant-numeric: tabular-nums;
+}
+.att-hero-lokasi {
+  font-size: 0.94rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* Nama outlet bisa panjang ("Central Kitchen Tangerang"); ia dibiarkan
+     turun baris, bukan dipotong. Nama outlet yang terpotong di tengah
+     adalah persis informasi yang dipakai orang untuk memastikan ia absen
+     di tempat yang benar. */
+  flex-wrap: wrap;
+}
+.att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.18);
+}
+.att-chip .att-dot { animation: none; box-shadow: none; background: #d6ffe9; }
+
+/* Baris aksi: dua tombol besar berdampingan, satu tombol penuh saat
+   sedang istirahat. Tiga tombol tidak pernah muncul sekaligus — lihat
+   alasannya di attendance.page.js. */
+.att-aksi-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+.att-aksi-row.att-aksi-tunggal { grid-template-columns: 1fr; }
+
+.staff-main button.att-aksi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 14px 12px;
+  /* Tinggi minimum yang lega: tombol ini ditekan sambil berjalan, dan
+     ketukan yang meleset di sini berarti presensi yang tidak tercatat. */
+  min-height: 66px;
+  width: 100%;
+}
+.att-aksi-ikon { font-size: 1.35rem; line-height: 1; flex: 0 0 auto; }
+.att-aksi-teks { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.att-aksi-teks strong { font-size: 0.98rem; font-weight: 700; line-height: 1.2; }
+.att-aksi-teks small { font-size: 0.74rem; opacity: 0.85; font-weight: 500; line-height: 1.2; }
+
+/* Tombol "Absen Pulang" yang belum berlaku ditampilkan REDUP, bukan
+   dihilangkan: orang yang baru pertama memakai layar ini perlu melihat
+   bahwa pasangannya memang ada, supaya tidak mencarinya di menu lain. */
+.staff-main button.att-aksi-mati {
+  background: var(--color-bg);
+  border: 1px dashed var(--color-border);
+  color: var(--color-text-muted);
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+@media (max-width: 360px) {
+  /* Di layar paling sempit dua tombol berdampingan memaksa tulisannya
+     mengecil sampai tidak terbaca — lebih baik bertumpuk. */
+  .att-aksi-row { grid-template-columns: 1fr; }
+  .att-hero-jam { font-size: 2.4rem; }
+}

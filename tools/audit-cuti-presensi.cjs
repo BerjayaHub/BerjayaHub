@@ -219,8 +219,14 @@ if (page) {
   // (panjangnya dipertahankan supaya nomor barisnya tetap benar), jadi blok
   // `finally` yang berkomentar panjang tetap terbentang ratusan karakter
   // walau kodenya cuma satu baris.
+  //
+  // Nama variabelnya tidak dipatok. Sejak tombolnya berisi ikon dan dua baris
+  // teks, yang dinyalakan kembali harus `e.currentTarget` (disimpan sebagai
+  // `tombol`) — `e.target` bisa menunjuk `<span>` di dalam tombolnya, dan
+  // `disabled` pada sebuah span tidak melakukan apa pun. Yang dijaga di sini
+  // tetap satu hal: penyalaannya ada di `finally`, bukan di `catch`.
   const rapat = kode.replace(/\s+/g, ' ');
-  if (!/\} finally \{ e\.target\.disabled = false; \}/.test(rapat)) {
+  if (!/\} finally \{ [A-Za-z.]+\.disabled = false; \}/.test(rapat)) {
     salah(
       'attendance.page.js: tombol clock-in tidak dinyalakan kembali lewat `finally`. Orang yang memilih "Batal" pada ' +
         'peringatan cuti akan menemukan tombol presensinya mati permanen sampai halamannya dimuat ulang — tanpa satu ' +
