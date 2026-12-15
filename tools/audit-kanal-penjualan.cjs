@@ -430,5 +430,35 @@ if (isiProdSvc && !/\.select\('id'\);[\s\S]{0,200}hanya Admin BU yang bisa menga
   );
 }
 
+
+// ---------------------------------------------------------------
+// 10. Resep cadangan dua arah (0207).
+// ---------------------------------------------------------------
+//
+// Cadangan satu arah membuat outlet `central_kitchen` — yang mencari resep
+// 'standalone' — tidak menemukan apa pun untuk menu yang hanya punya resep
+// 'served_by_ck'. Akibatnya `record_sales` tidak menulis satu pun
+// `stock_movements`, dan satu-satunya pemberitahuan adalah toast enam detik.
+const RP = fungsiEfektif('resep_penjualan');
+if (!RP.isi) {
+  salah('`resep_penjualan` tidak ditemukan di satu pun migration.');
+} else {
+  if (!/v_cadangan := case when v_mode = 'served_by_ck' then 'standalone' else 'served_by_ck' end;/.test(RP.isi)) {
+    salah(
+      `${RP.berkas}: cadangan resep tidak lagi dua arah. Outlet yang mencari mode 'standalone' dan tidak menemukannya ` +
+        'akan berhenti memotong stok sama sekali — tanpa galat, dan selisihnya baru ketahuan saat opname.'
+    );
+  }
+  // Pemilihan mode dari peran outlet tidak boleh ikut hilang.
+  if (!/v_mode := case when v_role = 'served_by_ck' then 'served_by_ck' else 'standalone' end;/.test(RP.isi)) {
+    salah(`${RP.berkas}: mode resep tidak lagi dipilih dari peran outletnya.`);
+  }
+  // `production` adalah resep PEMBUATAN barang setengah jadi. Memakainya saat
+  // menjual memotong bahan mentah untuk menu yang menjual barang jadi.
+  if (/'production'/.test(RP.isi)) {
+    salah(`${RP.berkas}: mode 'production' ikut dipakai sebagai resep penjualan — bahan mentahnya akan terpotong dua kali.`);
+  }
+}
+
 console.log(gagal ? `\n❌ audit-kanal-penjualan: ${gagal} masalah` : '\n✅ audit-kanal-penjualan: bersih');
 process.exit(gagal ? 1 : 0);

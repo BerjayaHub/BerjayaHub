@@ -19,12 +19,21 @@ await db.exec(`
  create table outlet_menu_prices (id uuid primary key default gen_random_uuid(), business_unit_id uuid references business_units(id), outlet_id uuid references outlets(id), product_id uuid references products(id), channel_id uuid, selling_price numeric not null, packaging_cost numeric default 0, fee_online_percent numeric default 0, promo_percent numeric default 0, effective_from date not null, effective_to date, is_available boolean default true, notes text, created_by uuid, created_at timestamptz default now());
  create table sales_channels (id uuid primary key default gen_random_uuid(), business_unit_id uuid references business_units(id), kode text, nama text, komisi_percent numeric default 0, aktif boolean default true, urutan int default 0, created_by uuid, created_at timestamptz default now());
  alter table sales_channels add constraint sales_channels_kode_unik unique (business_unit_id, kode);
- create table recipes (id uuid primary key default gen_random_uuid(), outlet_id uuid, product_id uuid, yield_qty numeric default 1);
+ create table recipes (id uuid primary key default gen_random_uuid(), outlet_id uuid, product_id uuid, yield_qty numeric default 1, mode text default 'standalone');
  create table recipe_items (id uuid primary key default gen_random_uuid(), recipe_id uuid, ingredient_product_id uuid, qty numeric);
  create table stock_movements (id uuid primary key default gen_random_uuid(), outlet_id uuid, product_id uuid, qty_delta numeric, movement_type text, created_at timestamptz default now());
  create or replace function has_bu_scope(a uuid,b uuid) returns boolean language sql stable as $x$ select true $x$;
  create or replace function is_bu_admin(a uuid,b uuid) returns boolean language sql stable as $x$ select coalesce((select full_name='Admin' from user_profiles where id=a),false) $x$;
- create or replace function resep_penjualan(o uuid,p uuid) returns recipes language sql stable as $x$ select * from recipes where outlet_id=o and product_id=p limit 1 $x$;
+ -- Versi SEBELUM 0207: cadangannya cuma satu arah (served_by_ck -> standalone).
+ create or replace function resep_penjualan(p_outlet uuid,p_product uuid) returns recipes language plpgsql stable as $x$
+ declare v_role text; v_mode text; r recipes%rowtype; begin
+   select outlet_role into v_role from outlets where id=p_outlet;
+   v_mode := case when v_role='served_by_ck' then 'served_by_ck' else 'standalone' end;
+   select * into r from recipes where product_id=p_product and mode=v_mode;
+   if r.id is null and v_mode <> 'standalone' then
+     select * into r from recipes where product_id=p_product and mode='standalone';
+   end if;
+   return r; end $x$;
  create or replace function harga_outlet_aktif(p_outlet uuid,p_product uuid,p_tanggal date,p_kanal uuid default null) returns outlet_menu_prices language sql stable as $x$
    select * from outlet_menu_prices where outlet_id=p_outlet and product_id=p_product and (channel_id=p_kanal or channel_id is null)
      and effective_from<=p_tanggal and (effective_to is null or effective_to>=p_tanggal)
@@ -46,7 +55,7 @@ const AYAM=(await satu(`insert into products (business_unit_id,name) values ($1,
 const TUMPENG=(await satu(`insert into products (business_unit_id,name) values ($1,'Tumpeng Komplit') returning id`,[BU])).id;
 const BAHAN=(await satu(`insert into products (business_unit_id,name) values ($1,'BAHAN AYAM') returning id`,[BU])).id;
 for (const p of [AYAM,TUMPENG,BAHAN]) await q(`insert into outlet_menu_prices (business_unit_id,outlet_id,product_id,selling_price,effective_from) values ($1,$2,$3,25000,'2026-01-01')`,[BU,OUT,p]);
-const RES=(await satu(`insert into recipes (outlet_id,product_id,yield_qty) values ($1,$2,1) returning id`,[OUT,AYAM])).id;
+const RES=(await satu(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'standalone') returning id`,[OUT,AYAM])).id;
 await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,1)`,[RES,BAHAN]);
 await q(`insert into stock_movements (outlet_id,product_id,qty_delta,movement_type) values ($1,$2,12,'in')`,[OUT,BAHAN]);
 await jadi(STAFF);
@@ -133,6 +142,44 @@ await q(`insert into stock_movements (outlet_id,product_id,qty_delta,movement_ty
 // BAHAN: 92 porsi; BAHAN SAMBAL: 10/2 = 5 porsi -> 5 yang menang.
 cek('§7 dibatasi bahan yang paling tipis',
   num((await satu(`select sisa_porsi from menu_pos($1) where nama='Ayam Kecombrang'`,[OUT])).sisa_porsi), 5);
+
+// ===============================================================
+console.log('§8 Resep cadangan dua arah (0207)');
+// ===============================================================
+// Keadaan Bobichan yang sebenarnya: outletnya `central_kitchen` (jadi mencari
+// resep 'standalone'), tapi menunya hanya punya resep 'served_by_ck'.
+await q(`update outlets set outlet_role='central_kitchen' where id=$1`,[OUT]);
+const CUMI=(await satu(`insert into products (business_unit_id,name,tampil_pos) values ($1,'Cumi Chan Chan',true) returning id`,[BU])).id;
+await q(`insert into outlet_menu_prices (business_unit_id,outlet_id,product_id,selling_price,effective_from) values ($1,$2,$3,43000,'2026-01-01')`,[BU,OUT,CUMI]);
+const BAHAN_CUMI=(await satu(`insert into products (business_unit_id,name) values ($1,'BAHAN CUMI') returning id`,[BU])).id;
+const RES_CK=(await satu(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'served_by_ck') returning id`,[OUT,CUMI])).id;
+await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,1)`,[RES_CK,BAHAN_CUMI]);
+await q(`insert into stock_movements (outlet_id,product_id,qty_delta,movement_type) values ($1,$2,7,'in')`,[OUT,BAHAN_CUMI]);
+
+// SEBELUM 0207: tidak ketemu sama sekali -> stoknya tidak pernah terpotong,
+// dan di layar kasir ia tampil sebagai "stok —".
+cek('§8 sebelum 0207: resep served_by_ck tidak terpakai di outlet CK',
+  (await satu(`select sisa_porsi from menu_pos($1) where nama='Cumi Chan Chan'`,[OUT])).sisa_porsi, null);
+
+await jalankan('0207_resep_cadangan_dua_arah.sql');
+
+cek('§8 sesudah 0207: resepnya terpakai', num((await satu(`select sisa_porsi from menu_pos($1) where nama='Cumi Chan Chan'`,[OUT])).sisa_porsi), 7);
+cek('§8 penandanya ikut benar', (await satu(`select punya_resep from menu_pos($1) where nama='Cumi Chan Chan'`,[OUT])).punya_resep, true);
+
+// Arah yang SUDAH ADA tidak boleh berubah: outlet served_by_ck yang tidak
+// punya resep CK tetap jatuh ke standalone.
+const OUT_CK=(await satu(`insert into outlets (business_unit_id,name,outlet_role) values ($1,'AB Sentul','served_by_ck') returning id`,[BU])).id;
+await q(`insert into outlet_menu_prices (business_unit_id,outlet_id,product_id,selling_price,effective_from) values ($1,$2,$3,25000,'2026-01-01')`,[BU,OUT,AYAM]);
+cek('§8 arah lama tetap: served_by_ck jatuh ke standalone',
+  (await satu(`select (resep_penjualan($1,$2)).mode as m`,[OUT_CK,AYAM])).m, 'standalone');
+
+// Mode 'production' TIDAK boleh jadi cadangan — itu resep PEMBUATAN barang
+// setengah jadi, dan memakainya saat menjual akan memotong bahan mentah untuk
+// menu yang sebetulnya menjual barang jadi.
+const SEMI=(await satu(`insert into products (business_unit_id,name) values ($1,'Semi Jadi') returning id`,[BU])).id;
+await q(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'production')`,[OUT,SEMI]);
+cek('§8 resep production tidak dipakai saat menjual',
+  (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT,SEMI])).i, null);
 
 await db.close();
 console.log(gagal?`\n❌ test-migrasi-0205: ${gagal}/${n} GAGAL`:`\n✅ test-migrasi-0205: ${n}/${n} lulus`);

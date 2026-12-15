@@ -20,13 +20,14 @@ const P = (rel) => path.join(AKAR, rel);
 const MIG = 'supabase/migrations/0204_kanal_penjualan.sql';
 const MIG5 = 'supabase/migrations/0205_menu_tampil_pos.sql';
 const MIG6 = 'supabase/migrations/0206_sisa_porsi_menu_pos.sql';
+const MIG7 = 'supabase/migrations/0207_resep_cadangan_dua_arah.sql';
 const SVC = 'js/modules/menu/harga-outlet.service.js';
 const ADM = 'js/modules/menu/harga-outlet.admin.js';
 const MENU = 'js/modules/menu/menu.admin.page.js';
 const PSVC = 'js/modules/product/product.service.js';
 
 const asli = new Map();
-for (const rel of [MIG, MIG5, MIG6, SVC, ADM, MENU, PSVC]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, MIG5, MIG6, MIG7, SVC, ADM, MENU, PSVC]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -416,6 +417,32 @@ sabotase(
   PSVC,
   "  if (!data?.length) throw new Error('Perubahannya ditolak — hanya Admin BU yang bisa mengatur tampil di POS.');",
   '  void data;',
+  AUDIT
+);
+
+console.log('\n== RESEP CADANGAN (0207) ==');
+
+sabotase(
+  'cadangan resep kembali satu arah — outlet CK berhenti memotong stok tanpa satu pun galat',
+  MIG7,
+  "  v_cadangan := case when v_mode = 'served_by_ck' then 'standalone' else 'served_by_ck' end;",
+  "  v_cadangan := case when v_mode = 'served_by_ck' then 'standalone' else null end;",
+  TES5
+);
+
+sabotase(
+  "mode 'production' ikut jadi resep penjualan — bahan mentah terpotong dua kali",
+  MIG7,
+  "  v_cadangan := case when v_mode = 'served_by_ck' then 'standalone' else 'served_by_ck' end;",
+  "  v_cadangan := 'production';",
+  AUDIT
+);
+
+sabotase(
+  'mode resep tidak lagi dipilih dari peran outletnya',
+  MIG7,
+  "  v_mode := case when v_role = 'served_by_ck' then 'served_by_ck' else 'standalone' end;",
+  "  v_mode := 'standalone';",
   AUDIT
 );
 

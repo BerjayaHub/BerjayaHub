@@ -12996,3 +12996,51 @@ polanya jadi ambigu.
 - [x] **POS Bobichan satu database** — menu, harga, kanal, penjualan, dan laporan semuanya dari Berjaya Hub
 - [x] **Layar kasir disusun ulang** — sisa porsi di dalam tombol menunya, kegagalan simpan tidak lagi sunyi
 - [x] **Sisa porsi per menu** (`0206`) — dibatasi bahan yang paling tipis; 0 atau minus tidak menyembunyikan & tidak mengunci
+
+---
+
+## "stok —" di layar kasir: stoknya memang tidak pernah terpotong (`0207`)
+
+Angka `stok —` pada setiap menu Bobichan adalah gejala, bukan penyakitnya.
+Yang sebenarnya terjadi: `resep_penjualan()` **tidak menemukan resep apa pun**
+untuk menu Bobichan di Central Kitchen Tangerang — jadi `record_sales` juga
+tidak pernah menuliskan satu pun `stock_movements` untuk penjualan Bobichan,
+sejak integrasi itu dipasang.
+
+Dan ia memang melaporkannya: `record_sales` mengembalikan `tanpa_resep`, dan
+POS menampilkannya sebagai toast kuning **enam detik** di layar yang dipegang
+sambil melayani pembeli. Enam detik di layar yang sedang dipakai bekerja sama
+saja dengan tidak ada.
+
+### Sebabnya: cadangan resep cuma satu arah
+
+`resep_penjualan` memilih mode resep dari peran outletnya, dan cadangannya
+hanya berlaku satu arah:
+
+| outlet_role | mencari resep mode | cadangannya |
+|---|---|---|
+| `served_by_ck` | `served_by_ck` | → `standalone` |
+| selain itu | `standalone` | **tidak ada** |
+
+Central Kitchen Tangerang ber-`outlet_role = 'central_kitchen'`, jadi ia
+mencari resep `standalone`. Menu Bobichan hanya punya resep *"Dilayani CK"*.
+Tidak ketemu, tidak ada cadangan, selesai — tanpa satu pun tanda.
+
+### Cadangannya dibuat simetris
+
+Arah yang sudah ada tidak diubah sedikit pun; yang ditambahkan arah
+sebaliknya. Di antara *"memotong stok menurut satu-satunya resep yang ada"*
+dan *"tidak memotong apa pun"*, yang kedua tidak pernah lebih benar — ia hanya
+lebih sunyi.
+
+**Yang berubah di luar Bobichan, dan disebut terus terang:** outlet standalone
+mana pun yang menunya hanya punya resep `served_by_ck` akan **mulai** memotong
+stok. Hari ini outlet-outlet itu tidak memotong apa pun, jadi arahnya satu —
+dari tidak mencatat menjadi mencatat. Tidak ada pergerakan stok lama yang
+berubah, dan tidak ada yang terhapus.
+
+Mode `production` **tidak** ikut jadi cadangan: ia resep pembuatan barang
+setengah jadi, dan memakainya saat menjual akan memotong bahan mentah untuk
+menu yang sebetulnya menjual barang jadi — dua kali.
+
+- [x] **Resep cadangan dua arah** (`0207`) — penjualan di outlet CK berhenti gagal memotong stok secara sunyi
