@@ -11,31 +11,35 @@ import { loadFaceModels, getFaceDescriptor } from './face-recognition.js';
  * selamanya dalam keadaan terbalik, dan foto presensi dilihat orang lain,
  * bukan oleh yang difoto.
  *
- * ============ PRATINJAUNYA IKUT DIBALIK, BUKAN DIBIARKAN ============
+ * ============ PRATINJAUNYA SENGAJA TIDAK IKUT DIBALIK ============
  *
- *   "saat pengambilan foto, masih mirror, contohnya saat saya menoleh ke kanan
- *    di gambarnya malah sebaliknya"
+ *   "balik pratinjaunya agar saat user menoleh ke kanan pratinjau kameranya
+ *    tidak malah menoleh sebaliknya"
  *
- * Percobaan pertama cuma membalik gambar yang DISIMPAN dan membiarkan
- * pratinjau langsungnya tetap bercermin — meniru aplikasi kamera bawaan HP.
- * Itu keliru untuk layar ini.
+ * Pratinjau langsung dibiarkan apa adanya dari aliran kamera: menoleh ke kanan
+ * -> bayangannya ikut ke kanan, persis seperti bercermin. Itu bukan kelalaian
+ * dan bukan kemalasan — ia satu-satunya cara orang bisa MEMBIDIK. Gerakan yang
+ * berlawanan dengan tangan dan kepala membuat orang mengoreksi ke arah yang
+ * salah, lalu mengoreksi lagi, dan selfie-nya miring.
  *
- * Kamera bawaan dipakai orang yang sedang MEMOTRET; di sini orangnya sedang
- * MEMERIKSA — apakah wajahnya kelihatan, apakah ia menghadap kamera, apakah
- * fotonya layak dijadikan bukti kehadiran. Pratinjau yang berbeda arah dari
- * hasilnya membuat pemeriksaan itu mustahil: yang dilihat sebelum menekan
- * tombol bukan yang tersimpan sesudahnya.
+ * Jadi keduanya memang BERBEDA ARAH, dengan sengaja:
  *
- * Jadi sekarang keduanya mengikuti SATU konstanta di bawah ini. Pratinjau dan
- * hasilnya selalu searah, apa pun nilainya — yang bisa salah tinggal arahnya,
- * dan itu kelihatan dalam sekali lihat.
+ *   pratinjau langsung -> seperti cermin, supaya bisa dibidik
+ *   foto yang disimpan -> apa adanya, supaya bisa dibaca orang lain
  *
- * CARA MEMASTIKAN ARAHNYA, kalau suatu hari ada perangkat yang alirannya
- * memang sudah tidak mencerminkan: watermark ditempel SESUDAH pembalikan, jadi
- * ia selalu terbaca normal dan tidak bisa dipakai sebagai patokan. Yang
- * dilihat adalah tulisan DI DALAM fotonya — tulisan di kaos atau papan nama
- * outlet di belakang. Terbaca terbalik berarti konstanta ini perlu dimatikan,
- * satu baris, dan pratinjaunya ikut lurus dengan sendirinya.
+ * Percobaan sebelumnya menyamakan keduanya dari satu konstanta — kedengarannya
+ * rapi, dan salah: ia memperbaiki konsistensi yang tidak ada yang keluhkan
+ * sambil merusak pembidikan yang dipakai setiap hari.
+ *
+ * Akibat yang harus diketahui, bukan disembunyikan: foto diam yang muncul
+ * sesudah tombol jepret ditekan akan terasa "terbalik" dibanding pratinjaunya,
+ * karena memang itulah yang tersimpan. Pertukarannya disengaja — yang dilihat
+ * orang lain di rekap adalah wajah apa adanya, bukan bayangan cermin.
+ *
+ * CARA MEMASTIKAN ARAH FOTO TERSIMPAN: watermark ditempel SESUDAH pembalikan,
+ * jadi ia selalu terbaca normal dan tidak bisa dipakai patokan. Yang dilihat
+ * adalah tulisan DI DALAM fotonya — tulisan di kaos atau papan nama outlet di
+ * belakang. Terbaca terbalik berarti konstanta di bawah perlu dimatikan.
  */
 const CERMIN_KAMERA_DEPAN = true;
 
@@ -86,10 +90,9 @@ export function openCameraCapture({ getWatermarkText, extractFace = true, requir
     // teks dari kode kita, tapi satu-satunya cara memastikan itu tetap benar
     // setahun lagi adalah tidak pernah menaruhnya di jalur HTML sama sekali.
     confirmBtn.textContent = aksiLabel;
-    // Pratinjau langsung dibalik lewat kelas, dari konstanta yang SAMA dengan
-    // yang membalik hasilnya. Dua saklar terpisah untuk satu arah adalah cara
-    // paling pasti membuat keduanya menyimpang diam-diam.
-    if (CERMIN_KAMERA_DEPAN) video.classList.add('camera-balik');
+    // Pratinjaunya TIDAK disentuh di sini — lihat alasannya di kepala berkas.
+    // Kalau ada yang hendak menambahkan `transform` pada videonya, itu yang
+    // dulu membuat staff menoleh ke kanan dan melihat bayangannya ke kiri.
     let stream;
 
     function cleanup() {

@@ -188,26 +188,34 @@ sabotase(
 );
 
 sabotase(
-  'pratinjau kamera dibiarkan bercermin — yang dilihat sebelum menekan tombol berbeda arah dari yang tersimpan',
+  'pratinjau dibalik lewat JS — staff menoleh ke kanan, bayangannya ke kiri, lalu ia mengoreksi ke arah yang salah',
   CAM,
-  "    if (CERMIN_KAMERA_DEPAN) video.classList.add('camera-balik');",
-  '    /* pratinjau dibiarkan apa adanya */',
+  '    let stream;',
+  "    video.classList.add('camera-balik');\n    let stream;",
   AUDIT
 );
 
 sabotase(
-  'kelas pembalik pratinjau tidak membalik apa pun — aturan gayanya dibuang',
-  CSS,
-  '.camera-modal video.camera-balik { transform: scaleX(-1); }',
-  '.camera-modal video.camera-balik { transform: none; }',
+  'pratinjau dibalik lewat gaya sebaris — jalan yang sama lewat pintu lain',
+  CAM,
+  '    confirmBtn.textContent = aksiLabel;',
+  "    confirmBtn.textContent = aksiLabel;\n    video.style.transform = 'scaleX(-1)';",
   AUDIT
 );
 
 sabotase(
-  'kanvas hasilnya ikut dibalik lewat CSS — fotonya kembali ke semula dan watermarknya terbaca terbalik',
+  'pratinjau dibalik lewat CSS — pembidikan rusak tanpa satu baris JS pun berubah',
   CSS,
-  '.camera-modal video.camera-balik { transform: scaleX(-1); }',
-  '.camera-modal video.camera-balik { transform: scaleX(-1); }\n.camera-modal canvas { transform: scaleX(-1); }',
+  '.camera-modal video,\n.camera-modal canvas {',
+  '.camera-modal video { transform: scaleX(-1); }\n.camera-modal video,\n.camera-modal canvas {',
+  AUDIT
+);
+
+sabotase(
+  'kanvas hasilnya ikut dibalik lewat CSS — fotonya kembali ke bayangan cermin dan watermarknya terbaca terbalik',
+  CSS,
+  '.camera-modal video,\n.camera-modal canvas {',
+  '.camera-modal canvas { transform: scaleX(-1); }\n.camera-modal video,\n.camera-modal canvas {',
   AUDIT
 );
 

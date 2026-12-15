@@ -12128,7 +12128,7 @@ otomatis aktif), "Jual lagi" pada menu yang belum dibatasi tidak boleh malah
 membatasinya, dan pencabutan terakhir ditolak dengan menyebut nama menunya.
 
 Ditambah `tools/audit-satu-saklar-menu.cjs` dan
-`tools/sabotase-satu-saklar-menu.mjs` (18 sabotase, semuanya tertangkap).
+`tools/sabotase-satu-saklar-menu.mjs` (19 sabotase, semuanya tertangkap).
 Auditnya membaca `harga_outlet_aktif` dari **migration terakhir yang
 menulisnya**, bukan dari 0096 — berkas lama itu masih memuat saringan yang
 justru dibuang di sini.
@@ -12580,22 +12580,29 @@ Aliran kamera depan datang sebagai bayangan cermin — tulisan di kaos, papan na
 outlet, dan nomor di belakang orangnya terbaca terbalik. Nyaman saat membidik,
 tapi foto presensi dilihat **orang lain**, bukan oleh yang difoto.
 
-Percobaan pertama cuma membalik gambar yang **disimpan** dan membiarkan
-pratinjau langsungnya tetap bercermin, meniru aplikasi kamera bawaan HP. Itu
-keliru untuk layar ini:
+Yang dibalik **hanya gambar yang disimpan**. Pratinjau langsungnya dibiarkan
+seperti cermin — menoleh ke kanan, bayangannya ikut ke kanan.
 
-> "saat pengambilan foto, masih mirror, contohnya saat saya menoleh ke kanan di
-> gambarnya malah sebaliknya"
+Di antaranya sempat dicoba menyamakan keduanya dari satu konstanta, dengan
+alasan yang terdengar rapi: "yang dilihat = yang tersimpan". Itu salah, dan
+koreksinya datang dalam satu kalimat:
 
-Kamera bawaan dipakai orang yang sedang **memotret**; di sini orangnya sedang
-**memeriksa** — apakah wajahnya kelihatan, apakah ia menghadap kamera, apakah
-fotonya layak jadi bukti kehadiran. Pratinjau yang berbeda arah dari hasilnya
-membuat pemeriksaan itu mustahil: yang dilihat sebelum menekan tombol bukan
-yang tersimpan sesudahnya.
+> "balik pratinjaunya agar saat user menoleh ke kanan pratinjau kameranya tidak
+> malah menoleh sebaliknya"
 
-Keduanya kini mengikuti **satu** konstanta, jadi pratinjau dan hasilnya selalu
-searah. Yang bisa salah tinggal arahnya — dan itu kelihatan dalam sekali
-lihat.
+Pratinjau yang bergerak berlawanan dengan kepala dan tangan membuat orang
+mengoreksi ke arah yang salah, lalu mengoreksi lagi — dan selfie-nya miring.
+Pembidikan dipakai setiap hari; konsistensi arah tadi tidak pernah dikeluhkan
+siapa pun. Jadi keduanya memang berbeda arah, dengan sengaja:
+
+| | arahnya | sebabnya |
+|---|---|---|
+| pratinjau langsung | seperti cermin | supaya bisa dibidik |
+| foto yang disimpan | apa adanya | supaya bisa dibaca orang lain |
+
+Akibatnya disebut terus terang, bukan disembunyikan: foto diam yang muncul
+sesudah tombol jepret ditekan akan terasa terbalik dibanding pratinjaunya,
+karena memang itulah yang tersimpan.
 
 Dua hal yang menentukan di sini, dan keduanya dijaga audit:
 
@@ -12635,4 +12642,4 @@ yang berbeda dari tombol Kembali.
 
 - [x] **Presensi satu ketukan** — tombol aksi membuka kamera, konfirmasinya bernama aksinya sendiri
 - [x] **Kartu presensi baru** — jam besar yang hidup, lokasi hasil deteksi, dua tombol aksi
-- [x] **Selfie tidak tercermin** — pratinjau & hasilnya searah dari satu konstanta; descriptor tetap dari frame mentah, watermark tetap terbaca
+- [x] **Selfie tidak tercermin** — hanya gambar yang disimpan; pratinjau tetap seperti cermin supaya bisa dibidik, descriptor tetap dari frame mentah

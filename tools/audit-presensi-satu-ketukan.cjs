@@ -111,37 +111,43 @@ if (isiCam) {
     salah(`${relCam}: konstanta \`CERMIN_KAMERA_DEPAN\` hilang — tidak ada lagi satu tempat untuk membalikkan keputusan ini kalau ada perangkat yang alirannya memang tidak mencerminkan.`);
   }
 
-  // ============ PRATINJAU DAN HASIL HARUS SEARAH ============
+  // ============ PRATINJAUNYA JUSTRU TIDAK BOLEH DIBALIK ============
   //
-  //   "saat pengambilan foto, masih mirror ... saat saya menoleh ke kanan di
-  //    gambarnya malah sebaliknya"
+  //   "balik pratinjaunya agar saat user menoleh ke kanan pratinjau kameranya
+  //    tidak malah menoleh sebaliknya"
   //
-  // Pratinjau yang berbeda arah dari hasilnya membuat layar ini kehilangan
-  // satu-satunya gunanya: orangnya tidak sedang memotret, ia sedang MEMERIKSA
-  // apakah fotonya layak jadi bukti kehadiran. Keduanya karena itu dipasang
-  // dari konstanta yang sama — dua saklar terpisah akan menyimpang diam-diam.
-  if (!/if \(CERMIN_KAMERA_DEPAN\) video\.classList\.add\('camera-balik'\)/.test(cam)) {
+  // Pernah dicoba menyamakan arah pratinjau dengan arah hasilnya, dengan
+  // alasan yang terdengar rapi ("yang dilihat = yang tersimpan"). Hasilnya:
+  // staff menoleh ke kanan, bayangannya ke kiri, lalu ia mengoreksi ke arah
+  // yang salah. Pembidikan dipakai setiap hari; konsistensi arah itu tidak
+  // pernah dikeluhkan siapa pun.
+  //
+  // Jadi yang dijaga di sini: pratinjaunya DIBIARKAN seperti aliran kameranya.
+  if (/video\.classList\.add\(/.test(cam) || /video\.style\.transform/.test(cam)) {
     salah(
-      `${relCam}: pratinjau kamera tidak lagi dibalik mengikuti \`CERMIN_KAMERA_DEPAN\`. Yang dilihat orangnya sebelum ` +
-        'menekan tombol jadi berbeda arah dari yang tersimpan sesudahnya — dan ia tidak punya cara tahu yang mana yang benar.'
+      `${relCam}: pratinjau kamera dibalik lagi. Menoleh ke kanan lalu melihat bayangan menoleh ke kiri membuat orang ` +
+        'mengoreksi ke arah yang salah — dan selfie presensinya miring. Pembalikan hanya berlaku pada gambar yang DISIMPAN.'
     );
   }
 }
 
 // ---------------------------------------------------------------
-// 1b. Gayanya: pratinjau dibalik, kanvas hasilnya TIDAK.
+// 1b. Gayanya: tidak ada pembalikan di <video> maupun di kanvas.
 // ---------------------------------------------------------------
 const relCss = 'css/styles.css';
 const isiCss = baca(relCss);
 if (isiCss) {
-  if (!/\.camera-modal video\.camera-balik \{ transform: scaleX\(-1\); \}/.test(isiCss)) {
-    salah(`${relCss}: aturan \`.camera-modal video.camera-balik\` hilang — kelasnya dipasang di JS tapi tidak membalik apa pun, jadi pratinjaunya kembali berbeda arah dari hasilnya.`);
-  }
-  // Kanvas hasilnya sudah dibalik saat digambar. Membaliknya lagi lewat CSS
-  // mengembalikannya ke keadaan semula — sambil membuat watermarknya, yang
-  // sengaja ditempel sesudah pembalikan, ikut terbaca terbalik.
-  if (/\.camera-modal canvas[^{]*\{[^}]*scaleX\(-1\)/.test(isiCss)) {
-    salah(`${relCss}: kanvas hasil foto ikut dibalik lewat CSS. Gambarnya sudah dibalik saat digambar, jadi ini mengembalikannya ke keadaan semula — dan watermarknya ikut terbaca terbalik.`);
+  // Komentarnya dibuang dulu: aturan ini DIJELASKAN di sana ("TIDAK ADA
+  // scaleX(-1) di sini, dan itu disengaja"), dan audit yang membaca komentar
+  // akan menuduh berkas yang justru benar.
+  const cssKode = isiCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const blokKamera = cssKode.slice(cssKode.indexOf('.camera-overlay'), cssKode.indexOf('.selfie-preview'));
+  if (/scaleX\(-1\)/.test(blokKamera)) {
+    salah(
+      `${relCss}: ada \`scaleX(-1)\` di gaya modal kamera. Pada \`video\` ia membalik pratinjau dan merusak pembidikan; ` +
+        'pada `canvas` ia mengembalikan foto ke bayangan cermin sambil membuat watermarknya terbaca terbalik. ' +
+        'Pembalikannya dikerjakan sekali saja, saat kanvasnya digambar.'
+    );
   }
 }
 
