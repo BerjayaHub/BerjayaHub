@@ -11,35 +11,35 @@ import { loadFaceModels, getFaceDescriptor } from './face-recognition.js';
  * selamanya dalam keadaan terbalik, dan foto presensi dilihat orang lain,
  * bukan oleh yang difoto.
  *
- * ============ PRATINJAUNYA SENGAJA TIDAK IKUT DIBALIK ============
+ * ============ PRATINJAU DAN HASIL HARUS SEARAH ============
  *
- *   "balik pratinjaunya agar saat user menoleh ke kanan pratinjau kameranya
- *    tidak malah menoleh sebaliknya"
+ *   "saat foto sudah diambil dan ter foto memang benar arahnya, tapi saat foto
+ *    belum diambil user masih tolah toleh ini terbalik arahnya, jadi user
+ *    kadang kebingungan mengambil posisi foto selfie"
  *
- * Pratinjau langsung dibiarkan apa adanya dari aliran kamera: menoleh ke kanan
- * -> bayangannya ikut ke kanan, persis seperti bercermin. Itu bukan kelalaian
- * dan bukan kemalasan — ia satu-satunya cara orang bisa MEMBIDIK. Gerakan yang
- * berlawanan dengan tangan dan kepala membuat orang mengoreksi ke arah yang
- * salah, lalu mengoreksi lagi, dan selfie-nya miring.
+ * Aliran kamera depan di perangkat ini datang APA ADANYA (tidak mencerminkan):
+ * menoleh ke kiri -> bayangan di layar bergerak ke kanan. Membidik dengan itu
+ * mustahil — tangan dan kepala dikoreksi ke arah yang salah, lalu dikoreksi
+ * lagi.
  *
- * Jadi keduanya memang BERBEDA ARAH, dengan sengaja:
+ * Jadi pembalikan yang sama dipakai DUA KALI, dari satu konstanta: pada
+ * pratinjau langsung, dan pada kanvas yang disimpan. Keduanya searah.
  *
- *   pratinjau langsung -> seperti cermin, supaya bisa dibidik
- *   foto yang disimpan -> apa adanya, supaya bisa dibaca orang lain
+ * ============ KENAPA LEWAT `style`, BUKAN BERKAS CSS ============
  *
- * Percobaan sebelumnya menyamakan keduanya dari satu konstanta — kedengarannya
- * rapi, dan salah: ia memperbaiki konsistensi yang tidak ada yang keluhkan
- * sambil merusak pembidikan yang dipakai setiap hari.
+ * Pernah ditaruh sebagai aturan di `styles.css`, dan selama dua putaran
+ * perbaikan ia TIDAK PERNAH SAMPAI ke HP yang dipakai: modul JS-nya terbarui,
+ * `styles.css`-nya masih versi lama dari cache browser (berkasnya dimuat tanpa
+ * penanda versi). Gejalanya persis seperti perbaikan yang tidak berfungsi —
+ * padahal kodenya benar dan tidak pernah dijalankan.
  *
- * Akibat yang harus diketahui, bukan disembunyikan: foto diam yang muncul
- * sesudah tombol jepret ditekan akan terasa "terbalik" dibanding pratinjaunya,
- * karena memang itulah yang tersimpan. Pertukarannya disengaja — yang dilihat
- * orang lain di rekap adalah wajah apa adanya, bukan bayangan cermin.
+ * Satu baris di sini menempel pada modul yang sama dengan logika kameranya,
+ * jadi ia tidak bisa tertinggal sendirian lagi.
  *
  * CARA MEMASTIKAN ARAH FOTO TERSIMPAN: watermark ditempel SESUDAH pembalikan,
  * jadi ia selalu terbaca normal dan tidak bisa dipakai patokan. Yang dilihat
  * adalah tulisan DI DALAM fotonya — tulisan di kaos atau papan nama outlet di
- * belakang. Terbaca terbalik berarti konstanta di bawah perlu dimatikan.
+ * belakang.
  */
 const CERMIN_KAMERA_DEPAN = true;
 
@@ -90,9 +90,10 @@ export function openCameraCapture({ getWatermarkText, extractFace = true, requir
     // teks dari kode kita, tapi satu-satunya cara memastikan itu tetap benar
     // setahun lagi adalah tidak pernah menaruhnya di jalur HTML sama sekali.
     confirmBtn.textContent = aksiLabel;
-    // Pratinjaunya TIDAK disentuh di sini — lihat alasannya di kepala berkas.
-    // Kalau ada yang hendak menambahkan `transform` pada videonya, itu yang
-    // dulu membuat staff menoleh ke kanan dan melihat bayangannya ke kiri.
+    // Pratinjau langsung dibalik dari konstanta YANG SAMA dengan yang membalik
+    // hasilnya, dan lewat `style` supaya tidak bisa tertinggal di cache CSS —
+    // lihat alasan lengkapnya di kepala berkas.
+    if (CERMIN_KAMERA_DEPAN) video.style.transform = 'scaleX(-1)';
     let stream;
 
     function cleanup() {

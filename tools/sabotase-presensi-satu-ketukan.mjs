@@ -188,23 +188,23 @@ sabotase(
 );
 
 sabotase(
-  'pratinjau dibalik lewat JS — staff menoleh ke kanan, bayangannya ke kiri, lalu ia mengoreksi ke arah yang salah',
+  'pratinjau dibiarkan apa adanya — user menoleh ke kiri, bayangannya ke kanan, dan ia baru tahu hasilnya sesudah difoto',
   CAM,
-  '    let stream;',
-  "    video.classList.add('camera-balik');\n    let stream;",
+  "    if (CERMIN_KAMERA_DEPAN) video.style.transform = 'scaleX(-1)';",
+  '    /* pratinjau dibiarkan */',
   AUDIT
 );
 
 sabotase(
-  'pratinjau dibalik lewat gaya sebaris — jalan yang sama lewat pintu lain',
+  'pratinjau dilepas dari konstantanya — pratinjau & hasilnya bisa menyimpang arah',
   CAM,
-  '    confirmBtn.textContent = aksiLabel;',
-  "    confirmBtn.textContent = aksiLabel;\n    video.style.transform = 'scaleX(-1)';",
+  "    if (CERMIN_KAMERA_DEPAN) video.style.transform = 'scaleX(-1)';",
+  "    video.style.transform = 'none';",
   AUDIT
 );
 
 sabotase(
-  'pratinjau dibalik lewat CSS — pembidikan rusak tanpa satu baris JS pun berubah',
+  'pembalikan pratinjau dipindah ke berkas CSS — tempat ia pernah tertinggal di cache selama dua putaran perbaikan',
   CSS,
   '.camera-modal video,\n.camera-modal canvas {',
   '.camera-modal video { transform: scaleX(-1); }\n.camera-modal video,\n.camera-modal canvas {',

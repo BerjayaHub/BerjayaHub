@@ -111,28 +111,28 @@ if (isiCam) {
     salah(`${relCam}: konstanta \`CERMIN_KAMERA_DEPAN\` hilang — tidak ada lagi satu tempat untuk membalikkan keputusan ini kalau ada perangkat yang alirannya memang tidak mencerminkan.`);
   }
 
-  // ============ PRATINJAUNYA JUSTRU TIDAK BOLEH DIBALIK ============
+  // ============ PRATINJAU SEARAH DENGAN HASILNYA, DARI SATU KONSTANTA ======
   //
-  //   "balik pratinjaunya agar saat user menoleh ke kanan pratinjau kameranya
-  //    tidak malah menoleh sebaliknya"
+  //   "saat foto belum diambil user masih tolah toleh ini terbalik arahnya,
+  //    jadi user kadang kebingungan mengambil posisi foto selfie"
   //
-  // Pernah dicoba menyamakan arah pratinjau dengan arah hasilnya, dengan
-  // alasan yang terdengar rapi ("yang dilihat = yang tersimpan"). Hasilnya:
-  // staff menoleh ke kanan, bayangannya ke kiri, lalu ia mengoreksi ke arah
-  // yang salah. Pembidikan dipakai setiap hari; konsistensi arah itu tidak
-  // pernah dikeluhkan siapa pun.
-  //
-  // Jadi yang dijaga di sini: pratinjaunya DIBIARKAN seperti aliran kameranya.
-  if (/video\.classList\.add\(/.test(cam) || /video\.style\.transform/.test(cam)) {
+  // Dan ia dipasang lewat `style`, BUKAN lewat aturan di styles.css: di sana
+  // ia pernah tidak sampai ke HP selama dua putaran perbaikan karena berkas
+  // CSS-nya dimuat tanpa penanda versi dan masih tertinggal di cache. Gejala
+  // kegagalannya adalah perbaikan yang terlihat tidak berfungsi — padahal
+  // kodenya benar dan tidak pernah dijalankan.
+  if (!/if \(CERMIN_KAMERA_DEPAN\) video\.style\.transform = 'scaleX\(-1\)'/.test(cam)) {
     salah(
-      `${relCam}: pratinjau kamera dibalik lagi. Menoleh ke kanan lalu melihat bayangan menoleh ke kiri membuat orang ` +
-        'mengoreksi ke arah yang salah — dan selfie presensinya miring. Pembalikan hanya berlaku pada gambar yang DISIMPAN.'
+      `${relCam}: pratinjau kamera tidak lagi dibalik dari \`CERMIN_KAMERA_DEPAN\` lewat \`video.style\`. Orangnya ` +
+        'menoleh ke kiri dan melihat bayangannya ke kanan, lalu mengoreksi ke arah yang salah — dan baru tahu hasilnya ' +
+        'sesudah fotonya terlanjur diambil.'
     );
   }
 }
 
 // ---------------------------------------------------------------
-// 1b. Gayanya: tidak ada pembalikan di <video> maupun di kanvas.
+// 1b. Pembalikannya TIDAK boleh pindah ke berkas CSS, dan kanvas
+//     hasilnya tidak boleh dibalik dua kali.
 // ---------------------------------------------------------------
 const relCss = 'css/styles.css';
 const isiCss = baca(relCss);
@@ -144,9 +144,10 @@ if (isiCss) {
   const blokKamera = cssKode.slice(cssKode.indexOf('.camera-overlay'), cssKode.indexOf('.selfie-preview'));
   if (/scaleX\(-1\)/.test(blokKamera)) {
     salah(
-      `${relCss}: ada \`scaleX(-1)\` di gaya modal kamera. Pada \`video\` ia membalik pratinjau dan merusak pembidikan; ` +
-        'pada `canvas` ia mengembalikan foto ke bayangan cermin sambil membuat watermarknya terbaca terbalik. ' +
-        'Pembalikannya dikerjakan sekali saja, saat kanvasnya digambar.'
+      `${relCss}: pembalikan kamera kembali ditaruh di berkas CSS. Di sinilah ia pernah hilang: \`styles.css\` dimuat ` +
+        'tanpa penanda versi, jadi HP yang modul JS-nya sudah terbarui masih memakai gaya lama — perbaikan yang terlihat ' +
+        'tidak berfungsi padahal tidak pernah dijalankan. Pada `canvas` ia lebih buruk lagi: fotonya kembali jadi ' +
+        'bayangan cermin dan watermarknya terbaca terbalik.'
     );
   }
 }

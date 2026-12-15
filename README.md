@@ -12574,37 +12574,19 @@ Baris aksinya tidak pernah memuat tiga tombol. Sedang istirahat → satu tombol
 **Absen Pulang** berdampingan. Aturan `0138` tidak dilonggarkan: saat istirahat
 berjalan, Clock Out **disembunyikan**, bukan sekadar dinonaktifkan.
 
-### Selfie tidak lagi tercermin
+### Selfie: pratinjau dan hasilnya harus searah
 
-Aliran kamera depan datang sebagai bayangan cermin — tulisan di kaos, papan nama
-outlet, dan nomor di belakang orangnya terbaca terbalik. Nyaman saat membidik,
-tapi foto presensi dilihat **orang lain**, bukan oleh yang difoto.
+Aliran kamera depan di perangkat yang dipakai datang **apa adanya** — menoleh
+ke kiri, bayangan di layar bergerak ke kanan. Membidik dengan itu mustahil:
 
-Yang dibalik **hanya gambar yang disimpan**. Pratinjau langsungnya dibiarkan
-seperti cermin — menoleh ke kanan, bayangannya ikut ke kanan.
+> "saat foto belum diambil user masih tolah toleh ini terbalik arahnya, jadi
+> user kadang kebingungan mengambil posisi foto selfie"
 
-Di antaranya sempat dicoba menyamakan keduanya dari satu konstanta, dengan
-alasan yang terdengar rapi: "yang dilihat = yang tersimpan". Itu salah, dan
-koreksinya datang dalam satu kalimat:
+Jadi pembalikan yang sama dipakai **dua kali**, dari satu konstanta
+(`CERMIN_KAMERA_DEPAN`): pada pratinjau langsung, dan pada kanvas yang
+disimpan. Yang dilihat sebelum menekan tombol = yang tersimpan sesudahnya.
 
-> "balik pratinjaunya agar saat user menoleh ke kanan pratinjau kameranya tidak
-> malah menoleh sebaliknya"
-
-Pratinjau yang bergerak berlawanan dengan kepala dan tangan membuat orang
-mengoreksi ke arah yang salah, lalu mengoreksi lagi — dan selfie-nya miring.
-Pembidikan dipakai setiap hari; konsistensi arah tadi tidak pernah dikeluhkan
-siapa pun. Jadi keduanya memang berbeda arah, dengan sengaja:
-
-| | arahnya | sebabnya |
-|---|---|---|
-| pratinjau langsung | seperti cermin | supaya bisa dibidik |
-| foto yang disimpan | apa adanya | supaya bisa dibaca orang lain |
-
-Akibatnya disebut terus terang, bukan disembunyikan: foto diam yang muncul
-sesudah tombol jepret ditekan akan terasa terbalik dibanding pratinjaunya,
-karena memang itulah yang tersimpan.
-
-Dua hal yang menentukan di sini, dan keduanya dijaga audit:
+Dua hal yang menentukan, dan keduanya dijaga audit:
 
 1. **Descriptor wajah diambil dari frame MENTAH**, sebelum pembalikan. Setiap
    wajah yang sudah terdaftar di sistem ini direkam dari frame mentah;
@@ -12615,12 +12597,22 @@ Dua hal yang menentukan di sini, dan keduanya dijaga audit:
    outlet di foto jadi tidak terbaca — dan justru itu bagian foto yang dibaca
    orang saat ada sengketa.
 
-Kalau suatu hari ada perangkat yang alirannya memang sudah tidak mencerminkan:
-watermark ditempel sesudah pembalikan, jadi ia **selalu** terbaca normal dan
-tidak bisa dipakai sebagai patokan. Yang diperiksa adalah tulisan **di dalam**
-fotonya — tulisan di kaos, atau papan nama outlet di belakang. Terbaca terbalik
-berarti `CERMIN_KAMERA_DEPAN` di `camera-capture.js` perlu dimatikan, satu
-baris, dan pratinjaunya ikut lurus dengan sendirinya.
+### Berkas CSS yang tertinggal di cache
+
+Perbaikan pratinjaunya butuh **tiga putaran**, dan dua di antaranya terbuang
+bukan karena kodenya salah. Pembalikannya semula ditaruh sebagai aturan di
+`styles.css` — dan tidak pernah sampai ke HP yang dipakai menguji: modul JS-nya
+terbarui setiap kali, `styles.css`-nya masih versi lama dari cache browser,
+karena ia dimuat tanpa penanda versi.
+
+Gejalanya adalah bentuk kegagalan yang paling membingungkan di repo ini:
+perbaikan yang **terlihat tidak berfungsi**, padahal kodenya benar dan tidak
+pernah dijalankan. Laporan "masih terbalik" lalu dibaca sebagai "arahnya salah"
+— dan putaran berikutnya membalikkan arah yang sebenarnya sudah benar.
+
+Sekarang pratinjaunya dibalik lewat `video.style`, menempel pada modul yang
+sama dengan logika kameranya, jadi ia tidak bisa tertinggal sendirian lagi.
+Auditnya **menolak** pembalikan kamera yang kembali ditaruh di berkas CSS.
 
 ### Verifikasinya
 
@@ -12642,4 +12634,4 @@ yang berbeda dari tombol Kembali.
 
 - [x] **Presensi satu ketukan** — tombol aksi membuka kamera, konfirmasinya bernama aksinya sendiri
 - [x] **Kartu presensi baru** — jam besar yang hidup, lokasi hasil deteksi, dua tombol aksi
-- [x] **Selfie tidak tercermin** — hanya gambar yang disimpan; pratinjau tetap seperti cermin supaya bisa dibidik, descriptor tetap dari frame mentah
+- [x] **Selfie tidak tercermin** — pratinjau & hasilnya searah dari satu konstanta, dipasang lewat JS supaya tidak tertinggal di cache CSS
