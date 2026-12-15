@@ -17,7 +17,8 @@
 // semuanya bisa dibaca dan sebagian bisa diubah, dari mana saja.
 //
 // Fungsi ini memindahkan kredensial itu ke server. Yang sampai ke browser
-// tinggal alamat fungsi ini dan tiga kata kerja.
+// tinggal alamat fungsi ini dan beberapa kata kerja yang sempit:
+// menu, stok, catat, batal, laporan — semuanya terkunci pada satu outlet.
 //
 // =========================================================
 // KENAPA LOGIN, BUKAN SERVICE ROLE
@@ -226,6 +227,72 @@ Deno.serve(async (req) => {
       const stok: Record<string, number> = {};
       for (const r of rows) stok[r.product_id] = (stok[r.product_id] ?? 0) + Number(r.qty_delta);
       return json({ stok });
+    }
+
+    // -----------------------------------------------------
+    // MENU — daftar menu + harga kanalnya, untuk layar kasir.
+    //
+    // Hanya produk ber-`tampil_pos` yang sudah punya harga berlaku. Aturan
+    // harganya (kanal dulu, lalu jatuh ke harga dasar) dikerjakan `menu_pos`
+    // di database — bukan disalin ke POS, supaya tidak ada dua tempat yang
+    // harus selalu sepakat soal harga mana yang berlaku.
+    // -----------------------------------------------------
+    if (aksi === 'menu') {
+      const tanggal = String(b.tanggal ?? '');
+      const kanal = b.kanal == null ? null : String(b.kanal);
+      const menu = await rpc('menu_pos', {
+        p_outlet: POS_OUTLET_ID,
+        p_kanal: kanal,
+        p_tanggal: TANGGAL.test(tanggal) ? tanggal : null
+      });
+      // Kanal ikut dikirim supaya tombol jenis order di kasir memakai nama dan
+      // urutan yang diatur admin — bukan daftar yang dipatok di dalam POS dan
+      // menyimpang diam-diam begitu ada kanal baru.
+      const kanalAktif = await pilih(
+        `sales_channels?business_unit_id=eq.${POS_BU_ID}&aktif=is.true&select=kode,nama,komisi_percent,urutan&order=urutan.asc,nama.asc`
+      );
+      return json({ menu, kanal: kanalAktif });
+    }
+
+    // -----------------------------------------------------
+    // LAPORAN — rekap satu tanggal di outlet ini.
+    // -----------------------------------------------------
+    if (aksi === 'laporan') {
+      const tanggal = String(b.tanggal ?? '');
+      if (!TANGGAL.test(tanggal)) return json({ error: 'Tanggal tidak sah.' }, 400);
+
+      const rows = (await pilih(
+        `sales?outlet_id=eq.${POS_OUTLET_ID}&sale_date=eq.${tanggal}` +
+          `&select=qty,unit_price,revenue,revenue_bersih,komisi_percent,products!product_id(name),sales_channels!channel_id(nama)`
+      )) as Array<{
+        qty: string;
+        unit_price: string;
+        revenue: string;
+        revenue_bersih: string;
+        products?: { name?: string } | null;
+        sales_channels?: { nama?: string } | null;
+      }>;
+
+      // Digabungkan per (menu, kanal), bukan per baris: kasir membaca rekap
+      // untuk tahu "hari ini terjual berapa", bukan untuk menelusuri setiap
+      // transaksi — itu urusan Admin Portal.
+      const peta = new Map<string, { nama: string; kanal: string; qty: number; kotor: number; bersih: number }>();
+      for (const r of rows) {
+        const nama = r.products?.name ?? '(menu terhapus)';
+        const kanal = r.sales_channels?.nama ?? 'Tanpa kanal';
+        const k = `${nama}||${kanal}`;
+        const a = peta.get(k) ?? { nama, kanal, qty: 0, kotor: 0, bersih: 0 };
+        a.qty += Number(r.qty);
+        a.kotor += Number(r.revenue ?? 0);
+        a.bersih += Number(r.revenue_bersih ?? r.revenue ?? 0);
+        peta.set(k, a);
+      }
+      const baris = [...peta.values()].sort((x, y) => x.nama.localeCompare(y.nama));
+      return json({
+        baris,
+        total_kotor: baris.reduce((a, r) => a + r.kotor, 0),
+        total_bersih: baris.reduce((a, r) => a + r.bersih, 0)
+      });
     }
 
     // -----------------------------------------------------

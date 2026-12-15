@@ -187,10 +187,13 @@ if (svc) {
   // `listProducts` DIPAKAI BELASAN LAYAR. Kolom baru yang belum ada di
   // database akan membuat PostgREST menolak seluruh permintaan — dan yang mati
   // bukan satu kolom melainkan hampir seluruh aplikasi.
-  if (!/return await ambil\(`\$\{KOLOM\}, sku`\);/.test(kode)) {
+  // Kolom lain boleh menumpang di belakang `sku` — `tampil_pos` (0205)
+  // memakai pengaman jalan-mundur yang sama. Yang dijaga tetap: `sku` ikut
+  // diminta, dan kegagalannya punya jalan mundur.
+  if (!/return await ambil\(`\$\{KOLOM\}, sku[^`]*`\);/.test(kode)) {
     salah('product.service.js: `sku` tidak diminta — kolomnya ada di database tapi tidak pernah sampai ke layar.');
   }
-  if (!/if \(!\/\\bsku\\b\/\.test\(String\(e\?\.message \?\? ''\)\)\) throw e;/.test(kode)) {
+  if (!/if \(!\/\\b\(?sku[^)]*\)?\\b\/\.test\(String\(e\?\.message \?\? ''\)\)\) throw e;/.test(kode)) {
     salah(
       'product.service.js: tidak ada jalan mundur saat `sku` belum ada, atau galat lain ikut ditelan. `listProducts` ' +
         'dipakai Master Produk, Bahan, Order, Pengiriman, Menu, dan rekap waste — satu kolom yang belum ada akan ' +

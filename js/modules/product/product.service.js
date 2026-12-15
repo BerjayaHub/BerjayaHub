@@ -68,7 +68,7 @@ export async function listProducts(businessUnitId) {
     );
 
   try {
-    return await ambil(`${KOLOM}, sku`);
+    return await ambil(`${KOLOM}, sku, tampil_pos`);
   } catch (e) {
     // KOLOM BARU TIDAK BOLEH MENYANDERA SELURUH APLIKASI.
     //
@@ -80,7 +80,10 @@ export async function listProducts(businessUnitId) {
     //
     // Galat yang TIDAK menyebut `sku` dilempar apa adanya: masalah izin atau
     // jaringan tidak boleh menyamar jadi "migrationnya belum dijalankan".
-    if (!/\bsku\b/.test(String(e?.message ?? ''))) throw e;
+    // `tampil_pos` (0205) menumpang pengaman yang sama: BU yang belum
+    // menjalankannya tetap mendapat seluruh daftar produknya, cuma tanpa
+    // penanda POS-nya.
+    if (!/\b(sku|tampil_pos)\b/.test(String(e?.message ?? ''))) throw e;
     return await ambil(KOLOM);
   }
 }
@@ -114,7 +117,11 @@ export async function updateProduct(id, p) {
       purchase_qty: p.purchase_qty ?? null,
       purchase_price: p.purchase_price ?? null,
       sale_price: p.sale_price ?? null,
-      is_active: p.is_active
+      is_active: p.is_active,
+      // Hanya dikirim kalau pemanggilnya memang mengurusnya: layar lain yang
+      // memakai `updateProduct` tidak boleh diam-diam mematikan penanda POS
+      // hanya karena ia tidak tahu kolom itu ada.
+      ...(p.tampil_pos === undefined ? {} : { tampil_pos: !!p.tampil_pos })
     })
     .eq('id', id)
     .select('id');

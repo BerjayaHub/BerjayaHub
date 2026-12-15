@@ -12858,3 +12858,135 @@ Versi pertama auditnya ditembus sabotase yang membuang saringan outlet dari
 Penjaga yang dihitung di tempat yang salah sama saja dengan tidak ada.
 
 - [x] **Edge Function `pos-bobichan`** — kredensial pindah ke server, tiga kata kerja, satu outlet
+
+---
+
+## POS Bobichan berhenti punya database sendiri (`0205`)
+
+> "sekarang berarti untuk menentukan mana yang dijual di bobichan juga harus
+> lewat berjaya hub, memang ada beberapa menu CK tidak harus ditampilkan di POS
+> bobichan seperti tumpeng, dll"
+
+### Menu mana yang tampil — dan dua jalan yang ditolak
+
+**Outlet terpisah untuk Bobichan** ditolak karena stok & opname-nya memang satu
+tempat dengan CK Tangerang. Memisahkan outlet berarti memaksa orang membuat
+kiriman harian untuk barang yang tidak pernah berpindah rak.
+
+**`menu_outlet_aktif`** (`0201`) juga tidak cocok: ia menjawab *"menu ini dijual
+di outlet mana"*. Tumpeng memang dijual di CK; yang tidak benar cuma
+menampilkannya di layar kasir Bobichan. Memakainya untuk menyembunyikan tumpeng
+akan membuat penjualan tumpeng di CK ikut **ditolak** — menukar satu kebingungan
+dengan satu kebuntuan.
+
+Jadi yang ditambahkan adalah pertanyaan yang memang berbeda: `products.tampil_pos`
+— sifat produk terhadap **sebuah layar**, bukan terhadap outlet. Bawaannya
+`false`, karena bawaan `true` akan membuat seluruh produk BU (termasuk bahan
+mentah, bumbu, dan kemasan) muncul di layar kasir pada menit migration-nya
+jalan. Layar kosong berketerangan adalah keadaan salah yang **terlihat**;
+daftar penuh bahan mentah adalah keadaan salah yang terlihat benar.
+
+Dicentang di Admin Portal → Master Produk, dengan kalimat yang menyebutkan apa
+yang **bukan** dilakukannya.
+
+### `menu_pos()` — satu aturan harga, bukan dua
+
+Harga yang berlaku menuntut kanal + tanggal + jatuh-ke-harga-dasar. Menyalin
+aturan itu ke dalam POS berarti dua tempat yang harus selalu sepakat, dan yang
+satu akan menyimpang pada hari harga kanalnya pertama kali diisi. Jadi POS
+memanggil satu RPC dan menerima daftar jadi.
+
+Menu tanpa resep **tetap dikembalikan**, dengan penandanya: menyembunyikannya
+membuat menu yang resepnya belum dibuat lenyap dari kasir tanpa sebab yang
+terlihat.
+
+### Yang berubah di layar kasir
+
+Urutannya sekarang mengikuti urutan kerja kasir: **tanggal → jenis order →
+pilih menu → rekap → simpan → laporan**. Jenis order diurutkan GoFood,
+GrabFood, ShopeeFood, Dine In — urutan ramainya, bukan abjad.
+
+### Sisa porsi ada di tombol menunya sendiri (`0206`)
+
+Percobaan pertama memindahkan daftar bahan ke dalam kartu Pilih Menu sebagai
+lipatan. Itu memperpendek jaraknya, tapi tidak mengubah pekerjaannya — kasir
+tetap harus menerjemahkan *"BAHAN AYAM KECOMBRANG = 3"* jadi *"Ayam
+Kecombrang masih bisa dijual 3 porsi"*. Terjemahan itu mudah selama satu menu
+memakai satu bahan, dan berhenti mudah pada menu pertama yang memakai dua.
+
+Jadi daftar bahannya **dihapus**, dan angkanya pindah ke dalam tombol menunya:
+
+```
+AYAM KECOMBRANG
+Rp 32.000     sisa 12
+  −    2    +
+```
+
+Angkanya bukan "stok bahan utama" melainkan **porsi yang masih bisa dibuat**:
+`min` atas seluruh bahan dari `stok × yield ÷ takaran`. Menu berbahan dua
+dibatasi oleh yang paling tipis, dan menyebut salah satunya "utama" berarti
+memilih angka yang bisa saja bukan yang membatasi — persis pada hari bahan
+satunya habis. Untuk resep satu bahan (seluruh menu Bobichan hari ini),
+hasilnya sama persis dengan stok bahannya.
+
+**Tidak ada menu yang disembunyikan atau dikunci.** Sisa 0 atau minus hanya
+mengubah warna penandanya. Stok di sistem adalah catatan, bukan kenyataan —
+selisih opname, barang yang baru datang tapi belum diinput, dan resep yang
+belum diperbarui semuanya membuat angka itu bisa lebih kecil daripada isi
+kulkas. Mengunci penjualan berdasarkan angka itu berarti menolak pembeli yang
+sedang berdiri di depan kasir karena sebaris data yang belum sempat
+dibetulkan. Angkanya diberikan supaya kasir bisa memutuskan; keputusannya
+tetap miliknya.
+
+Resep yang **belum ada** menghasilkan `null`, bukan `0`, dan tampil sebagai
+`stok —`. Nol berarti "habis", dan itu kebohongan tentang menu yang stoknya
+memang tidak pernah dihitung.
+
+`BOBICHAN_STOCK_ITEMS` — daftar tujuh bahan yang dipatok tangan di dalam kode
+— ikut dihapus. Daftar semacam itu selalu tertinggal: bahan kedelapan yang
+ditambahkan admin tidak akan pernah muncul, dan tidak ada apa pun yang memberi
+tahu.
+
+Mengganti jenis order **memuat ulang menunya**, karena harga tiap kanal berbeda
+— tanpa itu layar kasir menampilkan harga dine-in untuk pesanan GoFood.
+
+### Satu tempat penyimpanan, bukan dua
+
+Yang paling penting dan paling tidak terlihat: `submitSales` tidak lagi menulis
+ke database Bobichan lebih dulu. Dulu order disimpan di sana, lalu disalin ke
+Berjaya Hub dalam `try/catch` yang tidak menggagalkan apa pun — jadi kegagalan
+berarti order ada di satu sisi dan tidak ada di sisi lain, dengan satu-satunya
+pemberitahuan berupa toast kuning enam detik.
+
+Sekarang Berjaya Hub satu-satunya penyimpanan. Gagal berarti **belum
+tersimpan**, dan itu dikatakan terus terang dengan peringatan 15 detik supaya
+kasirnya mengulang. `salesId` dipakai sebagai `p_ref`, dan `record_sales`
+menolak penanda yang sama dua kali — jadi mengulang sesudah jaringan putus
+tidak menggandakan penjualannya.
+
+`sbFetch`, `SUPABASE_URL`, dan `SUPABASE_KEY` milik Bobichan **dihapus**, bukan
+disisakan "untuk jaga-jaga": jalur kedua ke database kedua adalah persis cara
+dua angka penjualan bisa hidup berdampingan tanpa ada yang menyadarinya.
+Laporan harian dan ekspornya ikut pindah — ekspor sekarang mengambil laporan
+yang sedang dilihat, bukan menarik seluruh riwayat penjualan dari layar kasir.
+
+Bagikan WhatsApp sudah ada sejak dulu dan tetap jalan; yang ditambahkan cuma
+satu baris **omzet setelah komisi platform**, karena selama ini yang terkirim
+hanya angka kotor — yang tidak pernah masuk ke rekening.
+
+### Verifikasinya
+
+`tools/test-migrasi-0205.mjs` — 18 pemeriksaan, termasuk: bawaan tidak
+menampilkan apa pun, tumpeng yang disembunyikan tetap boleh dijual, menu tanpa
+harga tidak muncul, dan urutan kanal tidak ternihilkan saat komisinya diubah
+dari layar lain. Sabotase kanal naik jadi 31, semuanya tertangkap.
+
+Tiga harness lama ikut dilabuhkan ulang (`0148`, `sku-produk`, `pos-bobichan`):
+`tampil_pos` menumpang pengaman jalan-mundur milik `sku`, dan
+`p_outlet: POS_OUTLET_ID` kini muncul dua kali di Edge Function sehingga
+polanya jadi ambigu.
+
+- [x] **Menu POS diatur dari Berjaya Hub** (`0205`) — `tampil_pos`, tanpa menyentuh boleh/tidaknya dijual
+- [x] **POS Bobichan satu database** — menu, harga, kanal, penjualan, dan laporan semuanya dari Berjaya Hub
+- [x] **Layar kasir disusun ulang** — sisa porsi di dalam tombol menunya, kegagalan simpan tidak lagi sunyi
+- [x] **Sisa porsi per menu** (`0206`) — dibatasi bahan yang paling tipis; 0 atau minus tidak menyembunyikan & tidak mengunci

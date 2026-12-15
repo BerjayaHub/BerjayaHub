@@ -317,15 +317,19 @@ console.log('\nSABOTASE JALUR LAYANAN & LAYARNYA:');
 sabotase(
   'kolom sku tidak diminta — kodenya ada di database tapi tidak pernah sampai ke layar',
   SVC,
-  '    return await ambil(`${KOLOM}, sku`);',
-  '    return await ambil(KOLOM);',
+  // Kolom tambahan boleh menumpang di belakang `sku` (0205 menaruh
+  // `tampil_pos` di sana), jadi polanya dipatok pada kata `sku`-nya saja.
+  '`${KOLOM}, sku, tampil_pos`',
+  'KOLOM',
   AUDIT
 );
 sabotase(
   'galat izin & jaringan ikut ditelan, menyamar jadi "0148 belum dijalankan"',
   SVC,
-  "    if (!/\\bsku\\b/.test(String(e?.message ?? ''))) throw e;",
-  '    void e;',
+  // Sejak 0205 polanya memuat dua kolom (`sku|tampil_pos`), jadi yang
+  // dipatok di sini tinggal bagian yang memutuskan: pelemparan ulangnya.
+  "throw e;",
+  "void e;",
   AUDIT
 );
 sabotase(

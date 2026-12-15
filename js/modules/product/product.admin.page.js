@@ -468,7 +468,9 @@ function productRowHtml(p, cost) {
   }
   return `
     <tr data-nama="${escapeHtml(bakukanNama(p.name))}" data-tipe="${escapeHtml(TYPE_LABEL[p.product_type] ?? p.product_type)}" data-kategori="${escapeHtml(p.category ?? '')}" data-sub="${escapeHtml(p.subcategory ?? '')}">
-      <td>${escapeHtml(p.name)}${p.is_active === false ? ' <span style="font-size:0.7rem;color:var(--color-danger)">(nonaktif)</span>' : ''}</td>
+      <td>${escapeHtml(p.name)}${p.is_active === false ? ' <span style="font-size:0.7rem;color:var(--color-danger)">(nonaktif)</span>' : ''}${
+        p.tampil_pos ? ' <span class="badge badge-ok" style="font-size:0.66rem">POS</span>' : ''
+      }</td>
       <td>${TYPE_LABEL[p.product_type] ?? p.product_type}</td>
       <td style="font-size:0.85rem">${escapeHtml(p.category ?? '-')}${p.subcategory ? `<div style="font-size:0.75rem;color:var(--color-text-muted)">${escapeHtml(p.subcategory)}</div>` : ''}</td>
       <td>${escapeHtml(p.base_unit)}</td>
@@ -534,6 +536,17 @@ async function openProductDialog(content, businessUnitId, existing) {
         help: 'Harga SATU satuan beli — mis. harga sekarung gula 25 kg = 250.000, bukan harga per gram.'
       },
       { name: 'sale_price', label: 'Harga jual', type: 'money', value: existing?.sale_price ?? '' },
+      {
+        name: 'tampil_pos',
+        label: 'Tampil di POS (layar kasir Bobichan)',
+        type: 'checkbox',
+        value: existing?.tampil_pos ?? false,
+        // Dikatakan terus terang apa yang BUKAN dilakukannya. Tanpa kalimat
+        // ini, centang yang dimatikan akan dikira cara menghentikan
+        // penjualannya — dan tumpeng yang disembunyikan dari kasir Bobichan
+        // ikut dikira tidak boleh dijual di CK.
+        help: 'Hanya mengatur tampil/tidaknya di layar kasir. Tidak mengubah boleh atau tidaknya menu ini dijual.'
+      },
       ...(isEdit ? [{ name: 'is_active', label: 'Aktif', type: 'checkbox', value: existing.is_active }] : [])
     ],
     submitText: 'Simpan',
@@ -569,7 +582,8 @@ async function openProductDialog(content, businessUnitId, existing) {
     purchase_qty: isRaw && values.purchase_qty !== '' ? Number(values.purchase_qty) : null,
     purchase_price: isRaw && values.purchase_price ? values.purchase_price : null,
     sale_price: isFinished && values.sale_price ? values.sale_price : null,
-    is_active: isEdit ? values.is_active : true
+    is_active: isEdit ? values.is_active : true,
+    tampil_pos: values.tampil_pos === true
   };
   try {
     if (isEdit) await updateProduct(existing.id, payload);

@@ -18,11 +18,13 @@ const AKAR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const P = (rel) => path.join(AKAR, rel);
 
 const MIG = 'supabase/migrations/0204_kanal_penjualan.sql';
+const MIG5 = 'supabase/migrations/0205_menu_tampil_pos.sql';
+const MIG6 = 'supabase/migrations/0206_sisa_porsi_menu_pos.sql';
 const SVC = 'js/modules/menu/harga-outlet.service.js';
 const ADM = 'js/modules/menu/harga-outlet.admin.js';
 
 const asli = new Map();
-for (const rel of [MIG, SVC, ADM]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, MIG5, MIG6, SVC, ADM]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -305,6 +307,88 @@ sabotase(
   '      listKanal(ctx.businessUnitId).catch(() => [])',
   '      listKanal(ctx.businessUnitId)',
   AUDIT
+);
+
+console.log('\n== MENU POS (0205) ==');
+
+const TES5 = 'tools/test-migrasi-0205.mjs';
+
+sabotase(
+  'tampil_pos bawaannya true — seluruh produk BU, termasuk bahan mentah & kemasan, memenuhi layar kasir',
+  MIG5,
+  'add column if not exists tampil_pos boolean not null default false;',
+  'add column if not exists tampil_pos boolean not null default true;',
+  TES5
+);
+
+// DIPINDAH KE 0206. `menu_pos` DITULIS ULANG di sana (sisa porsi), jadi
+// merusak definisinya di 0205 tidak membuktikan apa pun: tes memuat 0206
+// sesudahnya, dan yang berlaku adalah yang terakhir. Jebakan yang sama sudah
+// tercatat beberapa kali di repo ini.
+sabotase(
+  'menu_pos berhenti menyaring tampil_pos — tumpeng & menu katering CK kembali muncul di kasir Bobichan',
+  MIG6,
+  '       and p.tampil_pos\n',
+  '\n',
+  TES5
+);
+
+sabotase(
+  'menu tanpa harga ikut ditampilkan — kasir memilihnya, lalu ditolak sesudah pesanannya disusun',
+  MIG6,
+  '       and h.id is not null\n     order by p.name;',
+  '       and true\n     order by p.name;',
+  TES5
+);
+
+sabotase(
+  'menu_pos lupa mengirim kanalnya — harga di layar kasir beda dengan harga yang dipakai mencatat',
+  MIG6,
+  'cross join lateral harga_outlet_aktif(p_outlet, p.id, v_tgl, v_kanal) h',
+  'cross join lateral harga_outlet_aktif(p_outlet, p.id, v_tgl, null) h',
+  TES5
+);
+
+sabotase(
+  'urutan kanal ternihilkan saat komisinya diubah dari layar lain — susunan tombol kasir berubah sendiri',
+  MIG5,
+  '         urutan = coalesce(p_urutan, sales_channels.urutan)',
+  '         urutan = coalesce(p_urutan, 0)',
+  TES5
+);
+
+sabotase(
+  'menu_pos tidak lagi memeriksa wewenang',
+  MIG6,
+  "  if not has_bu_scope(v_uid, v_bu) then raise exception 'Tidak berhak'; end if;",
+  '  null;',
+  TES5
+);
+
+console.log('\n== SISA PORSI (0206) ==');
+
+sabotase(
+  'sisa porsi diambil dari bahan pertama, bukan yang paling membatasi — angkanya lebih besar daripada yang bisa dibuat',
+  MIG6,
+  'select min(floor(coalesce(s.qty, 0) * r.yield_qty / ri.qty))',
+  'select max(floor(coalesce(s.qty, 0) * r.yield_qty / ri.qty))',
+  TES5
+);
+
+sabotase(
+  'menu tanpa resep dilaporkan 0 — kebohongan tentang menu yang stoknya tidak pernah dihitung',
+  MIG6,
+  'when r.id is null or coalesce(r.yield_qty, 0) <= 0 then null',
+  'when r.id is null or coalesce(r.yield_qty, 0) <= 0 then 0',
+  TES5
+);
+
+sabotase(
+  'menu bersisa 0 atau minus disembunyikan — pembeli ditolak karena sebaris data yang belum dibetulkan',
+  MIG6,
+  '       and h.id is not null\n     order by p.name;',
+  '       and h.id is not null\n       and coalesce((select min(floor(coalesce(s.qty,0) * r.yield_qty / ri.qty)) from recipe_items ri left join saldo s on s.product_id = ri.ingredient_product_id where ri.recipe_id = r.id and ri.qty > 0), 1) > 0\n     order by p.name;',
+  TES5
 );
 
 console.log('');

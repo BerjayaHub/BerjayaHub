@@ -134,7 +134,18 @@ for (const nama of ['POS_PASSWORD', 'POS_EMAIL']) {
 // 5. Aksinya tetap tiga, tidak melebar.
 // ---------------------------------------------------------------
 const aksi = [...kode.matchAll(/aksi === '([a-z_]+)'/g)].map((m) => m[1]).sort();
-const diizinkan = ['batal', 'catat', 'stok'];
+// Daftar PUTIH yang ditulis tangan, dan memang harus merepotkan untuk
+// ditambah: setiap kata kerja baru di pintu tanpa login ini memperbesar
+// kerusakan maksimalnya. Menambahkannya di sini adalah tempat untuk berhenti
+// sejenak dan memikirkan apa yang bisa dilakukan orang yang menyalin seluruh
+// isi halaman Bobichan.
+//
+//   menu    — nama & harga menu di satu outlet
+//   stok    — jumlah bahan di satu outlet
+//   catat   — mencatat penjualan
+//   batal   — membatalkan penjualan, dibatasi 7 hari
+//   laporan — rekap satu tanggal di satu outlet
+const diizinkan = ['batal', 'catat', 'laporan', 'menu', 'stok'];
 for (const a of aksi) {
   if (!diizinkan.includes(a)) {
     salah(

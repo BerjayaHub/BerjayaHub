@@ -94,8 +94,11 @@ console.log('\n== BATAS WILAYAH ==');
 sabotase(
   'outlet diambil dari badan permintaan — satu angka diubah, dan pintu ini menulis ke outlet mana pun',
   FN,
-  '        p_outlet: POS_OUTLET_ID,',
-  '        p_outlet: b.outlet_id || POS_OUTLET_ID,',
+  // Dipatok pada pemanggilan `record_sales`-nya: `p_outlet: POS_OUTLET_ID`
+  // kini muncul dua kali (aksi `menu` ikut memakainya), dan pola yang ambigu
+  // cuma mengenai yang pertama.
+  '        p_items: bersih,\n        p_ref: ref,',
+  '        p_outlet: b.outlet_id,\n        p_items: bersih,\n        p_ref: ref,',
   AUDIT
 );
 

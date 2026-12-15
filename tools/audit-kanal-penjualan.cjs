@@ -308,5 +308,89 @@ if (isiAdm) {
   }
 }
 
+
+// ---------------------------------------------------------------
+// 7. Menu POS (0205): bendera tampil, dan apa yang TIDAK diubahnya.
+// ---------------------------------------------------------------
+const mig5 = baca('supabase/migrations/0205_menu_tampil_pos.sql');
+if (mig5) {
+  const sql5 = tanpaKomentarSql(mig5);
+
+  if (!/add column if not exists tampil_pos boolean not null default false/.test(sql5)) {
+    salah(
+      '0205: `products.tampil_pos` hilang atau bawaannya bukan `false`. Bawaan `true` membuat SELURUH produk BU — ' +
+        'termasuk bahan mentah, bumbu, dan kemasan — muncul di layar kasir pada menit migration ini jalan.'
+    );
+  }
+
+  // `menu_pos` TIDAK boleh ikut memutuskan boleh/tidaknya dijual. Itu urusan
+  // `menu_outlet_aktif` (0201), dan mencampurnya akan membuat menu yang
+  // disembunyikan dari kasir ikut ditolak saat penjualannya dicatat.
+  const F5 = fungsiEfektif('menu_pos');
+  if (!F5.isi) {
+    salah('`menu_pos` tidak ditemukan — POS kembali menyusun daftar menunya sendiri, dengan aturan harga salinan.');
+  } else {
+    if (!/p\.tampil_pos/.test(F5.isi)) {
+      salah(`${F5.berkas}: \`menu_pos\` tidak lagi menyaring \`tampil_pos\` — seluruh produk BU kembali memenuhi layar kasir.`);
+    }
+    if (!/harga_outlet_aktif\(p_outlet, p\.id, v_tgl, v_kanal\)/.test(F5.isi)) {
+      salah(`${F5.berkas}: \`menu_pos\` tidak memakai \`harga_outlet_aktif\` dengan kanalnya — harga di layar kasir berbeda dengan harga yang dipakai mencatat penjualan.`);
+    }
+    if (!/h\.id is not null/.test(F5.isi)) {
+      salah(
+        `${F5.berkas}: menu tanpa harga ikut ditampilkan. Kasir akan memilihnya, lalu penyimpanannya ditolak ` +
+          '"harga belum disetting" — penolakan yang baru muncul sesudah pesanannya disusun.'
+      );
+    }
+    if (/menu_outlet_aktif/.test(F5.isi)) {
+      salah(
+        `${F5.berkas}: \`menu_pos\` ikut membaca \`menu_outlet_aktif\`. Dua pertanyaan berbeda digabung: "tampil di ` +
+          'layar kasir" dan "boleh dijual di outlet ini". Menyembunyikan tumpeng dari POS akan ikut menolak penjualannya di CK.'
+      );
+    }
+  }
+
+  // Urutan kanal yang tidak dikirim tidak boleh menihilkan yang sudah diatur.
+  const A5 = fungsiEfektif('atur_kanal');
+  if (A5.isi && !/urutan = coalesce\(p_urutan, sales_channels\.urutan\)/.test(A5.isi)) {
+    salah(
+      `${A5.berkas}: \`atur_kanal\` menimpa urutan dengan nilai yang tidak dikirim. Memperbarui komisi dari layar lain ` +
+        'akan melempar seluruh kanal kembali ke urutan 0, dan susunan tombol di kasir berubah sendiri.'
+    );
+  }
+}
+
+
+// ---------------------------------------------------------------
+// 8. Sisa porsi (0206): angkanya ada, dan ia tidak mengunci apa pun.
+// ---------------------------------------------------------------
+const F6 = fungsiEfektif('menu_pos');
+if (F6.isi) {
+  if (!/sisa_porsi numeric/.test(F6.isi)) {
+    salah(
+      `${F6.berkas}: \`menu_pos\` tidak lagi mengembalikan \`sisa_porsi\`. Daftar bahan terpisah memaksa kasir ` +
+        'menerjemahkan sendiri "BAHAN AYAM = 3" jadi "Ayam Kecombrang bisa 3 porsi" — terjemahan yang berhenti mudah ' +
+        'pada menu pertama yang memakai dua bahan.'
+    );
+  }
+  // MIN atas seluruh bahan, bukan satu bahan yang disebut "utama": menu
+  // dengan dua bahan dibatasi oleh yang paling tipis.
+  if (!/min\(floor\(/.test(F6.isi)) {
+    salah(`${F6.berkas}: sisa porsi tidak lagi diambil dari bahan yang paling membatasi — angkanya bisa lebih besar daripada yang sebenarnya bisa dibuat.`);
+  }
+  // Resep belum ada -> null, BUKAN 0. Nol berarti "habis", dan itu kebohongan
+  // tentang menu yang stoknya tidak pernah dihitung.
+  if (!/when r\.id is null or coalesce\(r\.yield_qty, 0\) <= 0 then null/.test(F6.isi)) {
+    salah(`${F6.berkas}: menu tanpa resep tidak lagi mengembalikan null. Menampilkannya sebagai 0 adalah kebohongan tentang menu yang stoknya memang tidak pernah dihitung.`);
+  }
+  // Sisa 0/minus TIDAK boleh menyaring menunya keluar.
+  if (/sisa[\s\S]{0,60}>\s*0/.test(F6.isi.slice(F6.isi.indexOf('where p.business_unit_id')))) {
+    salah(
+      `${F6.berkas}: menu bersisa 0 atau minus disaring keluar. Stok di sistem adalah catatan, bukan kenyataan — ` +
+        'menyembunyikan menunya berarti menolak pembeli yang sedang berdiri di depan kasir karena sebaris data yang belum dibetulkan.'
+    );
+  }
+}
+
 console.log(gagal ? `\n❌ audit-kanal-penjualan: ${gagal} masalah` : '\n✅ audit-kanal-penjualan: bersih');
 process.exit(gagal ? 1 : 0);
