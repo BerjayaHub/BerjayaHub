@@ -12580,9 +12580,22 @@ Aliran kamera depan datang sebagai bayangan cermin — tulisan di kaos, papan na
 outlet, dan nomor di belakang orangnya terbaca terbalik. Nyaman saat membidik,
 tapi foto presensi dilihat **orang lain**, bukan oleh yang difoto.
 
-Jadi yang dibalik hanya gambar yang disimpan; pratinjau langsungnya dibiarkan
-seperti cermin supaya tetap mudah membidik, persis seperti aplikasi kamera
-bawaan HP.
+Percobaan pertama cuma membalik gambar yang **disimpan** dan membiarkan
+pratinjau langsungnya tetap bercermin, meniru aplikasi kamera bawaan HP. Itu
+keliru untuk layar ini:
+
+> "saat pengambilan foto, masih mirror, contohnya saat saya menoleh ke kanan di
+> gambarnya malah sebaliknya"
+
+Kamera bawaan dipakai orang yang sedang **memotret**; di sini orangnya sedang
+**memeriksa** — apakah wajahnya kelihatan, apakah ia menghadap kamera, apakah
+fotonya layak jadi bukti kehadiran. Pratinjau yang berbeda arah dari hasilnya
+membuat pemeriksaan itu mustahil: yang dilihat sebelum menekan tombol bukan
+yang tersimpan sesudahnya.
+
+Keduanya kini mengikuti **satu** konstanta, jadi pratinjau dan hasilnya selalu
+searah. Yang bisa salah tinggal arahnya — dan itu kelihatan dalam sekali
+lihat.
 
 Dua hal yang menentukan di sini, dan keduanya dijaga audit:
 
@@ -12595,15 +12608,17 @@ Dua hal yang menentukan di sini, dan keduanya dijaga audit:
    outlet di foto jadi tidak terbaca — dan justru itu bagian foto yang dibaca
    orang saat ada sengketa.
 
-Kalau suatu hari ada perangkat yang alirannya memang sudah tidak mencerminkan,
-penandanya mudah: watermark selalu terbaca normal, jadi yang diperiksa adalah
-tulisan **di dalam** fotonya. Saklarnya satu baris:
-`CERMIN_KAMERA_DEPAN` di `camera-capture.js`.
+Kalau suatu hari ada perangkat yang alirannya memang sudah tidak mencerminkan:
+watermark ditempel sesudah pembalikan, jadi ia **selalu** terbaca normal dan
+tidak bisa dipakai sebagai patokan. Yang diperiksa adalah tulisan **di dalam**
+fotonya — tulisan di kaos, atau papan nama outlet di belakang. Terbaca terbalik
+berarti `CERMIN_KAMERA_DEPAN` di `camera-capture.js` perlu dimatikan, satu
+baris, dan pratinjaunya ikut lurus dengan sendirinya.
 
 ### Verifikasinya
 
 `tools/audit-presensi-satu-ketukan.cjs` + `tools/sabotase-presensi-satu-ketukan.mjs`
-(16 sabotase, semuanya tertangkap).
+(18 sabotase, semuanya tertangkap).
 
 Satu sabotase menembus versi pertama auditnya dan layak dicatat: auditnya cuma
 bertanya *"apakah `confirmBtn.textContent = aksiLabel` ada"*, dan sabotasenya
@@ -12620,4 +12635,4 @@ yang berbeda dari tombol Kembali.
 
 - [x] **Presensi satu ketukan** — tombol aksi membuka kamera, konfirmasinya bernama aksinya sendiri
 - [x] **Kartu presensi baru** — jam besar yang hidup, lokasi hasil deteksi, dua tombol aksi
-- [x] **Selfie tidak tercermin** — descriptor tetap dari frame mentah, watermark tetap terbaca
+- [x] **Selfie tidak tercermin** — pratinjau & hasilnya searah dari satu konstanta; descriptor tetap dari frame mentah, watermark tetap terbaca

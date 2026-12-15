@@ -20,9 +20,10 @@ const P = (rel) => path.join(AKAR, rel);
 
 const CAM = 'js/modules/attendance/camera-capture.js';
 const PAGE = 'js/modules/attendance/attendance.page.js';
+const CSS = 'css/styles.css';
 
 const asli = new Map();
-for (const rel of [CAM, PAGE]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [CAM, PAGE, CSS]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -183,6 +184,30 @@ sabotase(
   CAM,
   '        ctx.restore();\n      } else {',
   '      } else {',
+  AUDIT
+);
+
+sabotase(
+  'pratinjau kamera dibiarkan bercermin — yang dilihat sebelum menekan tombol berbeda arah dari yang tersimpan',
+  CAM,
+  "    if (CERMIN_KAMERA_DEPAN) video.classList.add('camera-balik');",
+  '    /* pratinjau dibiarkan apa adanya */',
+  AUDIT
+);
+
+sabotase(
+  'kelas pembalik pratinjau tidak membalik apa pun — aturan gayanya dibuang',
+  CSS,
+  '.camera-modal video.camera-balik { transform: scaleX(-1); }',
+  '.camera-modal video.camera-balik { transform: none; }',
+  AUDIT
+);
+
+sabotase(
+  'kanvas hasilnya ikut dibalik lewat CSS — fotonya kembali ke semula dan watermarknya terbaca terbalik',
+  CSS,
+  '.camera-modal video.camera-balik { transform: scaleX(-1); }',
+  '.camera-modal video.camera-balik { transform: scaleX(-1); }\n.camera-modal canvas { transform: scaleX(-1); }',
   AUDIT
 );
 

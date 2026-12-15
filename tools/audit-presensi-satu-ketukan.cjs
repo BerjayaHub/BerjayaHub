@@ -110,6 +110,39 @@ if (isiCam) {
   if (!/const CERMIN_KAMERA_DEPAN = /.test(cam)) {
     salah(`${relCam}: konstanta \`CERMIN_KAMERA_DEPAN\` hilang — tidak ada lagi satu tempat untuk membalikkan keputusan ini kalau ada perangkat yang alirannya memang tidak mencerminkan.`);
   }
+
+  // ============ PRATINJAU DAN HASIL HARUS SEARAH ============
+  //
+  //   "saat pengambilan foto, masih mirror ... saat saya menoleh ke kanan di
+  //    gambarnya malah sebaliknya"
+  //
+  // Pratinjau yang berbeda arah dari hasilnya membuat layar ini kehilangan
+  // satu-satunya gunanya: orangnya tidak sedang memotret, ia sedang MEMERIKSA
+  // apakah fotonya layak jadi bukti kehadiran. Keduanya karena itu dipasang
+  // dari konstanta yang sama — dua saklar terpisah akan menyimpang diam-diam.
+  if (!/if \(CERMIN_KAMERA_DEPAN\) video\.classList\.add\('camera-balik'\)/.test(cam)) {
+    salah(
+      `${relCam}: pratinjau kamera tidak lagi dibalik mengikuti \`CERMIN_KAMERA_DEPAN\`. Yang dilihat orangnya sebelum ` +
+        'menekan tombol jadi berbeda arah dari yang tersimpan sesudahnya — dan ia tidak punya cara tahu yang mana yang benar.'
+    );
+  }
+}
+
+// ---------------------------------------------------------------
+// 1b. Gayanya: pratinjau dibalik, kanvas hasilnya TIDAK.
+// ---------------------------------------------------------------
+const relCss = 'css/styles.css';
+const isiCss = baca(relCss);
+if (isiCss) {
+  if (!/\.camera-modal video\.camera-balik \{ transform: scaleX\(-1\); \}/.test(isiCss)) {
+    salah(`${relCss}: aturan \`.camera-modal video.camera-balik\` hilang — kelasnya dipasang di JS tapi tidak membalik apa pun, jadi pratinjaunya kembali berbeda arah dari hasilnya.`);
+  }
+  // Kanvas hasilnya sudah dibalik saat digambar. Membaliknya lagi lewat CSS
+  // mengembalikannya ke keadaan semula — sambil membuat watermarknya, yang
+  // sengaja ditempel sesudah pembalikan, ikut terbaca terbalik.
+  if (/\.camera-modal canvas[^{]*\{[^}]*scaleX\(-1\)/.test(isiCss)) {
+    salah(`${relCss}: kanvas hasil foto ikut dibalik lewat CSS. Gambarnya sudah dibalik saat digambar, jadi ini mengembalikannya ke keadaan semula — dan watermarknya ikut terbaca terbalik.`);
+  }
 }
 
 // ---------------------------------------------------------------

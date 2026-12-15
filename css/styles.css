@@ -608,6 +608,14 @@ button.primary:active { transform: translateY(1px); }
   font-size: 0.84rem;
 }
 
+/* Pratinjau kamera depan dibalik supaya SEARAH dengan foto yang tersimpan.
+   Kelasnya dipasang dari `CERMIN_KAMERA_DEPAN` di camera-capture.js — satu
+   konstanta untuk pratinjau dan hasilnya sekaligus. Kanvas hasilnya TIDAK
+   ikut aturan ini: gambarnya sudah dibalik saat digambar, dan membaliknya
+   lagi di sini akan mengembalikannya ke keadaan semula sambil membuat
+   watermarknya terbaca terbalik. */
+.camera-modal video.camera-balik { transform: scaleX(-1); }
+
 .camera-modal video,
 .camera-modal canvas {
   width: 100%;

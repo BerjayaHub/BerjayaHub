@@ -11,15 +11,31 @@ import { loadFaceModels, getFaceDescriptor } from './face-recognition.js';
  * selamanya dalam keadaan terbalik, dan foto presensi dilihat orang lain,
  * bukan oleh yang difoto.
  *
- * Jadi yang dibalik hanya gambar yang DISIMPAN. Pratinjau langsungnya
- * dibiarkan seperti cermin supaya orangnya tetap mudah membidik — sama seperti
- * aplikasi kamera bawaan HP.
+ * ============ PRATINJAUNYA IKUT DIBALIK, BUKAN DIBIARKAN ============
  *
- * Kalau suatu hari fotonya justru jadi terbalik, penandanya mudah: watermark
- * ditempel SESUDAH pembalikan, jadi ia selalu terbaca normal. Kalau tulisan di
- * dalam fotonya terbaca normal sementara wajahnya terasa "bukan kamu yang
- * biasa di cermin", berarti aliran kamera perangkat itu memang sudah tidak
- * mencerminkan — dan konstanta ini yang dimatikan, satu baris.
+ *   "saat pengambilan foto, masih mirror, contohnya saat saya menoleh ke kanan
+ *    di gambarnya malah sebaliknya"
+ *
+ * Percobaan pertama cuma membalik gambar yang DISIMPAN dan membiarkan
+ * pratinjau langsungnya tetap bercermin — meniru aplikasi kamera bawaan HP.
+ * Itu keliru untuk layar ini.
+ *
+ * Kamera bawaan dipakai orang yang sedang MEMOTRET; di sini orangnya sedang
+ * MEMERIKSA — apakah wajahnya kelihatan, apakah ia menghadap kamera, apakah
+ * fotonya layak dijadikan bukti kehadiran. Pratinjau yang berbeda arah dari
+ * hasilnya membuat pemeriksaan itu mustahil: yang dilihat sebelum menekan
+ * tombol bukan yang tersimpan sesudahnya.
+ *
+ * Jadi sekarang keduanya mengikuti SATU konstanta di bawah ini. Pratinjau dan
+ * hasilnya selalu searah, apa pun nilainya — yang bisa salah tinggal arahnya,
+ * dan itu kelihatan dalam sekali lihat.
+ *
+ * CARA MEMASTIKAN ARAHNYA, kalau suatu hari ada perangkat yang alirannya
+ * memang sudah tidak mencerminkan: watermark ditempel SESUDAH pembalikan, jadi
+ * ia selalu terbaca normal dan tidak bisa dipakai sebagai patokan. Yang
+ * dilihat adalah tulisan DI DALAM fotonya — tulisan di kaos atau papan nama
+ * outlet di belakang. Terbaca terbalik berarti konstanta ini perlu dimatikan,
+ * satu baris, dan pratinjaunya ikut lurus dengan sendirinya.
  */
 const CERMIN_KAMERA_DEPAN = true;
 
@@ -70,6 +86,10 @@ export function openCameraCapture({ getWatermarkText, extractFace = true, requir
     // teks dari kode kita, tapi satu-satunya cara memastikan itu tetap benar
     // setahun lagi adalah tidak pernah menaruhnya di jalur HTML sama sekali.
     confirmBtn.textContent = aksiLabel;
+    // Pratinjau langsung dibalik lewat kelas, dari konstanta yang SAMA dengan
+    // yang membalik hasilnya. Dua saklar terpisah untuk satu arah adalah cara
+    // paling pasti membuat keduanya menyimpang diam-diam.
+    if (CERMIN_KAMERA_DEPAN) video.classList.add('camera-balik');
     let stream;
 
     function cleanup() {
