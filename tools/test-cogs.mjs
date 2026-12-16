@@ -22,7 +22,8 @@ import {
   barisCogs,
   ringkasCogs,
   PERINGATAN_AWAL_TANPA_OPNAME,
-  PERINGATAN_AKHIR_TANPA_OPNAME
+  PERINGATAN_AKHIR_TANPA_OPNAME,
+  peringatanAkhir
 } from '../js/modules/report/cogs.js';
 
 let gagal = 0;
@@ -135,14 +136,22 @@ cek(
 const tanpaAkhir = barisCogs({ awal: { nilai: 5000000 }, akhir: { nilai: 4000000 }, pembelian: 1000000, opnameAwal: OPN_A });
 cek('tetap dihitung tanpa opname akhir', tanpaAkhir.cogs, 2000000);
 cek('tapi tidak dianggap terkunci', tanpaAkhir.terkunci, false);
-cek('dan sebabnya disebut', tanpaAkhir.catatan, PERINGATAN_AKHIR_TANPA_OPNAME);
+// ============ SEBABNYA DISEBUT, LENGKAP DENGAN TANGGALNYA ============
+//
+// "Stok akhir belum dikunci opname" pernah dibaca sebagai "sesi opnamenya
+// belum ditutup" — padahal di layar Stok Opname semuanya Selesai. Dua arti
+// dari satu kata, dan yang membacanya wajar menyimpulkan laporannya salah.
+// Tanggalnya yang membedakan tuduhan dari petunjuk.
+cek('dan sebabnya disebut beserta tanggal opname terakhirnya', tanpaAkhir.catatan, `Belum ada opname di periode ini (terakhir ${OPN_A.tanggal})`);
+cek('kalimatnya menyebut tanggalnya', peringatanAkhir(OPN_A).includes(OPN_A.tanggal), true);
+cek('tanpa opname sama sekali: kalimat yang berbeda', peringatanAkhir(null), 'Belum pernah ada opname di outlet ini');
 cek('tanggalnya kosong, bukan tanggal palsu', tanpaAkhir.tanggalAkhir, '');
 
 const tanpaAwal = barisCogs({ awal: { nilai: 1000000 }, akhir: { nilai: 900000 }, pembelian: 0, opnameAkhir: OPN_B });
 cek('peringatan awal disebut', tanpaAwal.catatan, PERINGATAN_AWAL_TANPA_OPNAME);
 
 const belumPernah = barisCogs({ awal: { nilai: 0 }, akhir: { nilai: 0 }, pembelian: 500000 });
-cek('dua peringatan sekaligus', belumPernah.catatan, `${PERINGATAN_AWAL_TANPA_OPNAME}; ${PERINGATAN_AKHIR_TANPA_OPNAME}`);
+cek('dua peringatan sekaligus', belumPernah.catatan, `${PERINGATAN_AWAL_TANPA_OPNAME}; ${peringatanAkhir(null)}`);
 cek('outlet baru: COGS = pembeliannya', belumPernah.cogs, 500000);
 
 const tanpaArgumen = barisCogs();

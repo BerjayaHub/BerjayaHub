@@ -13139,3 +13139,59 @@ kelak harus jatuh ke bawaan, bukan ikut terseret tanpa ada yang memutuskannya.
 
 - [x] **Sisa porsi hanya dari bahan produksi** (`0208`) — beras & telur tidak lagi menyeret angkanya jadi minus
 - [x] **CK memakai resep "Dilayani CK"** (`0209`) — mengisi resep standalone tidak lagi memindahkan takaran diam-diam
+
+---
+
+## "Failed to fetch" tiga kali saat PWA baru dibuka
+
+> "selalu saat pertama kali buka app nya akan muncul peringatan seperti ini,
+> walaupun setelah direfresh akan hilang … tetapi di browser desktop belum saya
+> temukan peringatan seperti itu"
+
+PWA yang dibuka dari layar HP mulai berjalan beberapa ratus milidetik
+**sebelum radio/Wi-Fi HP siap**. Permintaan pertama gagal dengan
+`TypeError: Failed to fetch` — bukan karena ada yang rusak, melainkan karena
+belum ada jaringan untuk dipakai. Di desktop jaringannya sudah hidup jauh
+sebelum tabnya dibuka; itu sebabnya ia hanya muncul di HP.
+
+Dan **tiga baris itu bukan tiga kerusakan** — satu gangguan, dihitung tiga kali
+oleh auto-refresh 30 detik, menumpuk di panel debug yang tidak pernah
+dibersihkan.
+
+**Dua perbaikan.** `posFetch` mengulang kegagalan jaringan tiga kali dengan
+jeda 0,4 → 1,2 → 3 detik. Penolakan **server** tidak diulang — mengulang
+permintaan yang memang ditolak hanya menunda pesan yang perlu dibaca.
+Pembedanya tepat: `fetch` melempar `TypeError` hanya ketika permintaannya tidak
+pernah sampai. Dan pemuatan di **latar** yang gagal cukup masuk console; daftar
+menu yang sudah tampil tetap data yang benar.
+
+### Ranjau di service worker
+
+`service-worker.js` sudah lama ada dengan isi **cache-first murni** dan
+`CACHE_NAME` yang tidak pernah berubah — tapi **tidak pernah didaftarkan**, dan
+itu satu-satunya alasan ia belum menimbulkan masalah. Kalau sempat aktif, HP
+akan terkunci selamanya di `index.html` yang pertama kali ia simpan: cache
+selalu menang, namanya tidak pernah berganti. Gejalanya persis seperti
+`styles.css` yang tertinggal — perbaikan yang terlihat tidak berfungsi — tapi
+permanen, dan tidak bisa ditolong hard-refresh dari layar HP.
+
+Sekarang ia ditulis ulang dan didaftarkan:
+
+| jenis permintaan | aturan | sebabnya |
+|---|---|---|
+| bukan GET | tidak disentuh | penjualan dikirim lewat POST; service worker tidak boleh ikut campur pada yang menulis |
+| `/functions/v1/` | tidak di-cache | isinya stok & harga yang berubah sepanjang hari |
+| halaman (HTML) | **jaringan dulu**, cache cadangan | kebalikan dari versi lama: selama ada sinyal selalu versi terbaru; saat hilang tetap dapat aplikasinya, bukan layar dinosaurus |
+| font & CDN | cache dulu, perbarui di belakang | alamatnya sudah berversi |
+
+`VERSI` tetap ada untuk menghapus cache lama, tapi aturan jaringan-dulu membuat
+**lupa menaikkannya tidak fatal**. Itu disengaja: penanda versi yang harus
+diingat manusia pada proyek tanpa build step cepat atau lambat akan terlupa,
+dan kerusakannya tidak boleh bergantung pada ingatan.
+
+Tidak ada muat-ulang otomatis saat versi baru terpasang — memuat ulang halaman
+di tengah kasir menyusun pesanan menghapus keranjangnya. Versi barunya aktif
+pada pembukaan berikutnya.
+
+- [x] **Percobaan ulang jaringan di POS** — "Failed to fetch" saat PWA dingin tidak lagi jadi peringatan
+- [x] **Service worker jaringan-dulu** — didaftarkan tanpa risiko mengunci HP di versi lama

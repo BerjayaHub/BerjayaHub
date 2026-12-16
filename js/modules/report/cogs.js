@@ -46,6 +46,29 @@
 export const PERINGATAN_AWAL_TANPA_OPNAME = 'Stok awal belum dikunci opname';
 export const PERINGATAN_AKHIR_TANPA_OPNAME = 'Stok akhir belum dikunci opname';
 
+/**
+ * ============ "BELUM DIKUNCI" ≠ "BELUM DITUTUP" ============
+ *
+ * Kalimat lamanya cuma "Stok akhir belum dikunci opname", dan ia terbaca
+ * sebagai "sesi opnamenya belum ditutup" — padahal di layar Stok Opname
+ * semuanya berstatus Selesai. Dua arti berbeda dari satu kata, dan yang
+ * membacanya wajar menyimpulkan laporannya salah.
+ *
+ * Yang sebenarnya terjadi: opname TERAKHIR outlet itu jatuh SEBELUM periode
+ * laporannya, jadi ia dipakai sebagai pengunci stok AWAL — dan tidak ada
+ * opname lain di dalam periode untuk mengunci stok akhirnya.
+ *
+ * Jadi tanggalnya disebutkan. Satu tanggal mengubah kalimat yang menuduh
+ * sistem jadi kalimat yang bisa ditindaklanjuti: "oh, memang belum opname
+ * lagi sejak 30 Nov".
+ */
+export function peringatanAkhir(opnameAwal) {
+  const tgl = opnameAwal?.tanggal;
+  return tgl
+    ? `Belum ada opname di periode ini (terakhir ${tgl})`
+    : 'Belum pernah ada opname di outlet ini';
+}
+
 const angkaAtauNull = (v) => {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);
@@ -108,7 +131,9 @@ export function barisCogs({ awal, akhir, pembelian = 0, opnameAwal = null, opnam
   // angkanya sendiri, jadi ia harus ditulis.
   const catatan = [];
   if (!opnameAwal?.tanggal) catatan.push(PERINGATAN_AWAL_TANPA_OPNAME);
-  if (!opnameAkhir?.tanggal) catatan.push(PERINGATAN_AKHIR_TANPA_OPNAME);
+  // `PERINGATAN_AKHIR_TANPA_OPNAME` dipertahankan sebagai penanda yang bisa
+  // dicari program; kalimat untuk MANUSIA dibentuk `peringatanAkhir()`.
+  if (!opnameAkhir?.tanggal) catatan.push(peringatanAkhir(opnameAwal));
 
   const tanpaHpp = (awal?.tanpaHpp ?? 0) + (akhir?.tanpaHpp ?? 0);
   if (tanpaHpp) catatan.push(`${tanpaHpp} bahan belum punya HPP`);

@@ -93,8 +93,21 @@ if (murni) {
         'angkanya sendiri — perbedaan itu harus ditulis.'
     );
   }
-  if (!/catatan\.push\(PERINGATAN_AKHIR_TANPA_OPNAME\)/.test(kode)) {
+  if (!/catatan\.push\(peringatanAkhir\(opnameAwal\)\)/.test(kode)) {
     salah('cogs.js: outlet tanpa opname akhir tidak diberi peringatan apa pun.');
+  }
+  // ============ TANGGALNYA IKUT DISEBUT ============
+  //
+  // Kalimat tanpa tanggal ("Stok akhir belum dikunci opname") terbaca sebagai
+  // "sesi opnamenya belum ditutup" — padahal di layar Stok Opname semuanya
+  // Selesai. Dua arti dari satu kata, dan yang membacanya wajar menyimpulkan
+  // laporannya salah. Tanggal opname terakhirlah yang mengubah tuduhan jadi
+  // petunjuk: "oh, memang belum opname lagi sejak 30 Nov".
+  if (!/Belum ada opname di periode ini \(terakhir \$\{tgl\}\)/.test(kode)) {
+    salah(
+      'cogs.js: peringatan stok akhir tidak lagi menyebut tanggal opname terakhirnya. Tanpa tanggal, kalimatnya ' +
+        'terbaca sebagai "sesi opnamenya belum ditutup" — dan yang membacanya akan mencari kerusakan yang tidak ada.'
+    );
   }
   // Saldo negatif harus ikut. Stok boleh menembus nol (0020/0134).
   if (/qty\s*<\s*0/.test(kode) || /Math\.max\(0,/.test(kode)) {

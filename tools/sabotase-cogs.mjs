@@ -196,7 +196,7 @@ sabotase(
 sabotase(
   'peringatan "stok akhir belum dikunci opname" dicabut',
   MURNI,
-  '  if (!opnameAkhir?.tanggal) catatan.push(PERINGATAN_AKHIR_TANPA_OPNAME);',
+  '  if (!opnameAkhir?.tanggal) catatan.push(peringatanAkhir(opnameAwal));',
   '',
   TES
 );
@@ -281,6 +281,14 @@ sabotase(
 );
 sabotase('laporan COGS dicabut dari katalog', SVC, "    key: 'cogs',", "    key: 'cogs_nonaktif',", AUDIT);
 sabotase('catatan metodologinya dibuang — COGS dikira menggantikan Laba Kotor', SVC, '    note:\n', '    noteLama:\n', AUDIT);
+
+sabotase(
+  'tanggal opname terakhir dibuang dari peringatannya — kalimatnya kembali terbaca seperti "sesi belum ditutup"',
+  MURNI,
+  '    ? `Belum ada opname di periode ini (terakhir ${tgl})`',
+  "    ? 'Stok akhir belum dikunci opname'",
+  AUDIT
+);
 
 console.log('');
 if (gagal === 0) console.log('Semua sabotase COGS tertangkap. ✅');
