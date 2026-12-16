@@ -7,6 +7,8 @@ import { signIn, signOut, getSession, onAuthStateChange, getCurrentUserContext, 
 import { buatPenjagaSesi } from './auth/perubahan-sesi.js';
 import { getActiveModules, getModuleRenderer, registerModule } from './core/module-loader.js';
 import { getModuleIcon } from './core/module-icons.js';
+import { pasangCariCepat } from './modules/cari-cepat/cari-cepat.ui.js';
+import { pintasanAdmin, layakTampil } from './core/pintasan-admin.js';
 import { renderMasterUserPage } from './modules/master-user/master-user.page.js';
 import { renderAttendanceAdminPage } from './modules/attendance/attendance.admin.page.js';
 import { renderLeaveAdminPage } from './modules/leave/leave.admin.page.js';
@@ -194,6 +196,50 @@ function visibleTabsOf(group, activeCodes, isSuperAdmin, allowedTabs) {
 }
 
 /** Susun menu admin: Dashboard + grup + modul aktif lain, disaring izin akses. */
+/* ============ PENUTUP LACI NAVIGASI, DIPASANG SEKALI ============
+ *
+ * `renderShell()` berjalan BERKALI-KALI dalam satu kali buka halaman: setiap
+ * kali admin berpindah Business Unit, dan setiap kali siapa-yang-login berubah.
+ * Dua pendengar di bawah menempel di `document`, bukan di elemen yang ikut
+ * terbuang saat shell digambar ulang — jadi tanpa penjaga ini mereka bertumpuk
+ * satu lapis per penggambaran.
+ *
+ * Akibatnya tidak terlihat sebagai galat. Keduanya idempoten (menutup laci yang
+ * sudah tertutup tidak berbuat apa-apa), jadi gejalanya hanya pendengar yang
+ * terus menumpuk sepanjang hari — dan pola yang sama persis pernah membuat satu
+ * Escape menutup beberapa lapisan sekaligus di tempat lain.
+ */
+let penutupLaciTerpasang = false;
+
+function pasangPenutupLaci() {
+  if (penutupLaciTerpasang) return;
+  penutupLaciTerpasang = true;
+
+  /* KETUK DI LUAR LACI (hanya berlaku di HP).
+     Di layar lebar `.app-nav` adalah kolom tetap dan kelas `open` tidak dipakai,
+     jadi penangan ini tidak pernah aktif di sana.
+
+     Dipasang di `document` dan bukan di overlay-nya: overlay itu `::before`
+     milik `.app-body`, dan pseudo-element tidak bisa menerima pendengar
+     peristiwa sendiri. Jadi yang diperiksa adalah "ketukannya mendarat di luar
+     navigasi dan bukan di tombol ☰". */
+  document.addEventListener('click', (event) => {
+    const nav = document.getElementById('app-nav');
+    if (!nav?.classList.contains('open')) return;
+    if (nav.contains(event.target)) return;
+    if (event.target.closest('.nav-toggle')) return;
+    nav.classList.remove('open');
+  });
+
+  /* Escape menutup laci juga. Admin yang memakai papan ketik di tablet dengan
+     penutup mengharapkan Escape membatalkan apa pun yang terbuka, dan laci ini
+     satu-satunya lapisan mengambang yang belum menurutinya. */
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    document.getElementById('app-nav')?.classList.remove('open');
+  });
+}
+
 function buildAdminMenu(activeModules, isSuperAdmin, allowedTabs) {
   const activeCodes = new Set(activeModules.map((m) => m.code));
   const menu = CORE_ADMIN_MENU.filter((m) => canAccessTab(m.code, isSuperAdmin, allowedTabs));
@@ -359,6 +405,33 @@ async function renderShellForBu(context, adminScopes, availableBUs, isSuperAdmin
     .map((mod) => `<li><a href="#" data-module="${mod.code}">${getModuleIcon(mod.code)} ${mod.name}</a></li>`)
     .join('');
 
+  /* PINTASAN BAWAH (hanya terlihat di layar HP — lihat @media di styles.css).
+     Empat modul yang paling sering dibuka admin dari lapangan, dengan urutan
+     yang ditetapkan pemakainya: Laporan, Presensi, Reservasi, Cuti.
+
+     Dibangun dari `allMenu`, BUKAN dari daftar tetap: `allMenu` adalah modul
+     yang benar-benar boleh dibuka akun ini di BU aktif, jadi pintasan yang
+     tidak boleh dibuka tidak pernah muncul. Pintasan yang tampil lalu menolak
+     saat ditekan membuat orang mengira akunnya rusak.
+
+     `data-module` sengaja dipakai di sini, sama persis dengan menu di laci.
+     Dengan begitu penangan klik dan penanda `.active` di bawah menemukannya
+     lewat `querySelectorAll('[data-module]')` yang sudah ada — tidak ada
+     jalur kedua yang bisa berbeda perilakunya dari jalur pertama. */
+  const pintasan = pintasanAdmin(allMenu);
+  const pintasanHtml = layakTampil(pintasan)
+    ? `<nav class="pintasan-admin" aria-label="Pintasan modul">
+        ${pintasan
+          .map(
+            (p) => `<a href="#" data-module="${p.code}">
+              <span class="pintasan-ikon" aria-hidden="true">${getModuleIcon(p.code)}</span>
+              <span class="pintasan-label">${escapeHtml(p.label)}</span>
+            </a>`,
+          )
+          .join('')}
+      </nav>`
+    : '';
+
   const logoSrc = activeBu?.logo_url || 'images/logo.svg';
 
   const buSwitcherHtml =
@@ -402,6 +475,16 @@ async function renderShellForBu(context, adminScopes, availableBUs, isSuperAdmin
       <div class="app-body">
         <header class="admin-topbar">
           <div class="admin-topbar-title">${escapeHtml(activeBu?.name ?? 'Admin Portal')}</div>
+          <!-- CARI CEPAT. Modulnya belasan dan di HP daftarnya harus digulir;
+               orang yang sudah tahu tujuannya tidak perlu membaca daftar.
+               Pintasan papan ketiknya ditulis di tombol, bukan disembunyikan
+               di dokumentasi — pintasan yang tidak terlihat sama saja dengan
+               pintasan yang tidak ada. -->
+          <button type="button" class="btn-cari-cepat" id="btn-cari-cepat" aria-label="Cari modul">
+            <span aria-hidden="true">🔍</span>
+            <span class="cc-label">Cari modul</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <div class="app-switch" role="tablist" aria-label="Mode aplikasi">
             <a id="btn-to-staff" href="./index.html"><span>📱</span> Staff App</a>
             <button class="active" aria-current="page"><span>🛠️</span> Admin Portal</button>
@@ -416,15 +499,44 @@ async function renderShellForBu(context, adminScopes, availableBUs, isSuperAdmin
         <main class="app-content" id="module-content">
           ${loadingHtml('Memuat dashboard…')}
         </main>
+        ${pintasanHtml}
       </div>
     </div>
   `;
 
-  document.getElementById('btn-nav-toggle').addEventListener('click', () => {
+  document.getElementById('btn-nav-toggle').addEventListener('click', (event) => {
+    // stopPropagation supaya ketukan ini tidak langsung ditangkap lagi oleh
+    // penutup "ketuk di luar laci" di bawah — tanpa itu laci terbuka dan
+    // tertutup dalam satu ketukan, dan yang terlihat adalah tombolnya rusak.
+    event.stopPropagation();
     document.getElementById('app-nav').classList.toggle('open');
   });
 
+  pasangPenutupLaci();
+
   document.getElementById('btn-logout').addEventListener('click', signOut);
+
+  /* CARI CEPAT.
+     `ambilDaftar` sengaja berupa fungsi: daftar modul berubah saat admin
+     berpindah Business Unit, dan `allMenu` di atas adalah cuplikan yang
+     dibuat sekali. Menyerahkan fungsinya berarti panel selalu membaca
+     daftar yang berlaku saat ia dibuka.
+
+     `alPilih` memakai jalur yang sama persis dengan klik di menu kiri —
+     termasuk menutup laci dan memindahkan penanda `.active` — supaya tidak
+     ada dua cara berbeda untuk membuka modul yang sama, yang berarti dua
+     tempat yang bisa berbeda perilakunya. */
+  const bukaCari = pasangCariCepat({
+    ambilDaftar: () => buildAdminMenu(modules, isSuperAdmin, allowedTabs),
+    alPilih: (code) => {
+      document.getElementById('app-nav')?.classList.remove('open');
+      document
+        .querySelectorAll('[data-module]')
+        .forEach((a) => a.classList.toggle('active', a.dataset.module === code));
+      openModule(code, activeBuId, modules, isSuperAdmin, allowedTabs);
+    },
+  });
+  document.getElementById('btn-cari-cepat')?.addEventListener('click', () => bukaCari?.());
 
   // TIDAK ADA PENANGAN KLIK untuk pintasan antar-aplikasi — itu maksudnya.
   //

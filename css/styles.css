@@ -1,20 +1,63 @@
+/* =========================================================
+   TOKEN DASAR — diperbarui pada peremajaan visual Des 2026.
+
+   NAMA VARIABELNYA TIDAK DIUBAH SATU PUN, dan itu disengaja.
+   Berkas ini 4.400 baris dan dipakai puluhan layar; mengganti nama
+   token berarti menyisir semuanya sekaligus, dan satu yang terlewat
+   jadi warna hilang di layar yang jarang dibuka. Dengan nama yang
+   sama, satu perubahan di sini merambat ke seluruh aplikasi.
+
+   Yang berubah NILAINYA:
+
+   - Netral dingin (slate) menggantikan abu murni. Teks gelap di
+     atasnya terasa lebih tenang dibaca berjam-jam, dan abu murni
+     membuat antarmuka terlihat "belum diwarnai" alih-alih sengaja.
+   - Bayangan berlapis tipis menggantikan satu blur besar. Di layar
+     penuh tabel, blur tebal membuat semuanya melayang dan tidak ada
+     yang menonjol.
+   - `--radius` 12px -> 10px. Sudut besar bagus untuk satu kartu
+     besar, dan berisik untuk tabel padat.
+
+   `--color-primary` TETAP ditimpa warna BU saat login (main-admin.js).
+   Seluruh turunan di bawah memakai `color-mix` dari nilai itu, jadi
+   satu warna BU cukup untuk mewarnai seluruh aplikasi.
+   ========================================================= */
 :root {
-  --color-bg: #f5f5f5;
+  --color-bg: #f6f7f9;
   --color-surface: #ffffff;
-  --color-border: #e7e7ec;
-  --color-text: #1c1c1f;
-  --color-text-muted: #71717a;
+  --color-surface-2: #fafbfc;
+  --color-surface-3: #f1f3f6;
+  --color-border: #e4e7ec;
+  --color-border-kuat: #d0d5dd;
+  --color-text: #101828;
+  --color-text-muted: #475467;
+  --color-text-samar: #98a2b3;
   /* Netral gelap elegan sebagai default; otomatis ditimpa warna dinamis BU setelah login. */
   --color-primary: #2b2d31;
   --color-primary-hover: #3a3d42;
-  --color-danger: #c23838;
-  --radius: 12px;
+  --color-primary-tipis: color-mix(in srgb, var(--color-primary) 8%, #fff);
+  --color-primary-cincin: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  --color-danger: #b42318;
+  --color-danger-bg: #fef3f2;
+  --color-ok: #067647;
+  --color-ok-bg: #ecfdf3;
+  --color-warning: #b54708;
+  --color-warning-bg: #fffaeb;
+  --color-info: #175cd3;
+  --color-info-bg: #eff8ff;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
   --spacing-sm: 8px;
   --spacing-md: 16px;
   --spacing-lg: 24px;
-  --shadow-sm: 0 1px 2px rgba(17, 17, 26, 0.04), 0 2px 6px rgba(17, 17, 26, 0.05);
-  --shadow-md: 0 6px 24px rgba(17, 17, 26, 0.09);
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
+  --shadow-lg: 0 12px 16px -4px rgba(16, 24, 40, 0.08), 0 4px 6px -2px rgba(16, 24, 40, 0.03);
+  /* Plus Jakarta Sans dimuat di <head> tiap halaman; daftar cadangannya
+     dipertahankan utuh supaya aplikasinya tetap wajar kalau font webnya
+     gagal diambil — layar kasir tidak boleh bergantung pada CDN font. */
+  --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -4426,4 +4469,616 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
      mengecil sampai tidak terbaca — lebih baik bertumpuk. */
   .att-aksi-row { grid-template-columns: 1fr; }
   .att-hero-jam { font-size: 2.4rem; }
+}
+
+/* =========================================================================
+   PEREMAJAAN VISUAL — Desember 2026
+   =========================================================================
+
+   Lapisan ini sengaja ditaruh DI AKHIR berkas dan bukan disisipkan ke
+   blok aslinya masing-masing. Alasannya satu: supaya perubahannya bisa
+   dibaca, diperiksa, dan kalau perlu dicabut sebagai satu kesatuan.
+
+   Menyisipkannya ke 4.400 baris di atas akan membuat riwayat perubahan
+   bercampur dengan perbaikan-perbaikan lama, dan enam bulan lagi tidak
+   ada yang bisa menjawab "bagian mana yang berubah saat percantik UI".
+
+   Harganya: urutan sumber jadi penentu, jadi sebagian aturan di sini
+   menimpa yang di atas. Itu diterima dengan sadar — bukan karena
+   selector-nya kalah khusus, melainkan karena letaknya belakangan.
+
+   Yang TIDAK disentuh di sini, dan itu disengaja:
+   - `--color-primary` dan `--color-primary-hover` (ditimpa per BU saat
+     login lewat main-admin.js; semua aksen di bawah diturunkan darinya
+     dengan color-mix supaya satu warna BU cukup).
+   - Seluruh blok modal kamera presensi. Pembalikan pratinjau selfie
+     HARUS tetap di JS (camera-capture.js), bukan di sini — berkas CSS
+     pernah basi di cache HP sehingga pembalikan versi CSS tidak pernah
+     sampai ke perangkat. audit-presensi-satu-ketukan.cjs melarang
+     `scaleX(-1)` muncul di berkas ini justru untuk menjaga itu.
+   ========================================================================= */
+
+/* ---------- Tipografi ---------- */
+
+/* Angka tabular di SELURUH aplikasi, bukan hanya di tabel.
+
+   Alasannya bukan keindahan. Dengan angka proporsional, "1" lebih sempit
+   daripada "8", sehingga kolom rupiah bergeser setiap kali nilainya
+   berubah — dan di layar yang menampilkan selisih stok atau saldo kas,
+   pergeseran itu terbaca sebagai "angkanya berubah" padahal yang berubah
+   hanya lebarnya. */
+body {
+  font-feature-settings: 'tnum' 1, 'cv05' 1;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.003em;
+}
+
+h1, h2, h3, .att-hero-jam, .stat-nilai {
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Komponen dasar ---------- */
+
+/* Cincin fokus yang terlihat. Sebelumnya fokus hanya ditandai garis
+   bawaan peramban, yang di atas latar terang nyaris tak terlihat —
+   padahal admin menyusuri form panjang dengan Tab. */
+.app-content :is(button, a, input, select, textarea):focus-visible,
+.staff-main :is(button, a, input, select, textarea):focus-visible,
+.app-nav a:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.app-content :is(input, select, textarea),
+.staff-main :is(input, select, textarea) {
+  border-color: var(--color-border-kuat);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.app-content :is(input, select, textarea):focus,
+.staff-main :is(input, select, textarea):focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-cincin);
+}
+
+/* Tombol utama: gradasi halus, bukan blok warna datar. Dua perhentian
+   dari warna BU yang sama, jadi tetap ikut warna BU apa pun. */
+button.primary {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-primary) 92%, #fff) 0%,
+    var(--color-primary) 100%
+  );
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+button.primary:hover {
+  background-image: none;
+  box-shadow: var(--shadow-md);
+}
+
+/* ---------- Kartu & tabel ---------- */
+
+.inline-card {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.data-table {
+  border-radius: var(--radius-lg);
+}
+
+.data-table th {
+  background: var(--color-surface-3);
+  color: var(--color-text-muted);
+  font-size: 0.76rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* Kepala tabel menempel saat digulir. Tabel laporan di sini bisa ratusan
+   baris; tanpa ini orang menggulir ke baris 80 dan lupa kolom keempat itu
+   "komisi" atau "margin", lalu menggulir balik ke atas untuk memastikan. */
+.table-scroll .data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+
+/* Baris TOTAL dibedakan tebal + garis atas ganda, bukan hanya tebal:
+   di cetakan hitam-putih huruf tebal saja hampir tidak terbaca. */
+.data-table tbody tr.baris-total td,
+.data-table tfoot td {
+  font-weight: 700;
+  background: var(--color-surface-3);
+  border-top: 2px solid var(--color-border-kuat);
+}
+
+/* Badge: titik berwarna di depan teks. Warna saja tidak cukup — sekitar
+   satu dari dua belas pria sulit membedakan merah dan hijau, dan status
+   "ditolak" vs "disetujui" di sini hanya dibedakan warna. */
+.badge {
+  border-radius: 999px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.badge-pending { background: var(--color-warning-bg); color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 28%, transparent); }
+.badge-approved { background: var(--color-ok-bg); color: var(--color-ok); border-color: color-mix(in srgb, var(--color-ok) 28%, transparent); }
+.badge-rejected { background: var(--color-danger-bg); color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 28%, transparent); }
+.badge-cancelled { background: var(--color-surface-3); color: var(--color-text-samar); border-color: var(--color-border); }
+
+/* ---------- Staff App: header yang luruh ke badan halaman ---------- */
+
+/* Header lama kotak warna solid dengan garis bayangan tajam di bawahnya,
+   sehingga halaman terbaca sebagai dua benda yang ditumpuk. Sekarang
+   gradasinya diteruskan oleh pita tipis di puncak `.staff-main`, jadi
+   batas antara header dan badan halaman larut.
+
+   Pita itu dipasang sebagai `background-image` pada `.staff-main`, BUKAN
+   sebagai ::after pada header: header `position: sticky`, jadi apa pun
+   yang menempel padanya ikut turun saat digulir dan pitanya akan
+   mengambang di tengah daftar. */
+.staff-topbar {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-primary) 88%, #fff) 0%,
+    var(--color-primary) 52%,
+    color-mix(in srgb, var(--color-primary) 86%, #000) 100%
+  );
+  box-shadow: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-primary) 80%, #000);
+}
+
+.staff-main {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-primary) 11%, var(--color-bg)) 0%,
+    color-mix(in srgb, var(--color-primary) 4%, var(--color-bg)) 45%,
+    var(--color-bg) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 230px;
+}
+
+/* ---------- Staff App: Presensi sebagai kartu utama ---------- */
+
+/* Presensi dipakai dua kali sehari oleh setiap orang; modul lain paling
+   sering seminggu sekali. Jadi ia dibedakan dengan EMPAT cara sekaligus —
+   lebar penuh, latar gelap warna BU, posisi di atas semua modul, dan
+   bayangan berwarna — bukan satu saja. Satu pembeda (misal hanya warna)
+   hilang begitu ada modul lain yang kebetulan ikut berwarna. */
+.home-hero {
+  flex-direction: column;
+  gap: 16px;
+}
+
+.staff-main .att-mini {
+  flex: 1 1 auto;
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-xl);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 72%, #000);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-primary) 94%, #fff) 0%,
+    color-mix(in srgb, var(--color-primary) 88%, #000) 100%
+  );
+  color: #fff;
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--color-primary) 55%, transparent),
+    var(--shadow-sm);
+}
+
+.staff-main .att-mini:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--color-primary) 60%, #000);
+  box-shadow: 0 14px 30px -8px color-mix(in srgb, var(--color-primary) 60%, transparent),
+    var(--shadow-md);
+}
+
+/* Isi kartu diwarnai ulang: aturan lama memberi teksnya warna
+   `--color-primary`, yang di atas latar warna BU jadi tak terbaca. */
+.staff-main .att-mini .att-mini-head {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0 0 2px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.staff-main .att-mini .att-mini-body {
+  grid-column: 2;
+  grid-row: 2;
+}
+.staff-main .att-mini .att-mini-status,
+.staff-main .att-mini .att-mini-active,
+.staff-main .att-mini .att-mini-done,
+.staff-main .att-mini .att-mini-none {
+  color: #fff;
+  font-size: 1.05rem;
+}
+.staff-main .att-mini .att-mini-cta { color: rgba(255, 255, 255, 0.78); }
+
+/* Lencana jam di sisi kiri kartu. Dibuat dari ::before supaya markup
+   renderHome() tidak perlu diubah — satu elemen baru di sana berarti satu
+   tempat lagi yang bisa luput saat status presensi berubah. */
+.staff-main .att-mini::before {
+  content: '🕐';
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* Tanda panah di kanan: menegaskan kartunya bisa ditekan. Kartu gelap
+   tanpa tanda apa pun sering dikira spanduk informasi, bukan tombol. */
+.staff-main .att-mini::after {
+  content: '›';
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* Sapaan: sekarang di atas pita gradasi terang, jadi tetap teks gelap.
+   Warna teks DIBIARKAN mengikuti `--color-text` dan tidak diputihkan —
+   `--color-primary` berbeda tiap BU, dan ada BU dengan warna muda yang
+   membuat teks putih hilang sama sekali. */
+.staff-greeting h1 { font-size: 1.5rem; }
+
+/* ---------- Staff App: kartu modul ---------- */
+
+.staff-main .module-card {
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.staff-main .module-card:hover,
+.staff-main .module-card:active {
+  box-shadow: var(--shadow-lg);
+  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+}
+
+.staff-main .module-card-icon {
+  background: var(--color-primary-tipis);
+  border-radius: 12px;
+}
+
+/* ---------- Admin Portal: sidebar ---------- */
+
+/* Navigasi TETAP di kiri. Sempat dipertimbangkan dipindah jadi tab di
+   atas, lalu dibatalkan: modulnya ada belasan, dan tab horizontal
+   belasan buah di layar HP berubah jadi baris yang harus digeser
+   ke samping — bentuk navigasi yang paling mudah terlewat isinya.
+   Di HP sidebar ini jadi laci (lihat blok @media di baris ~470). */
+.app-nav {
+  background: var(--color-surface);
+  box-shadow: inset -1px 0 0 var(--color-border);
+  border-right: none;
+}
+
+.app-nav li a {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.app-nav li a:hover {
+  background: var(--color-surface-3);
+  color: var(--color-text);
+  transform: none; /* geser 2px membuat seluruh daftar tampak goyah saat kursor lewat */
+}
+
+/* Penanda halaman aktif: pita di tepi kiri, bukan hanya latar berwarna.
+   Latar berwarna muda saja sulit dilihat di layar HP di bawah matahari —
+   dan modul ini dipakai di teras outlet. */
+.app-nav li a.active {
+  background: var(--color-primary-tipis);
+  box-shadow: inset 2px 0 0 var(--color-primary);
+  border-radius: 0 10px 10px 0;
+}
+
+.admin-topbar {
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: none;
+}
+
+@media (max-width: 768px), (max-height: 500px) {
+  /* Laci navigasi di HP dapat latar gelap transparan di belakangnya.
+     Tanpa itu, laci yang terbuka di atas tabel terbaca seperti bagian
+     dari tabelnya, dan tidak ada tanda bahwa halaman di belakangnya
+     sedang tidak aktif.
+
+     Latarnya digantung di `.app-content`, BUKAN sebagai ::after milik
+     `.app-nav.open`. Versi pertama memakai ::after di navigasinya dan
+     tidak pernah terlihat sama sekali: di blok @media yang sama
+     `.app-nav` punya `overflow-y: auto` agar menu panjang bisa digulir,
+     dan overflow pada satu sumbu memaksa pemotongan pada sumbu yang
+     lain — jadi overlay yang sengaja ditaruh di SAMPING laci justru
+     dipotong habis. Sebagai saudara kandung (`~`), `.app-content` tidak
+     kena pemotongan itu.
+
+     Saudara kandungnya adalah `.app-body`, BUKAN `.app-content` —
+     `.app-content` berada satu tingkat lebih dalam, di bawah
+     `.app-body` bersama topbar-nya (lihat main-admin.js). Versi
+     pertama menulis `~ .app-content` dan tidak cocok dengan apa pun;
+     kegagalan seperti ini tidak melempar galat, CSS-nya hanya diam.
+
+     Ketukan di atasnya menutup laci; penangannya dipasang di
+     main-admin.js. Overlay yang terlihat bisa ditutup tetapi tidak
+     bereaksi lebih buruk daripada tidak ada overlay sama sekali. */
+  .app-nav.open ~ .app-body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 24, 40, 0.42);
+    z-index: 14; /* di bawah .app-nav (15), di atas isi halaman */
+  }
+
+  .app-nav {
+    box-shadow: 2px 0 18px rgba(16, 24, 40, 0.14);
+  }
+
+  /* Sasaran ketuk di laci dilonggarkan: jari rata-rata 9 mm, dan
+     11px padding membuat dua baris menu bersebelahan terlalu rapat
+     untuk ditekan sambil berdiri. */
+  .app-nav li a {
+    padding: 13px 14px;
+    font-size: 0.95rem;
+  }
+}
+
+/* ---------- Cari Cepat (Ctrl/Cmd+K) ---------- */
+
+.cc-lapis {
+  position: fixed;
+  inset: 0;
+  z-index: 60; /* di atas laci navigasi (15) dan topbar (10) */
+  background: rgba(16, 24, 40, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+/* `hidden` dipaksa menang atas `display: flex` di atas. Tanpa baris ini
+   atribut `hidden` tidak berpengaruh sama sekali — `display` dari kelas
+   menimpanya — dan kotaknya akan selalu terbuka. */
+.cc-lapis[hidden] { display: none; }
+
+.cc-kotak {
+  width: 100%;
+  max-width: 480px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 70vh;
+}
+
+.cc-input-baris {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+.cc-input-ikon { font-size: 1rem; opacity: 0.65; }
+
+.cc-input-baris input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--color-text);
+  padding: 0;
+}
+
+.cc-esc,
+.cc-kaki kbd {
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.cc-hasil { overflow-y: auto; padding: 6px; }
+
+.cc-baris {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Baris tersorot dibedakan latar DAN pita kiri. Sorotan papan ketik yang
+   hanya berupa latar muda sulit dilacak mata saat panah ditekan cepat. */
+.cc-baris.cc-sorot {
+  background: var(--color-primary-tipis);
+  box-shadow: inset 2px 0 0 var(--color-primary);
+  font-weight: 600;
+}
+
+.cc-ikon { width: 20px; text-align: center; flex-shrink: 0; }
+.cc-nama { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cc-kosong {
+  margin: 0;
+  padding: 18px 14px;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.cc-kaki {
+  display: flex;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
+/* Baris bantuan papan ketik disembunyikan di layar sentuh: menampilkan
+   "Enter buka" di HP yang tidak punya tombol Enter fisik hanya memakan
+   ruang dan membingungkan. */
+@media (hover: none) and (pointer: coarse) {
+  .cc-kaki, .cc-esc { display: none; }
+}
+
+.btn-cari-cepat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  border-radius: 999px;
+  padding: 7px 13px;
+  min-height: 38px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.btn-cari-cepat:hover { border-color: var(--color-primary); color: var(--color-text); }
+.btn-cari-cepat kbd {
+  font-family: inherit;
+  font-size: 0.68rem;
+  border: 1px solid var(--color-border-kuat);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+@media (max-width: 768px) {
+  /* Di HP tombolnya menyusut jadi ikon saja — label "Cari modul" + pintasan
+     papan ketik mendorong nama BU keluar dari topbar di layar 360px. */
+  .btn-cari-cepat .cc-label,
+  .btn-cari-cepat kbd { display: none; }
+  .btn-cari-cepat { padding: 7px 10px; }
+}
+
+/* ---------- Admin Portal: pintasan bawah (khusus HP) ---------- */
+
+/* Empat modul tersering dinaikkan ke baris bawah layar HP, dengan urutan
+   yang ditetapkan pemakainya: Laporan, Presensi, Reservasi, Cuti.
+   Daftar dan penyaringnya ada di js/core/pintasan-admin.js.
+
+   Bentuknya sengaja dibuat SAMA PERSIS dengan bilah bawah Staff App
+   (`.mobile-footer`) — latar warna BU, ikon di atas label, penanda halaman
+   aktif berupa garis di tepi atas. Orang yang sama berpindah antara kedua
+   aplikasi ini sepanjang hari; dua bilah bawah yang berbeda bentuknya
+   memaksa mereka belajar dua kali untuk hal yang sama. */
+.pintasan-admin {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .pintasan-admin {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    /* 12, DI BAWAH overlay laci navigasi (14) dan di bawah lacinya sendiri
+       (15). Saat laci terbuka, pintasan ikut meredup bersama halaman —
+       baris tombol yang tetap terang di depan overlay terbaca seperti masih
+       bisa ditekan, padahal ketukannya akan menutup laci. */
+    z-index: 12;
+    background: var(--color-primary);
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.18);
+  }
+
+  .pintasan-admin a {
+    flex: 1 1 0;
+    min-width: 0; /* tanpa ini label panjang melebarkan satu tombol dan menggencet sisanya */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: var(--footer-mobile-h);
+    padding: 6px 4px;
+    color: rgba(255, 255, 255, 0.72);
+    text-decoration: none;
+    font-size: 0.7rem;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pintasan-admin .pintasan-ikon {
+    font-size: 1.15rem;
+    line-height: 1;
+  }
+
+  .pintasan-admin .pintasan-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Penanda modul yang sedang terbuka. Kelas `.active` dipasang oleh penangan
+     `[data-module]` yang sudah ada di main-admin.js — pintasan ini memakai
+     atribut yang sama dengan menu di laci, jadi penandanya ikut berpindah
+     tanpa kode tambahan. */
+  .pintasan-admin a.active {
+    color: #fff;
+    box-shadow: inset 0 3px 0 0 #fff;
+  }
+
+  /* Ruang supaya baris terakhir tabel tidak tertutup bilahnya. Tanpa ini,
+     baris TOTAL di laporan panjang berada tepat di belakang pintasan — dan
+     yang terlihat adalah laporannya kurang satu baris. */
+  .app-body .app-content {
+    padding-bottom: calc(var(--footer-mobile-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
 }

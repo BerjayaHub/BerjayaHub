@@ -13264,3 +13264,192 @@ berikutnya.
 
 - [x] **Laporan Penjualan per Menu** — HPP, komisi, dan margin per kanal, dengan catatan metodologinya
 - [x] **`lib-rantai` berhenti di `.from(` berikutnya** — dua query dalam satu `Promise.all` tidak lagi tertukar tabelnya
+
+---
+
+## Peremajaan visual: token, header yang luruh, dan dua cara menavigasi
+
+Permintaannya "percantik UI", dan itu jenis pekerjaan yang paling mudah
+berakhir sebagai kerusakan diam-diam: tidak ada tes yang merah, tidak ada galat
+di konsol, hanya satu layar yang jarang dibuka kehilangan warnanya.
+
+Maka urutan kerjanya dibalik dari yang biasa — token dulu, komponen dasar, baru
+layar per layar — supaya kalau ada yang bergeser, yang ketahuan satu layar,
+bukan semuanya sekaligus.
+
+### Token: nilainya diganti, namanya tidak satu pun
+
+`css/styles.css` 4.400 baris dan dipakai puluhan layar. Mengganti nama token
+berarti menyisir semuanya, dan satu yang terlewat jadi warna hilang di layar
+yang jarang dibuka — tanpa galat apa pun yang menunjukkannya.
+
+Jadi `--color-bg`, `--color-surface`, `--color-border`, `--color-text`,
+`--radius`, `--shadow-sm`, `--font` dan kawan-kawannya **tetap bernama sama**;
+yang berubah isinya:
+
+- netral dingin (slate) menggantikan abu murni — abu murni membuat antarmuka
+  terlihat "belum diwarnai" alih-alih sengaja;
+- bayangan berlapis tipis menggantikan satu blur besar — di layar penuh tabel,
+  blur tebal membuat semuanya melayang dan tidak ada yang menonjol;
+- `--radius` 12px → 10px — sudut besar bagus untuk satu kartu, berisik untuk
+  tabel padat;
+- Plus Jakarta Sans dengan angka tabular. Alasannya bukan keindahan: dengan
+  angka proporsional "1" lebih sempit daripada "8", jadi kolom rupiah bergeser
+  tiap kali nilainya berubah — dan di layar selisih stok, pergeseran itu
+  terbaca sebagai *angkanya* yang berubah.
+
+`--color-primary` **tidak disentuh**: ia masih ditimpa warna BU saat login
+(`main-admin.js`). Semua aksen baru diturunkan darinya dengan `color-mix`, jadi
+satu warna BU tetap cukup untuk mewarnai seluruh aplikasi.
+
+Font webnya punya cadangan font sistem di belakangnya, dan auditnya menjaga itu
+tetap ada — layar kasir tidak boleh bergantung pada CDN font.
+
+### Staff App: header yang luruh, Presensi yang menonjol
+
+Header lama kotak warna solid dengan bayangan tajam di bawahnya, sehingga
+halaman terbaca sebagai dua benda yang ditumpuk. Sekarang gradasinya diteruskan
+oleh pita tipis di puncak `.staff-main`, jadi batasnya larut.
+
+Pitanya dipasang sebagai `background-image` pada `.staff-main`, **bukan** sebagai
+`::after` pada headernya: header `position: sticky`, jadi apa pun yang menempel
+padanya ikut turun saat digulir dan pitanya akan mengambang di tengah daftar.
+
+Presensi dipakai dua kali sehari oleh setiap orang; modul lain paling sering
+seminggu sekali. Ia dibedakan dengan **empat** cara sekaligus — lebar penuh,
+latar gelap warna BU, posisi di atas semua modul, dan bayangan berwarna. Satu
+pembeda saja (misalnya hanya warna) hilang begitu ada modul lain yang kebetulan
+ikut berwarna.
+
+Pintasan bawah Staff App tetap **Beranda + Profil saja**; modul lain tetap
+tombol di badan halaman.
+
+### Admin Portal: navigasi tetap di kiri
+
+Sempat dipertimbangkan dipindah jadi tab di atas, lalu dibatalkan. Modulnya
+belasan, dan tab horizontal belasan buah di layar HP berubah jadi baris yang
+harus digeser ke samping — bentuk navigasi yang paling mudah terlewat isinya.
+
+Yang berubah: penanda halaman aktif jadi pita di tepi kiri
+(`box-shadow: inset 2px 0 0`), bukan sekadar latar berwarna muda — latar muda
+sulit dilihat di layar HP di bawah matahari, dan modul ini dipakai di teras
+outlet.
+
+### Tiga jalan keluar dari laci navigasi
+
+Di HP sidebar itu jadi laci. Sebelumnya laci hanya bisa ditutup dengan memilih
+modul atau menekan ☰ lagi. Sekarang ada tiga:
+
+1. **ketuk di mana pun di luar kotak menu** — ini yang diminta;
+2. **overlay gelap** di belakangnya, supaya terlihat halamannya sedang tidak
+   aktif;
+3. **Escape**, untuk tablet dengan papan ketik penutup.
+
+Overlaynya menyimpan dua kesalahan yang keduanya **tidak menghasilkan galat apa
+pun**, dan keduanya sudah dibuat jadi sabotase:
+
+- versi pertama memakai `.app-nav.open::after`. Di blok `@media` yang sama
+  `.app-nav` punya `overflow-y: auto` agar menu panjang bisa digulir — dan
+  overflow pada satu sumbu memaksa pemotongan pada sumbu yang lain. Overlay
+  yang sengaja ditaruh di *samping* laci justru dipotong habis;
+- versi kedua memakai `~ .app-content`. `.app-content` bukan saudara kandung
+  `.app-nav`; ia berada satu tingkat lebih dalam, di bawah `.app-body` bersama
+  topbar-nya. Selector yang salah sasaran tidak melempar galat — CSS-nya hanya
+  diam.
+
+Yang benar: `.app-nav.open ~ .app-body::before`.
+
+Pintasan bawah sengaja diberi `z-index: 12`, **di bawah** overlay (14), supaya
+saat laci terbuka ia ikut meredup. Baris tombol yang tetap terang di depan
+overlay terbaca seperti masih bisa ditekan, padahal ketukannya akan menutup
+laci.
+
+### Pintasan bawah Admin Portal (khusus HP)
+
+Empat modul tersering dinaikkan ke baris bawah layar, dengan urutan yang
+ditetapkan pemakainya sendiri — bukan abjad, bukan urutan menu:
+
+> Laporan → Presensi → Reservasi → Cuti
+
+Dua keputusan yang menentukan:
+
+- **disaring terhadap `allMenu`**, yaitu modul yang benar-benar boleh dibuka
+  akun itu di BU aktif. Admin outlet tanpa izin Laporan tidak melihat
+  pintasannya, alih-alih melihatnya lalu ditolak. Penyaringnya memakai **kode**,
+  bukan nama: nama modul bisa diubah admin kapan saja, dan penyaring berbasis
+  nama akan berhenti bekerja hari itu juga tanpa satu pun galat;
+- **memakai `data-module`**, atribut yang sama dengan menu di laci. Dengan
+  begitu penangan klik dan penanda `.active` yang sudah ada menemukannya
+  sendiri — tidak ada jalur kedua yang bisa berbeda perilakunya dari jalur
+  pertama.
+
+Barisnya baru digambar kalau ada **minimal dua**. Satu tombol sendirian bukan
+baris pintasan; ia hanya memakan tinggi layar tanpa memberi pilihan apa pun.
+
+### Cari Cepat (Ctrl/Cmd+K)
+
+Kotak pencarian modul, dibuka dengan Ctrl/Cmd+K atau tombol 🔍 di topbar.
+Pintasannya ditulis di tombol, bukan disembunyikan di dokumentasi — pintasan
+yang tidak terlihat sama saja dengan pintasan yang tidak ada.
+
+Aturan peringkatnya dipisah ke modul murni `js/modules/cari-cepat/cari-cepat.js`
+(tanpa `document`, tanpa `window`), karena peringkat hasil pencarian adalah hal
+yang **paling mudah rusak diam-diam**: ia tetap mengembalikan daftar, hanya
+urutannya yang salah. Tidak ada yang melapor "urutannya keliru"; yang dilaporkan
+adalah "fitur carinya tidak berguna", berminggu-minggu kemudian.
+
+Jenjang skornya berlapis, bukan sekadar "mengandung":
+
+| skor | arti | contoh |
+|---:|---|---|
+| 1000 | nama persis sama | `kas` → **Kas** |
+| 500− | nama diawali kueri | `opn` → **Opname** |
+| 300− | ada kata diawali kueri | `say` → **Order Sayur** |
+| 100− | kueri di tengah kata | `nam` → **Opname** |
+| 1 | suburutan (singkatan) | `ordsy` → **Order Sayur** |
+
+Jenjang "awal kata" ada karena tanpanya `say` memberi skor sama untuk "Order
+Sayur" dan "Essay". Jenjang suburutan ada supaya singkatan dan salah ketik tetap
+menemukan sesuatu, tapi skornya jauh di bawah yang lain supaya tidak pernah
+mengalahkan kecocokan sungguhan. Denda panjang dibatasi 40 — di antara dua
+awalan yang sama-sama cocok, yang lebih pendek lebih mungkin yang dicari
+("Kas" sebelum "Kas & Setoran Harian").
+
+Daftar modulnya diminta ulang **setiap kali panel dibuka**, bukan disimpan
+sekali: daftar berubah saat admin berpindah Business Unit, dan daftar basi akan
+menawarkan modul yang tidak lagi boleh dibuka — yang baru ketahuan setelah
+diklik dan layarnya gagal.
+
+### Verifikasinya
+
+- `tools/test-cari-cepat.mjs` — 28 pemeriksaan: normalisasi, kelima jenjang
+  skor, pemecah seri, hal-hal tepi, dan pembungkusan sorotan papan ketik.
+- `tools/test-pintasan-admin.mjs` — 16 pemeriksaan: urutan yang ditetapkan
+  pemakainya, penyaringan hak akses, dan ambang "minimal dua".
+- `tools/audit-navigasi-admin.cjs` — tiga jalan keluar laci, sasaran selector
+  overlay, urutan tumpukan, `[hidden]`, dan daftar token yang **wajib** tetap
+  ada di `:root`.
+- `tools/sabotase-navigasi-admin.mjs` — 32 kerusakan, semuanya tertangkap.
+
+**Dua di antaranya lolos pada percobaan pertama, dan keduanya memperbaiki
+pemeriksanya, bukan kodenya:**
+
+1. Mencabut baris `nav.classList.remove('open')` dari penangan "ketuk di luar"
+   **lolos dari audit**. Auditnya memeriksa ketiga penjaga ("kecualikan
+   ketukan di dalam laci", "kecualikan tombol ☰", "hanya saat `open`") dan
+   semuanya masih cocok — untuk penangan yang tidak pernah menutup apa pun.
+   Penjaga tanpa aksi adalah penjaga yang tidak berbuat apa-apa. Auditnya
+   sekarang memeriksa aksinya sendiri.
+2. Mencabut batas denda panjang (`Math.min(40, …)`) **lolos dari tes**.
+   Tesnya membandingkan nama 42 huruf dengan kecocokan tengah-kata, dan
+   500−42 masih jauh di atas 100 — jadi ia lulus tanpa pernah menguji
+   batasnya. Diganti jadi pemeriksaan ambang langsung terhadap nama
+   sangat panjang.
+
+### Yang tidak diubah, dan itu disengaja
+
+Seluruh blok modal kamera presensi. Pembalikan pratinjau selfie **harus** tetap
+di `camera-capture.js`, bukan di CSS — berkas CSS pernah basi di cache HP
+sehingga pembalikan versi CSS tidak pernah sampai ke perangkat, dan itu memakan
+tiga putaran revisi untuk ketahuan. `audit-presensi-satu-ketukan.cjs` melarang
+`scaleX(-1)` muncul di `styles.css` justru untuk menjaga itu.

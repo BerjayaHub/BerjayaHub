@@ -147,16 +147,23 @@ console.log('\nSABOTASE BILAH BAWAH:');
 sabotase(
   'latar bilah bawah dipatok warna tetap — tidak ikut tema BU',
   CSS,
-  '    background: var(--color-primary);\n    border-top: 1px solid rgba(255, 255, 255, 0.16);',
-  '    background: #ffffff;\n    border-top: 1px solid rgba(255, 255, 255, 0.16);',
+  // Dijangkar ke baris berikutnya supaya polanya UNIK. Sejak Admin Portal punya
+  // bilah bawahnya sendiri (`.pintasan-admin`, dibuat sengaja sebentuk dengan
+  // bilah ini), dua baris pertama saja muncul di dua tempat — dan sabotase yang
+  // polanya ambigu hanya mengenai kemunculan pertama, jadi ia menguji blok yang
+  // belum tentu dimaksud.
+  '    background: var(--color-primary);\n    border-top: 1px solid rgba(255, 255, 255, 0.16);\n    /* Lekukan layar iPhone',
+  '    background: #ffffff;\n    border-top: 1px solid rgba(255, 255, 255, 0.16);\n    /* Lekukan layar iPhone',
   AUDIT
 );
 
 sabotase(
   'teks bilah bawah kembali abu-abu di atas latar berwarna',
   CSS,
-  '    color: rgba(255, 255, 255, 0.72);',
-  '    color: var(--color-text-muted);',
+  // Lihat catatan di atas: `font-family: inherit;` sesudahnya yang membuat pola
+  // ini hanya cocok dengan `.mobile-footer button`, bukan `.pintasan-admin a`.
+  '    color: rgba(255, 255, 255, 0.72);\n    font-family: inherit;',
+  '    color: var(--color-text-muted);\n    font-family: inherit;',
   AUDIT
 );
 

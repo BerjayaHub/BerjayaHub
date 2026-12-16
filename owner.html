@@ -19,6 +19,13 @@
        dan aplikasi terpasang punya start_url tetap yang justru MEMBUANG
        parameter ?dok — sehingga owner mendarat di beranda, bukan di dokumen
        yang barusan dikirim kepadanya. -->
+  <!-- Plus Jakarta Sans: angka tabularnya rata, jadi kolom rupiah di tabel
+       tidak bergoyang saat nilainya berubah. preconnect dipasang supaya
+       permintaan fontnya tidak menunggu DNS+TLS berurutan.
+       Kalau CDN-nya gagal, --font jatuh ke font sistem (lihat styles.css). -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
