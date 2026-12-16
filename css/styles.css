@@ -4621,134 +4621,217 @@ button.primary:hover {
 
 /* ---------- Staff App: header yang luruh ke badan halaman ---------- */
 
-/* Header lama kotak warna solid dengan garis bayangan tajam di bawahnya,
-   sehingga halaman terbaca sebagai dua benda yang ditumpuk. Sekarang
-   gradasinya diteruskan oleh pita tipis di puncak `.staff-main`, jadi
-   batas antara header dan badan halaman larut.
+/* VERSI PERTAMA TERLALU MALU, dan itu ketahuan dari tangkapan layar HP.
+   Pitanya cuma 11% warna BU dan langsung pudar dalam 230px, jadi di layar
+   sungguhan ia tidak terbaca sebagai gradasi sama sekali — hanya sebagai
+   abu-abu yang sedikit berbeda. Yang dijanjikan pratinjau adalah warna penuh
+   di puncak yang LURUH sampai hilang, bukan sekadar semburat.
 
-   Pita itu dipasang sebagai `background-image` pada `.staff-main`, BUKAN
-   sebagai ::after pada header: header `position: sticky`, jadi apa pun
-   yang menempel padanya ikut turun saat digulir dan pitanya akan
-   mengambang di tengah daftar. */
+   Sekarang pitanya mulai dari `--color-primary` utuh (menyambung langsung
+   dengan header di atasnya, tanpa garis batas), ditambah dua sapuan radial
+   supaya permukaannya tidak rata seperti cat tembok, lalu benar-benar habis
+   jadi `--color-bg` di 330px.
+
+   Dipasang sebagai `background-image` pada `.staff-main`, BUKAN sebagai
+   ::after pada headernya: header `position: sticky`, jadi apa pun yang
+   menempel padanya ikut turun saat digulir dan pitanya akan mengambang di
+   tengah daftar. */
 .staff-topbar {
   background-image: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--color-primary) 88%, #fff) 0%,
-    var(--color-primary) 52%,
-    color-mix(in srgb, var(--color-primary) 86%, #000) 100%
+    color-mix(in srgb, var(--color-primary) 86%, #fff) 0%,
+    var(--color-primary) 55%,
+    color-mix(in srgb, var(--color-primary) 88%, #000) 100%
   );
   box-shadow: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-primary) 80%, #000);
+  border-bottom: none; /* garis batas justru yang membuat header terlihat ditempel */
 }
 
 .staff-main {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-primary) 11%, var(--color-bg)) 0%,
-    color-mix(in srgb, var(--color-primary) 4%, var(--color-bg)) 45%,
-    var(--color-bg) 100%
-  );
+  background-image:
+    radial-gradient(120% 70% at 18% 0%, color-mix(in srgb, var(--color-primary) 72%, #fff) 0%, transparent 58%),
+    radial-gradient(90% 55% at 96% 4%, color-mix(in srgb, var(--color-primary) 55%, #8ea2ff) 0%, transparent 55%),
+    linear-gradient(
+      180deg,
+      var(--color-primary) 0%,
+      color-mix(in srgb, var(--color-primary) 80%, var(--color-bg)) 40%,
+      color-mix(in srgb, var(--color-primary) 26%, var(--color-bg)) 72%,
+      var(--color-bg) 100%
+    );
   background-repeat: no-repeat;
-  background-size: 100% 230px;
+  /* 260px, BUKAN 330px. Pada 330px pitanya masih berwarna tepat di tempat
+     judul "Sering dipakai" berdiri, dan judul abu-abu di atas ungu tua tidak
+     terbaca sama sekali — ketahuan dari pratinjau, bukan dari kode.
+     260px menghabiskan gradasinya persis setelah kartu Presensi. Kalau isinya
+     memanjang (peringatan "outlet belum dipilih", misalnya), judulnya hanya
+     bergeser lebih jauh ke area terang — tidak pernah ke arah sebaliknya. */
+  background-size: 100% 260px;
+}
+
+/* Sapaan berdiri DI ATAS pita berwarna, jadi teksnya putih.
+
+   Warnanya dipatok putih dan tidak diturunkan dari `--color-primary`, karena
+   yang menentukan keterbacaan di sini adalah pitanya yang gelap — dan pita itu
+   gelap untuk semua BU: 0–40% teratas memakai warna BU utuh, yang di seluruh
+   BU di sini berkisar ungu tua, merah tua, dan teal tua. */
+.staff-main .staff-greeting h1 { color: #fff; }
+.staff-main .staff-greeting p { color: rgba(255, 255, 255, 0.82); }
+.staff-greeting h1 { font-size: 1.5rem; }
+
+.staff-main .hero-avatar {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+/* Tombol Tutorial di sapaan ikut pindah ke latar gelap. Gaya bawaannya
+   (garis `--color-border`, teks `--color-text-muted`) dibuat untuk latar
+   terang; di atas pita ini ia nyaris hilang. */
+.staff-main .staff-greeting .tutorial-btn {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.staff-main .staff-greeting .tutorial-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+
+/* Peringatan "outlet belum dipilih" juga berdiri di pita gelap. Merah tua di
+   atas ungu tua tidak terbaca sama sekali, dan ini justru pesan yang paling
+   tidak boleh terlewat. */
+.staff-main .staff-greeting .error-text {
+  color: #fff;
+  background: rgba(180, 35, 24, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: var(--radius);
+  padding: 8px 10px;
 }
 
 /* ---------- Staff App: Presensi sebagai kartu utama ---------- */
 
-/* Presensi dipakai dua kali sehari oleh setiap orang; modul lain paling
-   sering seminggu sekali. Jadi ia dibedakan dengan EMPAT cara sekaligus —
-   lebar penuh, latar gelap warna BU, posisi di atas semua modul, dan
-   bayangan berwarna — bukan satu saja. Satu pembeda (misal hanya warna)
-   hilang begitu ada modul lain yang kebetulan ikut berwarna. */
+/* Presensi dipakai dua kali sehari oleh setiap orang; modul lain paling sering
+   seminggu sekali. Ia dibedakan dengan EMPAT cara sekaligus — lebar penuh,
+   posisi di atas semua modul, kartu PUTIH PEKAT di atas latar berwarna
+   (kebalikan dari kartu lain yang putih di atas latar pucat), dan bayangan
+   dalam yang membuatnya seperti menumpang naik ke header.
+
+   Isinya kini sama dengan kepala layar modulnya: tanggal, jam besar, lokasi,
+   keadaan, lalu tombol aksi. Jamnya hidup — pertanyaan pertama orang yang
+   melihat layar ini selalu "sekarang jam berapa, dan apakah saya terlambat",
+   dan jam HP sendiri tidak menjawabnya karena yang menentukan adalah jam yang
+   dipakai sistem ini.
+
+   Dua riwayat yang jangan diulang:
+   - versi pertama membuatnya kartu GELAP. Di atas pita yang juga gelap ia
+     lebur, dan teks statusnya kehilangan warna keadaan yang dipakai seluruh
+     modul presensi.
+   - versi pertama juga menambah lencana jam lewat ::before, padahal markupnya
+     sudah punya ikon sendiri — hasilnya dua ikon berdampingan. */
 .home-hero {
   flex-direction: column;
   gap: 16px;
 }
 
-.staff-main .att-mini {
-  flex: 1 1 auto;
+.att-utama {
   width: 100%;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 18px;
-  border-radius: var(--radius-xl);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 72%, #000);
-  background-image: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--color-primary) 94%, #fff) 0%,
-    color-mix(in srgb, var(--color-primary) 88%, #000) 100%
-  );
-  color: #fff;
-  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--color-primary) 55%, transparent),
-    var(--shadow-sm);
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: var(--color-surface);
+  box-shadow: 0 18px 34px -12px rgba(16, 24, 40, 0.32), 0 2px 6px rgba(16, 24, 40, 0.06);
 }
 
-.staff-main .att-mini:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--color-primary) 60%, #000);
-  box-shadow: 0 14px 30px -8px color-mix(in srgb, var(--color-primary) 60%, transparent),
-    var(--shadow-md);
-}
+/* Kepala kartunya memakai kelas yang sama dengan layar modul (.att-hero),
+   jadi ukuran jam dan tata letaknya otomatis ikut kalau yang di modul diubah.
 
-/* Isi kartu diwarnai ulang: aturan lama memberi teksnya warna
-   `--color-primary`, yang di atas latar warna BU jadi tak terbaca. */
-.staff-main .att-mini .att-mini-head {
-  grid-column: 2;
-  grid-row: 1;
-  margin: 0 0 2px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.staff-main .att-mini .att-mini-body {
-  grid-column: 2;
-  grid-row: 2;
-}
-.staff-main .att-mini .att-mini-status,
-.staff-main .att-mini .att-mini-active,
-.staff-main .att-mini .att-mini-done,
-.staff-main .att-mini .att-mini-none {
-  color: #fff;
-  font-size: 1.05rem;
-}
-.staff-main .att-mini .att-mini-cta { color: rgba(255, 255, 255, 0.78); }
+   TAPI PANELNYA DIBUAT POLOS DI SINI. Di layar modul, `.att-hero` adalah
+   panel ungu bergradasi — di sana itu benar, karena ia satu-satunya bagian
+   layar yang dibaca dari jarak sejengkal sambil berjalan, dan tidak ada yang
+   bersaing dengannya.
 
-/* Lencana jam di sisi kiri kartu. Dibuat dari ::before supaya markup
-   renderHome() tidak perlu diubah — satu elemen baru di sana berarti satu
-   tempat lagi yang bisa luput saat status presensi berubah. */
-.staff-main .att-mini::before {
-  content: '🕐';
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
+   Di Beranda keadaannya terbalik: kartunya sendiri SUDAH jadi benda paling
+   menonjol di halaman (putih pekat di atas pita berwarna). Panel berwarna di
+   dalam kartu yang sudah menonjol menghasilkan dua lapis penekanan bertumpuk —
+   kotak di dalam kotak — dan jamnya justru jadi lebih sulit dibaca karena
+   matanya harus melewati satu batas warna lagi.
+
+   Jadi di sini jam, tanggal, dan lokasinya berdiri langsung di atas kartu
+   putih. Ukuran dan tata letaknya tetap diwarisi dari modul, jadi keduanya
+   tetap berubah bersama. */
+.att-utama .att-hero {
+  background: none;
+  color: inherit;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.att-utama .att-hero-tanggal { color: var(--color-text-muted); opacity: 1; }
+.att-utama .att-hero-lokasi { color: var(--color-text-muted); }
+
+.att-utama-status {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.3rem;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--att-bg, var(--color-surface-3));
+  color: var(--att-fg, var(--color-text));
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.att-utama-status .att-mini-status { font-size: 0.95rem; font-weight: 700; }
+.att-utama-status .att-mini-cta { font-size: 0.78rem; opacity: 0.85; font-weight: 500; }
+
+.att-utama .att-aksi-row { margin-top: 11px; }
+
+/* Baris aksi KOSONG tidak boleh menyisakan jarak. Saat keadaannya belum
+   terbaca — atau hari kerjanya sudah ditutup — barisnya memang tidak diisi,
+   dan margin yang tertinggal terlihat seperti ada tombol yang gagal digambar. */
+.att-utama .att-aksi-row:empty { display: none; }
+
+/* Tombol riwayat sengaja TENANG: garis tipis, tanpa latar.
+   Ia bukan aksi harian — yang harian adalah dua tombol di atasnya. Tombol
+   riwayat yang sama menonjolnya akan bersaing dengan "Absen Pulang", dan di
+   layar presensi tombol yang salah ditekan berarti baris yang salah di rekap
+   bulanan. */
+.staff-main button.att-utama-riwayat {
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  min-height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.staff-main button.att-utama-riwayat:hover {
+  background: var(--color-surface-3);
+  color: var(--color-text);
 }
 
-/* Tanda panah di kanan: menegaskan kartunya bisa ditekan. Kartu gelap
-   tanpa tanda apa pun sering dikira spanduk informasi, bukan tombol. */
-.staff-main .att-mini::after {
-  content: '›';
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  font-size: 1.6rem;
-  line-height: 1;
-  color: rgba(255, 255, 255, 0.6);
-}
+/* ---------- Staff App: judul kelompok modul ---------- */
 
-/* Sapaan: sekarang di atas pita gradasi terang, jadi tetap teks gelap.
-   Warna teks DIBIARKAN mengikuti `--color-text` dan tidak diputihkan —
-   `--color-primary` berbeda tiap BU, dan ada BU dengan warna muda yang
-   membuat teks putih hilang sama sekali. */
-.staff-greeting h1 { font-size: 1.5rem; }
+/* Muncul hanya saat berandanya memang terkelompok — lihat
+   `core/modul-sering.js`. Ukurannya sengaja kecil dan tidak tebal berlebihan:
+   ini label pemisah, bukan judul halaman, dan judul yang terlalu kuat membuat
+   kartunya terbaca sebagai dua layar yang berbeda. */
+.grid-judul {
+  margin: 0 2px 10px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  /* `--color-text-muted`, bukan `--color-text-samar`. Samar (#98a2b3) terhadap
+     latar halaman hanya rasio ~2,5:1 — di bawah ambang terbaca, dan ini huruf
+     kecil berspasi lebar yang sudah sulit dibaca sejak awal. */
+  color: var(--color-text-muted);
+}
+.grid-judul-lanjut { margin-top: 20px; }
 
 /* ---------- Staff App: kartu modul ---------- */
 

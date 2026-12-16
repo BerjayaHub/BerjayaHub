@@ -246,15 +246,25 @@ if (isiPage) {
     salah(`${relPage}: tidak ada satu pun penangan presensi yang menyimpan \`e.currentTarget\` — lihat alasannya di atas.`);
   }
 
-  // Kepala kartunya: jam yang hidup harus berhenti sendiri.
-  const iJam = page.indexOf('function hidupkanJam');
+  /* Kepala kartunya: jam yang hidup harus berhenti sendiri.
+
+     `hidupkanJam` PINDAH ke `core/jam-hero.js` saat kartu Presensi di Beranda
+     mulai memakai kepala yang sama — satu definisi untuk dua layar, supaya
+     keduanya tidak menyimpang. Jadi yang diperiksa sekarang ada di sana, dan
+     yang diperiksa di halaman ini hanya bahwa ia masih DIPANGGIL. */
+  if (!/hidupkanJam\(main\)/.test(page)) {
+    salah(`${relPage}: \`hidupkanJam(main)\` tidak lagi dipanggil — jam besar di kepala kartu berhenti berdetak.`);
+  }
+  const relJam = 'js/core/jam-hero.js';
+  const jamHero = baca(relJam) ?? '';
+  const iJam = jamHero.indexOf('export function hidupkanJam');
   if (iJam < 0) {
-    salah(`${relPage}: \`hidupkanJam\` hilang — jam besar di kepala kartu berhenti berdetak.`);
+    salah(`${relJam}: \`hidupkanJam\` hilang — jam besar di kepala kartu berhenti berdetak.`);
   } else {
-    const blok = page.slice(iJam, iJam + 500);
+    const blok = jamHero.slice(iJam, iJam + 500);
     if (!/isConnected/.test(blok) || !/clearInterval/.test(blok)) {
       salah(
-        `${relPage}: jam di kepala kartu tidak berhenti saat elemennya dibuang. Layar presensi digambar ulang setiap ` +
+        `${relJam}: jam di kepala kartu tidak berhenti saat elemennya dibuang. Layar presensi digambar ulang setiap ` +
           'selesai aksi, jadi satu shift akan meninggalkan puluhan interval yang terus berjalan menunjuk elemen mati.'
       );
     }

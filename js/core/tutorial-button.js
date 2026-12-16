@@ -42,6 +42,20 @@ function pasangGaya() {
     .tutorial-btn:hover{color:var(--color-primary,#333);border-color:var(--color-primary,#333)}
     .tutorial-btn-float{position:fixed;right:18px;bottom:18px;z-index:40;background:var(--color-surface,#fff);
       box-shadow:0 2px 10px rgba(0,0,0,0.15);padding:8px 14px}
+    /* DI ATAS BILAH BAWAH, BUKAN DI DEPANNYA.
+       Kedua aplikasi punya bilah di tepi bawah layar HP — Staff App
+       (.mobile-footer) dan Admin Portal (.pintasan-admin) — dan tombol
+       melayang ini duduk persis di pojok kanan bawah, tempat tombol
+       terakhir bilah itu berada. Hasilnya tombol "Cuti" tertutup sama
+       sekali: tidak ada galat, tidak ada tanda, hanya satu pintasan yang
+       tidak bisa ditekan dan tidak ada yang tahu kenapa.
+       Tingginya dibaca dari --footer-mobile-h supaya kalau bilahnya
+       berubah tinggi, tombol ini ikut, bukan tertinggal. */
+    @media (max-width:768px){
+      .tutorial-btn-float{
+        bottom:calc(var(--footer-mobile-h,56px) + env(safe-area-inset-bottom,0px) + 14px);
+      }
+    }
     .tutorial-list{display:flex;flex-direction:column;gap:10px;margin:0}
     .tutorial-item{display:flex;gap:10px;align-items:flex-start;background:none;border:1px solid var(--color-border,#e3e3e3);
       border-radius:10px;padding:8px;cursor:pointer;text-align:left;width:100%}

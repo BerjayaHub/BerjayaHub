@@ -45,6 +45,7 @@ import { loadFaceModels, isSameFace } from './face-recognition.js';
 import { pushCardHtml, wirePushCard } from '../../core/push-card.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { dapatkanLokasi, pesanAkurasiBuruk } from '../../core/geolocation.js';
+import { heroHtml, hidupkanJam } from '../../core/jam-hero.js';
 
 /**
  * Menolak aksi presensi yang dilakukan di luar area outlet TERDAFTAR MANA PUN.
@@ -89,6 +90,39 @@ async function pastikanDiAreaPresensi({ sesi, aksi, outlets, outletSesi }) {
   const hasil = bolehAksiPresensi({ sesi, outlets, loc, jarak: distanceMeters, aksi, outletSesi });
   if (!hasil.boleh) throw new Error(hasil.alasan);
   return hasil.outlet;
+}
+
+/* AKSI AWAL DARI BERANDA.
+ *
+ * Kartu Presensi di Beranda punya tombol Absen Masuk / Istirahat / Absen
+ * Pulang. Tombol-tombol itu TIDAK menjalankan alurnya sendiri — mereka membuka
+ * modul ini lalu menekan tombol yang sebenarnya, lewat fungsi di bawah.
+ *
+ * Itu keputusan yang disengaja. Alur presensi memuat kamera, deteksi wajah,
+ * geolokasi, gerbang area kerja, dan OTP tugas luar; menyalinnya ke beranda
+ * berarti dua jalur yang harus dijaga tetap sama selamanya — dan yang kedua
+ * pasti tertinggal pada perubahan aturan berikutnya, tanpa galat, cuma dengan
+ * satu pintu yang diam-diam lebih longgar daripada pintu utama.
+ *
+ * Kalau tombolnya tidak ada atau sedang nonaktif (keadaan sudah berubah sejak
+ * beranda digambar), tidak terjadi apa-apa dan orangnya mendarat di layar
+ * presensi apa adanya. Itu hasil yang benar: layar ini selalu menggambar
+ * keadaan terbaru, dan keadaan terbarulah yang menentukan tombol mana yang
+ * boleh ditekan — bukan apa yang terlihat di beranda sedetik lalu.
+ */
+const AKSI_AWAL = {
+  masuk: '#btn-clock-in',
+  istirahat: '#btn-istirahat-mulai',
+  kembali: '#btn-istirahat-selesai',
+  pulang: '#btn-clock-out',
+};
+
+function jalankanAksiAwal(root, aksi) {
+  const pilih = AKSI_AWAL[aksi];
+  if (!pilih) return;
+  const tombol = root.querySelector(pilih);
+  if (!tombol || tombol.disabled) return;
+  tombol.click();
 }
 
 export async function renderAttendancePage(container, ctx) {
@@ -359,6 +393,7 @@ export async function renderAttendancePage(container, ctx) {
       </div>`;
 
     hidupkanJam(main);
+    jalankanAksiAwal(main, ctx.aksiAwal);
     const errorEl = main.querySelector('#att-error');
 
     // ISTIRAHAT MEMAKAI GERBANG YANG SAMA DENGAN CLOCK IN/OUT.
@@ -596,6 +631,7 @@ export async function renderAttendancePage(container, ctx) {
   retryBtn.addEventListener('click', () => runDetection());
   const storingZone = main.querySelector('#storing-zone');
   const clockInBtn = main.querySelector('#btn-clock-in');
+  let aksiAwalDipakai = false;
 
   function syncButtons() {
     // Satu syarat saja sekarang: lokasinya sudah jelas (di dalam area, atau
@@ -603,6 +639,22 @@ export async function renderAttendancePage(container, ctx) {
     // tombol ini — ia justru yang dibuka OLEH tombol ini.
     const ready = mode === 'inside' || (mode === 'outside' && storing);
     clockInBtn.disabled = !ready;
+
+    /* AKSI AWAL "masuk" MENUNGGU DI SINI, bukan tepat setelah layar digambar.
+       Tombol Absen Masuk lahir dalam keadaan nonaktif dan baru hidup setelah
+       deteksi lokasi selesai — jadi memanggilnya di akhir render akan selalu
+       menemukannya nonaktif dan diam-diam tidak melakukan apa pun. Gejalanya:
+       menekan "Absen Masuk" di Beranda hanya membuka layar presensi, dan
+       orangnya harus menekan sekali lagi — persis satu ketukan tambahan yang
+       ingin dihilangkan.
+
+       `aksiAwalDipakai` memastikan ini berjalan SEKALI. `syncButtons()`
+       dipanggil setiap kali lokasi atau status tugas luar berubah, dan tanpa
+       penjaga itu kameranya akan terbuka lagi setiap kali sinyal GPS bergeser. */
+    if (ready && ctx.aksiAwal === 'masuk' && !aksiAwalDipakai) {
+      aksiAwalDipakai = true;
+      jalankanAksiAwal(main, 'masuk');
+    }
   }
 
   function renderStoringZone() {
@@ -1074,53 +1126,14 @@ function formatTime(iso) {
   return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** 'Senin, 14 Des 2026' — kepala kartu presensi. */
-function fmtTanggalPanjang(d = new Date()) {
-  return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
-}
+/* fmtTanggalPanjang, jamWIB, heroHtml, dan hidupkanJam PINDAH ke
+   `core/jam-hero.js` (lihat impor di atas).
+   Alasannya: kartu Presensi di Beranda kini menampilkan tanggal, jam, dan
+   lokasi yang sama persis. Disalin, keduanya akan menyimpang pada perubahan
+   pertama yang hanya disentuh di satu sisi — dan dua layar yang menyebut jam
+   berbeda merusak kepercayaan pada justru layar yang menentukan terlambat
+   atau tidak. */
 
-/** 'HH.MM' waktu WIB — jam besar di kepala kartu. */
-function jamWIB(d = new Date()) {
-  return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace(/[:.]/, '.');
-}
-
-/**
- * Kepala kartu presensi: tanggal, jam besar, lokasi, lalu satu baris keadaan.
- *
- * Jamnya BESAR dan hidup karena pertanyaan pertama orang yang membuka layar
- * ini selalu sama — "sekarang jam berapa, dan apakah saya terlambat" — dan
- * jam HP yang dipakai sendiri tidak cukup: yang menentukan terlambat atau
- * tidak adalah jam yang dipakai sistem ini.
- *
- * @param {string} lokasi nama outlet (atau keterangan lokasi) yang ditampilkan
- * @param {string} chipHtml satu baris keadaan di bawah lokasi (HTML, sudah aman)
- */
-function heroHtml({ lokasi, chipHtml = '' }) {
-  return `
-    <div class="att-hero">
-      <div class="att-hero-tanggal"><span aria-hidden="true">📅</span> ${esc(fmtTanggalPanjang())}</div>
-      <div class="att-hero-jam" id="att-jam" aria-live="off">${esc(jamWIB())}</div>
-      <div class="att-hero-lokasi"><span aria-hidden="true">📍</span> ${esc(lokasi)}</div>
-      ${chipHtml}
-    </div>`;
-}
-
-/**
- * Menghidupkan jam di kepala kartu.
- *
- * Berhenti sendiri begitu elemennya tidak lagi ada di halaman. Tanpa itu,
- * setiap penggambaran ulang meninggalkan satu interval yang terus berjalan
- * menunjuk elemen yang sudah dibuang — layar presensi yang digambar ulang
- * setiap selesai aksi akan mengumpulkan puluhan di antaranya dalam satu shift.
- */
-function hidupkanJam(root) {
-  const el = root.querySelector('#att-jam');
-  if (!el) return;
-  const id = setInterval(() => {
-    if (!el.isConnected) return clearInterval(id);
-    el.textContent = jamWIB();
-  }, 1000);
-}
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

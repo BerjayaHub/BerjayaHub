@@ -13453,3 +13453,114 @@ di `camera-capture.js`, bukan di CSS — berkas CSS pernah basi di cache HP
 sehingga pembalikan versi CSS tidak pernah sampai ke perangkat, dan itu memakan
 tiga putaran revisi untuk ketahuan. `audit-presensi-satu-ketukan.cjs` melarang
 `scaleX(-1)` muncul di `styles.css` justru untuk menjaga itu.
+
+---
+
+## Koreksi setelah melihatnya di HP sungguhan
+
+Perombakan UI di bagian sebelumnya lolos seluruh audit, seluruh tes, dan 32
+sabotase — lalu tangkapan layar dari HP memperlihatkan tiga hal yang semuanya
+salah tanpa satu pun galat.
+
+Itu catatan tentang batas alat kita, bukan tentang alatnya gagal: audit menjaga
+agar aturan yang sudah dipahami tidak lepas. Ia tidak bisa memberi tahu bahwa
+aturannya sendiri terlalu malu-malu.
+
+### 1. "Header tidak gradasi"
+
+Pitanya dipasang 11% warna BU dan habis dalam 230px. Di layar pengembang itu
+terlihat sebagai gradasi halus; di HP ia terbaca sebagai **abu-abu yang sedikit
+berbeda** — yaitu tidak terbaca sama sekali.
+
+Sekarang pitanya mulai dari `var(--color-primary)` **utuh**, ditambah dua sapuan
+radial supaya permukaannya tidak rata seperti cat tembok, lalu benar-benar habis
+jadi `--color-bg`. Tingginya 260px, bukan 330px: pada 330px judul "Sering
+dipakai" jatuh tepat di bagian yang masih berwarna, dan huruf abu-abu di atas
+ungu tua hilang.
+
+Auditnya sekarang memeriksa **perhentian pertamanya warna utuh**, bukan sekadar
+"ada gradient di sini".
+
+### 2. Lencana tergambar dua kali
+
+Versi pertama menambahkan ikon jam lewat `::before` — padahal markup
+`renderHome()` sudah memuat `.att-lencana` dengan emoji keadaan di dalamnya. Dua
+ikon berdampingan di kartu yang sama, yang di HP terlihat seperti kartunya gagal
+dirender.
+
+Auditnya sekarang **melarang** `::before` di kartu itu.
+
+### 3. Tombol Tutorial menutupi pintasan "Cuti"
+
+`.tutorial-btn-float` duduk di `right:18px; bottom:18px` — persis di tempat
+tombol terakhir bilah bawah berada, di kedua aplikasi. Pintasan Cuti tertutup
+sepenuhnya: tidak bisa ditekan, dan tidak ada apa pun yang menandakan ada
+sesuatu di baliknya.
+
+Sekarang ia diangkat setinggi `--footer-mobile-h` (dibaca dari variabelnya,
+bukan diketik ulang) di layar ≤768px.
+
+### Yang kemudian ditambahkan
+
+**"Sering dipakai"** — beranda bisa memuat sepuluh modul, dan setiap orang hanya
+memakai tiga-empat setiap hari. Urutannya datang dari pemakaian orang itu
+sendiri (localStorage, **per userId** — satu HP outlet dipakai bergantian), bukan
+dari daftar tetap: staff dapur, kasir, dan admin outlet memakai modul yang
+berbeda-beda, dan menebak untuk semua orang sekaligus menghasilkan tombol di
+tempat yang terasa aneh.
+
+Bagian tersulitnya bukan menghitung, melainkan **menahan diri**. Judul "Sering
+dipakai" adalah sebuah klaim; kalau ia muncul setelah satu-dua ketukan pertama,
+isinya kebetulan — dan pengelompokan yang isinya acak membuat orang berhenti
+memercayai susunan layar dan kembali memindai seluruh beranda. Jadi kelompoknya
+baru muncul setelah ada minimal **dua** modul yang dibuka minimal **tiga** kali.
+Sebelum itu, semua modul tampil dalam satu daftar tanpa judul, persis seperti
+sebelumnya.
+
+**Kartu Presensi jadi kartu aksi penuh** — tanggal, jam besar, lokasi, keadaan,
+tombol Istirahat & Absen Pulang, plus tombol riwayat & pengingat.
+
+Tiga keputusan yang menentukan:
+
+- **Bukan `<button>` lagi, melainkan `<section>`.** Ia memuat tombol di
+  dalamnya, dan `<button>` di dalam `<button>` adalah HTML yang tidak sah —
+  peramban "memperbaikinya" dengan membuang sarangnya, sehingga tombolnya
+  terlihat ada tapi tidak pernah menerima ketukan.
+- **Tombolnya tidak menjalankan alur presensi sendiri.** Mereka membuka modulnya
+  lalu menekan tombol yang sebenarnya di sana (`ctx.aksiAwal` →
+  `jalankanAksiAwal`). Alur itu memuat kamera, deteksi wajah, geolokasi, gerbang
+  area kerja, dan OTP tugas luar; jalur kedua pasti tertinggal pada perubahan
+  aturan berikutnya — tanpa galat, hanya dengan satu pintu absensi yang
+  diam-diam lebih longgar daripada pintu utama.
+  Untuk aksi `masuk`, penekanannya menunggu di `syncButtons()` sampai deteksi
+  lokasi selesai, dengan penjaga sekali-jalan: tanpanya kamera selfie terbuka
+  lagi setiap kali sinyal GPS bergeser.
+- **Baris aksi kosong sampai keadaan terbaca**, dan tetap kosong kalau gagal
+  dibaca. Menggambar "Absen Masuk" lebih dulu lalu menukarnya jadi "Absen
+  Pulang" sedetik kemudian adalah cara tercepat membuat orang menekan tombol
+  yang salah — dan di layar ini, tombol yang salah berarti baris yang salah di
+  rekap bulanan.
+
+Jam, tanggal, dan lokasinya pindah ke `js/core/jam-hero.js` dan dipakai bersama
+oleh kedua layar. Disalin, keduanya akan menyimpang pada perubahan pertama yang
+hanya disentuh di satu sisi — dan dua layar yang menyebut jam berbeda merusak
+kepercayaan pada justru layar yang menentukan terlambat atau tidak.
+
+Panel ungu `.att-hero` **dipolos-kan di Beranda**. Di layar modul panel itu
+benar: ia satu-satunya bagian yang dibaca dari jarak sejengkal sambil berjalan.
+Di Beranda kartunya sendiri sudah jadi benda paling menonjol, jadi panel
+berwarna di dalamnya menghasilkan kotak di dalam kotak dan jamnya justru lebih
+sulit dibaca.
+
+### Verifikasinya
+
+- `tools/test-modul-sering.mjs` — 29 pemeriksaan, sebagian besar tentang
+  **kapan tidak boleh mengelompokkan**.
+- `tools/audit-beranda-staff.cjs` — gradasi, teks di atas pita gelap, lencana
+  ganda, kartu putih, satu-pintu-ke-modul, dan posisi tombol Tutorial.
+- `tools/sabotase-beranda-staff.mjs` — 30 kerusakan, semuanya tertangkap.
+
+`hidupkanJam` pindah berkas, jadi `audit-presensi-satu-ketukan.cjs` dan
+`sabotase-presensi-satu-ketukan.mjs` ikut diarahkan ulang ke
+`core/jam-hero.js` — persis jenis pembusukan diam yang pernah membuat
+`sabotase-0132.mjs` berhenti menguji apa pun selama berbulan-bulan.

@@ -22,8 +22,10 @@ const CAM = 'js/modules/attendance/camera-capture.js';
 const PAGE = 'js/modules/attendance/attendance.page.js';
 const CSS = 'css/styles.css';
 
+const JAM = 'js/core/jam-hero.js';
+
 const asli = new Map();
-for (const rel of [CAM, PAGE, CSS]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [CAM, PAGE, CSS, JAM]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -248,8 +250,10 @@ sabotase(
 console.log('\n== JAM DI KEPALA KARTU ==');
 
 sabotase(
+  // Sasarannya PINDAH ke core/jam-hero.js: `hidupkanJam` kini dipakai bersama
+  // oleh layar modul dan kartu Presensi di Beranda, jadi definisinya satu.
   'jamnya tidak berhenti saat elemennya dibuang — satu shift meninggalkan puluhan interval hidup',
-  PAGE,
+  JAM,
   '    if (!el.isConnected) return clearInterval(id);',
   '    if (false) return;',
   AUDIT
