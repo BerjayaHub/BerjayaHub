@@ -21,13 +21,15 @@ const MIG = 'supabase/migrations/0204_kanal_penjualan.sql';
 const MIG5 = 'supabase/migrations/0205_menu_tampil_pos.sql';
 const MIG6 = 'supabase/migrations/0206_sisa_porsi_menu_pos.sql';
 const MIG7 = 'supabase/migrations/0207_resep_cadangan_dua_arah.sql';
+const MIG8 = 'supabase/migrations/0208_sisa_porsi_hanya_bahan_produksi.sql';
+const MIG9 = 'supabase/migrations/0209_ck_memakai_resep_dilayani_ck.sql';
 const SVC = 'js/modules/menu/harga-outlet.service.js';
 const ADM = 'js/modules/menu/harga-outlet.admin.js';
 const MENU = 'js/modules/menu/menu.admin.page.js';
 const PSVC = 'js/modules/product/product.service.js';
 
 const asli = new Map();
-for (const rel of [MIG, MIG5, MIG6, MIG7, SVC, ADM, MENU, PSVC]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, MIG5, MIG6, MIG7, MIG8, MIG9, SVC, ADM, MENU, PSVC]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -330,7 +332,7 @@ sabotase(
 // tercatat beberapa kali di repo ini.
 sabotase(
   'menu_pos berhenti menyaring tampil_pos — tumpeng & menu katering CK kembali muncul di kasir Bobichan',
-  MIG6,
+  MIG8,
   '       and p.tampil_pos\n',
   '\n',
   TES5
@@ -338,7 +340,7 @@ sabotase(
 
 sabotase(
   'menu tanpa harga ikut ditampilkan — kasir memilihnya, lalu ditolak sesudah pesanannya disusun',
-  MIG6,
+  MIG8,
   '       and h.id is not null\n     order by p.name;',
   '       and true\n     order by p.name;',
   TES5
@@ -346,7 +348,7 @@ sabotase(
 
 sabotase(
   'menu_pos lupa mengirim kanalnya — harga di layar kasir beda dengan harga yang dipakai mencatat',
-  MIG6,
+  MIG8,
   'cross join lateral harga_outlet_aktif(p_outlet, p.id, v_tgl, v_kanal) h',
   'cross join lateral harga_outlet_aktif(p_outlet, p.id, v_tgl, null) h',
   TES5
@@ -362,7 +364,7 @@ sabotase(
 
 sabotase(
   'menu_pos tidak lagi memeriksa wewenang',
-  MIG6,
+  MIG8,
   "  if not has_bu_scope(v_uid, v_bu) then raise exception 'Tidak berhak'; end if;",
   '  null;',
   TES5
@@ -370,9 +372,11 @@ sabotase(
 
 console.log('\n== SISA PORSI (0206) ==');
 
+// DIPINDAH KE 0208: `menu_pos` ditulis ulang di sana, jadi merusak versinya
+// di 0206 tidak membuktikan apa pun — yang berlaku adalah yang terakhir.
 sabotase(
   'sisa porsi diambil dari bahan pertama, bukan yang paling membatasi — angkanya lebih besar daripada yang bisa dibuat',
-  MIG6,
+  MIG8,
   'select min(floor(coalesce(s.qty, 0) * r.yield_qty / ri.qty))',
   'select max(floor(coalesce(s.qty, 0) * r.yield_qty / ri.qty))',
   TES5
@@ -380,7 +384,7 @@ sabotase(
 
 sabotase(
   'menu tanpa resep dilaporkan 0 — kebohongan tentang menu yang stoknya tidak pernah dihitung',
-  MIG6,
+  MIG8,
   'when r.id is null or coalesce(r.yield_qty, 0) <= 0 then null',
   'when r.id is null or coalesce(r.yield_qty, 0) <= 0 then 0',
   TES5
@@ -388,7 +392,7 @@ sabotase(
 
 sabotase(
   'menu bersisa 0 atau minus disembunyikan — pembeli ditolak karena sebaris data yang belum dibetulkan',
-  MIG6,
+  MIG8,
   '       and h.id is not null\n     order by p.name;',
   '       and h.id is not null\n       and coalesce((select min(floor(coalesce(s.qty,0) * r.yield_qty / ri.qty)) from recipe_items ri left join saldo s on s.product_id = ri.ingredient_product_id where ri.recipe_id = r.id and ri.qty > 0), 1) > 0\n     order by p.name;',
   TES5
@@ -422,9 +426,11 @@ sabotase(
 
 console.log('\n== RESEP CADANGAN (0207) ==');
 
+// DIPINDAH KE 0209: `resep_penjualan` ditulis ulang di sana, jadi merusak
+// versinya di 0207 tidak membuktikan apa pun — yang berlaku yang terakhir.
 sabotase(
   'cadangan resep kembali satu arah — outlet CK berhenti memotong stok tanpa satu pun galat',
-  MIG7,
+  MIG9,
   "  v_cadangan := case when v_mode = 'served_by_ck' then 'standalone' else 'served_by_ck' end;",
   "  v_cadangan := case when v_mode = 'served_by_ck' then 'standalone' else null end;",
   TES5
@@ -432,18 +438,34 @@ sabotase(
 
 sabotase(
   "mode 'production' ikut jadi resep penjualan — bahan mentah terpotong dua kali",
-  MIG7,
+  MIG9,
   "  v_cadangan := case when v_mode = 'served_by_ck' then 'standalone' else 'served_by_ck' end;",
   "  v_cadangan := 'production';",
   AUDIT
 );
 
 sabotase(
-  'mode resep tidak lagi dipilih dari peran outletnya',
-  MIG7,
-  "  v_mode := case when v_role = 'served_by_ck' then 'served_by_ck' else 'standalone' end;",
-  "  v_mode := 'standalone';",
+  'CK kembali mengutamakan standalone — bom waktu yang meledak saat resep standalone diisi',
+  MIG9,
+  "              when v_role in ('served_by_ck', 'central_kitchen') then 'served_by_ck'",
+  "              when v_role = 'served_by_ck' then 'served_by_ck'",
+  TES5
+);
+
+sabotase(
+  'mode dipilih lewat pengecualian — peran baru ikut terseret tanpa ada yang memutuskannya',
+  MIG9,
+  "              when v_role in ('served_by_ck', 'central_kitchen') then 'served_by_ck'",
+  "              when v_role <> 'standalone' then 'served_by_ck'",
   AUDIT
+);
+
+sabotase(
+  'bahan mentah ikut membatasi — stok beras minus menyeret seluruh menu jadi "sisa -104"',
+  MIG8,
+  "                  and b.product_type = 'semi'",
+  '                  and true',
+  TES5
 );
 
 console.log('');

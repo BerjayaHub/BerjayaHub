@@ -373,10 +373,22 @@ if (F6.isi) {
         'pada menu pertama yang memakai dua bahan.'
     );
   }
-  // MIN atas seluruh bahan, bukan satu bahan yang disebut "utama": menu
-  // dengan dua bahan dibatasi oleh yang paling tipis.
   if (!/min\(floor\(/.test(F6.isi)) {
     salah(`${F6.berkas}: sisa porsi tidak lagi diambil dari bahan yang paling membatasi — angkanya bisa lebih besar daripada yang sebenarnya bisa dibuat.`);
+  }
+  // ============ HANYA BAHAN PRODUKSI YANG MEMBATASI (0208) ============
+  //
+  // Menghitung SELURUH bahan terdengar benar dan salah di lapangan: stok
+  // beras/telur/garam di CK yang tercatat minus menyeret seluruh menu jadi
+  // "sisa -104" — padahal beras tidak pernah jadi alasan menu tidak bisa
+  // dijual. Yang benar-benar membatasi hanya barang yang harus DIPRODUKSI CK
+  // lebih dulu.
+  if (!/b\.product_type = 'semi'/.test(F6.isi)) {
+    salah(
+      `${F6.berkas}: sisa porsi dihitung dari SELURUH bahan, bukan hanya bahan setengah jadi. Stok beras/telur/garam ` +
+        'yang tercatat minus akan menyeret seluruh menu jadi minus — angka yang terlihat seperti kesalahan sistem, ' +
+        'padahal bahan itu memang bisa dibeli mendadak dan tidak pernah membatasi penjualan.'
+    );
   }
   // Resep belum ada -> null, BUKAN 0. Nol berarti "habis", dan itu kebohongan
   // tentang menu yang stoknya tidak pernah dihitung.
@@ -450,8 +462,23 @@ if (!RP.isi) {
     );
   }
   // Pemilihan mode dari peran outlet tidak boleh ikut hilang.
-  if (!/v_mode := case when v_role = 'served_by_ck' then 'served_by_ck' else 'standalone' end;/.test(RP.isi)) {
-    salah(`${RP.berkas}: mode resep tidak lagi dipilih dari peran outletnya.`);
+  // ============ CENTRAL KITCHEN MEMAKAI RESEP "DILAYANI CK" (0209) ============
+  //
+  // Kalau CK kembali mengutamakan 'standalone', ia bekerja hanya selama resep
+  // standalone-nya KOSONG — dan kekosongan itu memang direncanakan diisi
+  // sebagai persiapan perubahan mode. Pada hari ia diisi, penjualan berpindah
+  // takaran tanpa satu pun galat.
+  if (!/v_role in \('served_by_ck', 'central_kitchen'\)/.test(RP.isi)) {
+    salah(
+      `${RP.berkas}: outlet \`central_kitchen\` tidak lagi mengutamakan resep "Dilayani CK". Ia akan bekerja hanya ` +
+        'selama resep standalone-nya kosong — dan begitu resep itu diisi (yang memang direncanakan), penjualan ' +
+        'berpindah takaran diam-diam: BAHAN tidak berkurang, bahan mentah berkurang padahal tidak dipakai.'
+    );
+  }
+  // Disebut satu per satu, bukan "selain standalone": peran keempat yang
+  // ditambahkan kelak harus jatuh ke bawaan, bukan ikut terseret.
+  if (/v_role <> 'standalone'/.test(RP.isi) || /not in \('standalone'\)/.test(RP.isi)) {
+    salah(`${RP.berkas}: mode dipilih lewat pengecualian. Peran baru yang ditambahkan kelak akan ikut terseret ke 'served_by_ck' tanpa ada yang memutuskannya.`);
   }
   // `production` adalah resep PEMBUATAN barang setengah jadi. Memakainya saat
   // menjual memotong bahan mentah untuk menu yang menjual barang jadi.

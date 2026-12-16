@@ -13044,3 +13044,98 @@ setengah jadi, dan memakainya saat menjual akan memotong bahan mentah untuk
 menu yang sebetulnya menjual barang jadi — dua kali.
 
 - [x] **Resep cadangan dua arah** (`0207`) — penjualan di outlet CK berhenti gagal memotong stok secara sunyi
+
+---
+
+## "sisa −104": yang membatasi hanya bahan yang harus diproduksi (`0208`)
+
+`0206` menghitung sisa porsi sebagai `min` atas **seluruh** bahan resepnya,
+dengan alasan yang terdengar benar: menu dibatasi oleh bahan yang paling
+sedikit. Di layar kasir hasilnya begini:
+
+```
+BEEF TERIYAKI OMELET   sisa 10        <- benar, kebetulan
+Ayam Kecombrang        sisa -104
+Cumi Chan Chan         sisa -104
+Crispy Honey Chicken   sisa -23
+```
+
+Angka −104 bukan kesalahan hitung. Ia memang stok beras/telur/garam di CK yang
+tercatat minus — dan **beras tidak pernah jadi alasan sebuah menu tidak bisa
+dijual**. Kalau ada order, beras dibeli sore itu juga.
+
+> "stock ini menampilkan jumlah bahan utama, yaitu bahan yang harus diproduksi
+> dulu oleh CK, karena bahan tambahan yang lain bisa mendadak dibeli bila ada
+> order"
+
+Yang benar-benar membatasi hanya **barang setengah jadi**: "BAHAN BEEF
+TERIYAKI", "BAHAN AYAM KECOMBRANG" — yang harus diproduksi CK lebih dulu.
+Pembedanya sudah ada di master dan tidak perlu kolom baru:
+`products.product_type = 'semi'`.
+
+Menu yang tidak memakai satu pun bahan semi mengembalikan `null`, bukan angka:
+ia memang tidak dibatasi produksi CK, dan "sisa sekian porsi" di situ akan jadi
+angka yang tidak berarti apa-apa.
+
+**Batas yang diakui, dan disengaja:** angka ini tidak menjamin menunya bisa
+dibuat. Kalau garam benar-benar habis, menunya tetap tidak bisa dibuat
+walaupun BAHAN-nya ada 50. Tapi kehabisan garam diketahui dapur dalam hitungan
+menit, sementara kehabisan BAHAN yang harus diproduksi setengah hari
+sebelumnya justru **tidak** terlihat dari dapur. Yang ditampilkan di kasir
+adalah yang kedua.
+
+### Satu baris JS yang menuduh database
+
+Sebelum ini, seluruh menu menampilkan `stok —`. Tiga giliran dipakai mengejar
+sebabnya di database — dan dua migration (`0206`, `0207`) ditulis karenanya.
+Sebabnya ternyata di `index.html` Bobichan: pemetaan hasil RPC ke daftar menu
+menyalin `id`, `name`, `price`, `emoji`, `punya_resep` — **dan melewatkan
+`sisa_porsi`**.
+
+Tidak ada galat. `renderMenu` membaca `undefined` lalu menampilkannya sebagai
+`stok —`, yaitu tanda yang artinya *"resepnya belum ada"*. Bentuk kegagalan
+yang paling mahal: ia **menuduh bagian lain**.
+
+`0207` tetap benar dan tetap perlu — tanpanya `record_sales` juga tidak
+memotong stok di outlet CK — tapi ia bukan sebab `stok —`.
+
+Celah yang membuat ini lolos: `index.html` Bobichan ada di proyek terpisah di
+luar repo ini, jadi **tidak satu pun audit menyentuhnya**. Seluruh lapisan
+pemeriksaan berhenti di batas folder. Itu berlaku sampai POS-nya pindah ke
+dalam repo.
+
+### Bom waktu yang dipasang dengan niat baik (`0209`)
+
+Sesudah `0207`, penjualan Bobichan di CK memang memotong stok — tapi lewat
+**cadangan**, bukan lewat pilihan:
+
+```
+outlet_role = 'central_kitchen'  →  cari resep 'standalone'   (tidak ada)
+                                 →  cadangan: 'served_by_ck'  (ketemu)
+```
+
+Yang menyelamatkannya adalah **kekosongan** resep standalone. Dan kekosongan
+itu memang direncanakan untuk diisi:
+
+> "kita membuat mode standalone untuk berjaga-jaga bila ada perubahan mode dari
+> owner, tapi resep standalone pasti akan berbeda dengan dilayani CK"
+
+Pada hari resep standalone diisi untuk satu menu Bobichan, menu itu berpindah
+resep tanpa ada yang menyentuh POS — dan tombol **"+ Isi resep"** ada tepat di
+layar itu, terlihat seperti sesuatu yang memang perlu diisi. Tidak ada galat.
+Selisihnya muncul di opname berminggu-minggu kemudian sebagai dua kesalahan
+sekaligus: BAHAN yang tidak pernah berkurang, dan bahan mentah yang berkurang
+padahal tidak dipakai.
+
+`0209` memindahkan `central_kitchen` ke sisi yang sama dengan `served_by_ck`:
+central kitchen yang menjual langsung memang sedang menjual **dari produksinya
+sendiri**, persis keadaan yang digambarkan resep "Dilayani CK". Cadangan dua
+arah tetap ada, dan kembali jadi jaring pengaman — bukan jalan utama yang
+kebetulan terpakai.
+
+Peran disebut **satu per satu** (`in ('served_by_ck', 'central_kitchen')`),
+bukan sebagai pengecualian `<> 'standalone'`: peran keempat yang ditambahkan
+kelak harus jatuh ke bawaan, bukan ikut terseret tanpa ada yang memutuskannya.
+
+- [x] **Sisa porsi hanya dari bahan produksi** (`0208`) — beras & telur tidak lagi menyeret angkanya jadi minus
+- [x] **CK memakai resep "Dilayani CK"** (`0209`) — mengisi resep standalone tidak lagi memindahkan takaran diam-diam

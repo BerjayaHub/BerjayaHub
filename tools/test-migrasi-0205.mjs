@@ -13,9 +13,9 @@ await db.exec(`
  create schema if not exists auth;
  create or replace function auth.uid() returns uuid language sql stable as $x$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $x$;
  create table business_units (id uuid primary key default gen_random_uuid(), name text, exit_task_mode text default 'storing');
- create table outlets (id uuid primary key default gen_random_uuid(), business_unit_id uuid references business_units(id), name text, outlet_role text default 'outlet', allow_sales boolean default true);
+ create table outlets (id uuid primary key default gen_random_uuid(), business_unit_id uuid references business_units(id), name text, outlet_role text default 'standalone', allow_sales boolean default true);
  create table user_profiles (id uuid primary key, full_name text);
- create table products (id uuid primary key default gen_random_uuid(), business_unit_id uuid, name text);
+ create table products (id uuid primary key default gen_random_uuid(), business_unit_id uuid, name text, product_type text default 'finished');
  create table outlet_menu_prices (id uuid primary key default gen_random_uuid(), business_unit_id uuid references business_units(id), outlet_id uuid references outlets(id), product_id uuid references products(id), channel_id uuid, selling_price numeric not null, packaging_cost numeric default 0, fee_online_percent numeric default 0, promo_percent numeric default 0, effective_from date not null, effective_to date, is_available boolean default true, notes text, created_by uuid, created_at timestamptz default now());
  create table sales_channels (id uuid primary key default gen_random_uuid(), business_unit_id uuid references business_units(id), kode text, nama text, komisi_percent numeric default 0, aktif boolean default true, urutan int default 0, created_by uuid, created_at timestamptz default now());
  alter table sales_channels add constraint sales_channels_kode_unik unique (business_unit_id, kode);
@@ -46,6 +46,7 @@ await db.exec(`
 const jalankan=async(b)=>db.exec(fs.readFileSync(path.join(AKAR,'supabase/migrations',b),'utf8').replace(/notify pgrst[^;]*;/g,''));
 await jalankan('0205_menu_tampil_pos.sql');
 await jalankan('0206_sisa_porsi_menu_pos.sql');
+await jalankan('0208_sisa_porsi_hanya_bahan_produksi.sql');
 
 const BU=(await satu(`insert into business_units (name) values ('Cafe') returning id`)).id;
 const OUT=(await satu(`insert into outlets (business_unit_id,name) values ($1,'CK') returning id`,[BU])).id;
@@ -53,7 +54,7 @@ const ADMIN='11111111-1111-1111-1111-111111111111', STAFF='22222222-2222-2222-22
 await q(`insert into user_profiles (id,full_name) values ($1,'Admin'),($2,'Risma')`,[ADMIN,STAFF]);
 const AYAM=(await satu(`insert into products (business_unit_id,name) values ($1,'Ayam Kecombrang') returning id`,[BU])).id;
 const TUMPENG=(await satu(`insert into products (business_unit_id,name) values ($1,'Tumpeng Komplit') returning id`,[BU])).id;
-const BAHAN=(await satu(`insert into products (business_unit_id,name) values ($1,'BAHAN AYAM') returning id`,[BU])).id;
+const BAHAN=(await satu(`insert into products (business_unit_id,name,product_type) values ($1,'BAHAN AYAM','semi') returning id`,[BU])).id;
 for (const p of [AYAM,TUMPENG,BAHAN]) await q(`insert into outlet_menu_prices (business_unit_id,outlet_id,product_id,selling_price,effective_from) values ($1,$2,$3,25000,'2026-01-01')`,[BU,OUT,p]);
 const RES=(await satu(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'standalone') returning id`,[OUT,AYAM])).id;
 await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,1)`,[RES,BAHAN]);
@@ -135,7 +136,7 @@ cek('§7 menu berstok minus tetap tampil', minus.length, 1);
 cek('§7 angkanya memang minus', num(minus[0].sisa_porsi), -8);
 
 // Dua bahan: yang membatasi adalah yang paling tipis, bukan yang "utama".
-const BAHAN2=(await satu(`insert into products (business_unit_id,name) values ($1,'BAHAN SAMBAL') returning id`,[BU])).id;
+const BAHAN2=(await satu(`insert into products (business_unit_id,name,product_type) values ($1,'BAHAN SAMBAL','semi') returning id`,[BU])).id;
 await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,2)`,[RES,BAHAN2]);
 await q(`insert into stock_movements (outlet_id,product_id,qty_delta,movement_type) values ($1,$2,10,'in')`,[OUT,BAHAN2]);
 await q(`insert into stock_movements (outlet_id,product_id,qty_delta,movement_type) values ($1,$2,100,'in')`,[OUT,BAHAN]);
@@ -151,7 +152,7 @@ console.log('§8 Resep cadangan dua arah (0207)');
 await q(`update outlets set outlet_role='central_kitchen' where id=$1`,[OUT]);
 const CUMI=(await satu(`insert into products (business_unit_id,name,tampil_pos) values ($1,'Cumi Chan Chan',true) returning id`,[BU])).id;
 await q(`insert into outlet_menu_prices (business_unit_id,outlet_id,product_id,selling_price,effective_from) values ($1,$2,$3,43000,'2026-01-01')`,[BU,OUT,CUMI]);
-const BAHAN_CUMI=(await satu(`insert into products (business_unit_id,name) values ($1,'BAHAN CUMI') returning id`,[BU])).id;
+const BAHAN_CUMI=(await satu(`insert into products (business_unit_id,name,product_type) values ($1,'BAHAN CUMI','semi') returning id`,[BU])).id;
 const RES_CK=(await satu(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'served_by_ck') returning id`,[OUT,CUMI])).id;
 await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,1)`,[RES_CK,BAHAN_CUMI]);
 await q(`insert into stock_movements (outlet_id,product_id,qty_delta,movement_type) values ($1,$2,7,'in')`,[OUT,BAHAN_CUMI]);
@@ -180,6 +181,77 @@ const SEMI=(await satu(`insert into products (business_unit_id,name) values ($1,
 await q(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'production')`,[OUT,SEMI]);
 cek('§8 resep production tidak dipakai saat menjual',
   (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT,SEMI])).i, null);
+
+// ===============================================================
+console.log('§9 Hanya bahan produksi yang membatasi (0208)');
+// ===============================================================
+// Keadaan yang membuat 0206 salah di lapangan: bahan MENTAH berstok minus
+// (beras, telur, garam di CK tercatat -104) menyeret seluruh menu jadi minus,
+// padahal yang benar-benar membatasi cuma BAHAN yang harus diproduksi CK.
+const BERAS=(await satu(`insert into products (business_unit_id,name,product_type) values ($1,'Beras','raw') returning id`,[BU])).id;
+await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,180)`,[RES_CK,BERAS]);
+await q(`insert into stock_movements (outlet_id,product_id,qty_delta,movement_type) values ($1,$2,-18720,'usage')`,[OUT,BERAS]);
+
+// Beras -18720 / 180 = -104 porsi. Kalau ia ikut dihitung, angkanya -104.
+cek('§9 bahan mentah berstok minus TIDAK menyeret angkanya',
+  num((await satu(`select sisa_porsi from menu_pos($1) where nama='Cumi Chan Chan'`,[OUT])).sisa_porsi), 7);
+
+// Menu yang SAMA SEKALI tidak memakai bahan produksi: null, bukan angka —
+// ia memang tidak dibatasi produksi CK.
+const SOSIS=(await satu(`insert into products (business_unit_id,name,tampil_pos) values ($1,'Sosis Bakar',true) returning id`,[BU])).id;
+await q(`insert into outlet_menu_prices (business_unit_id,outlet_id,product_id,selling_price,effective_from) values ($1,$2,$3,15000,'2026-01-01')`,[BU,OUT,SOSIS]);
+const RES_SOSIS=(await satu(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'standalone') returning id`,[OUT,SOSIS])).id;
+await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,1)`,[RES_SOSIS,BERAS]);
+cek('§9 menu tanpa bahan produksi: null', (await satu(`select sisa_porsi from menu_pos($1) where nama='Sosis Bakar'`,[OUT])).sisa_porsi, null);
+cek('§9 tapi penanda resepnya tetap true', (await satu(`select punya_resep from menu_pos($1) where nama='Sosis Bakar'`,[OUT])).punya_resep, true);
+
+// ===============================================================
+console.log('§10 CK mengutamakan resep Dilayani CK (0209)');
+// ===============================================================
+// Inilah bom waktunya: resep standalone DIISI sebagai persiapan perubahan
+// mode, dengan takaran yang memang berbeda. Sebelum 0209, mengisinya membuat
+// penjualan Bobichan diam-diam berpindah ke takaran itu.
+const BAHAN_MENTAH=(await satu(`insert into products (business_unit_id,name,product_type) values ($1,'Cumi Segar','raw') returning id`,[BU])).id;
+const RES_SA=(await satu(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'standalone') returning id`,[OUT,CUMI])).id;
+await q(`insert into recipe_items (recipe_id,ingredient_product_id,qty) values ($1,$2,200)`,[RES_SA,BAHAN_MENTAH]);
+
+cek('§10 SEBELUM 0209: CK berpindah ke resep standalone yang baru diisi',
+  (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT,CUMI])).i, RES_SA);
+
+await jalankan('0209_ck_memakai_resep_dilayani_ck.sql');
+
+cek('§10 sesudah 0209: CK tetap memakai resep Dilayani CK', (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT,CUMI])).i, RES_CK);
+cek('§10 dan sisa porsinya kembali dari BAHAN produksi',
+  num((await satu(`select sisa_porsi from menu_pos($1) where nama='Cumi Chan Chan'`,[OUT])).sisa_porsi), 7);
+
+// Outlet served_by_ck tidak tersentuh.
+cek('§10 outlet Dilayani CK tetap memakai resep Dilayani CK',
+  (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT_CK,CUMI])).i, RES_CK);
+
+// Outlet standalone tetap mengutamakan standalone — ia memang memasak dari nol.
+const OUT_SA=(await satu(`insert into outlets (business_unit_id,name,outlet_role) values ($1,'Outlet Mandiri','standalone') returning id`,[BU])).id;
+cek('§10 outlet standalone tetap memakai resep standalone',
+  (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT_SA,CUMI])).i, RES_SA);
+
+// Cadangan dua arah (0207) tetap hidup: CK untuk menu yang HANYA punya
+// resep standalone tetap memakainya.
+cek('§10 cadangan 0207 masih bekerja di CK',
+  (await satu(`select (resep_penjualan($1,$2)).mode as m`,[OUT,AYAM])).m, 'standalone');
+
+// Cadangan ke ARAH SEBALIKNYA juga harus hidup: outlet standalone yang
+// menunya hanya punya resep Dilayani CK. Sesudah 0209, CK pindah ke sisi
+// served_by_ck, jadi arah inilah yang sekarang memakai cadangannya — dan
+// tanpa pemeriksaan ini, membuang cadangan itu tidak membuat satu pun tes
+// merah.
+const NASGOR=(await satu(`insert into products (business_unit_id,name) values ($1,'Nasi Goreng CK') returning id`,[BU])).id;
+const RES_NASGOR=(await satu(`insert into recipes (outlet_id,product_id,yield_qty,mode) values ($1,$2,1,'served_by_ck') returning id`,[OUT,NASGOR])).id;
+cek('§10 outlet standalone jatuh ke resep Dilayani CK kalau itu satu-satunya',
+  (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT_SA,NASGOR])).i, RES_NASGOR);
+
+// Peran yang tidak dikenal jatuh ke standalone — bawaan sejak 0025.
+const OUT_X=(await satu(`insert into outlets (business_unit_id,name,outlet_role) values ($1,'Outlet Entah','gudang') returning id`,[BU])).id;
+cek('§10 peran tak dikenal tetap jatuh ke standalone',
+  (await satu(`select (resep_penjualan($1,$2)).id as i`,[OUT_X,CUMI])).i, RES_SA);
 
 await db.close();
 console.log(gagal?`\n❌ test-migrasi-0205: ${gagal}/${n} GAGAL`:`\n✅ test-migrasi-0205: ${n}/${n} lulus`);
