@@ -118,9 +118,16 @@ if (area) {
 // ---------------------------------------------------------------
 // 2. Layarnya.
 // ---------------------------------------------------------------
-const page = baca('js/modules/attendance/attendance.page.js');
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const page = baca('js/modules/attendance/kartu-presensi.js');
 if (page) {
-  const kode = bersih(page, 'attendance.page.js', ['async function pastikanDiAreaPresensi', 'let istirahatTerbaca']);
+  const kode = bersih(page, 'kartu-presensi.js', ['async function pastikanDiAreaPresensi', 'let istirahatTerbaca']);
 
   // Gerbang lama tidak boleh hidup lagi.
   if (/getOutletGeofence\(sesi\.outlet_id\)/.test(kode)) {

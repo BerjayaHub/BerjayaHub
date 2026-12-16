@@ -25,11 +25,13 @@ const STAFF = 'js/main-staff.js';
 const SERING = 'js/core/modul-sering.js';
 const INGATAN = 'js/core/ingatan-modul.js';
 const TUTORIAL = 'js/core/tutorial-button.js';
-const ATT = 'js/modules/attendance/attendance.page.js';
+const KARTU = 'js/modules/attendance/kartu-presensi.js';
+const RIWAYAT = 'js/modules/attendance/attendance.page.js';
+const RENTANG = 'js/modules/attendance/rentang-riwayat.js';
 const CSS = 'css/styles.css';
 
 const asli = new Map();
-for (const rel of [STAFF, SERING, INGATAN, TUTORIAL, ATT, CSS]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [STAFF, SERING, INGATAN, TUTORIAL, KARTU, RIWAYAT, RENTANG, CSS]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 // ============ JEJAK "SABOTASE SEDANG TERPASANG" ============
 //
@@ -129,6 +131,7 @@ const sabotase = (nama, rel, dari, ke, pemeriksa) => {
 };
 
 const AUDIT = 'tools/audit-beranda-staff.cjs';
+const TES_RENTANG = 'tools/test-rentang-riwayat.mjs';
 const TES = 'tools/test-modul-sering.mjs';
 
 console.log('\n== GRADASI YANG TIDAK TERLIHAT SEBAGAI GRADASI ==');
@@ -178,221 +181,153 @@ sabotase(
 console.log('\n== KARTU PRESENSI ==');
 
 sabotase(
-  'kartu Presensi dibuat gelap lagi — lebur dengan pitanya sendiri dan membuang warna keadaan presensi',
-  CSS,
-  '  border: 1px solid rgba(255, 255, 255, 0.6);\n  background: var(--color-surface);',
-  '  border: 1px solid rgba(255, 255, 255, 0.6);\n  background: var(--color-primary);',
-  AUDIT
-);
-
-sabotase(
   'panel ungu milik layar modul kembali di dalam kartu Beranda — kotak di dalam kotak, jamnya makin sulit dibaca',
   CSS,
-  '.att-utama .att-hero {\n  background: none;',
-  '.att-utama .att-hero {\n  background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%);',
+  '#att-kartu .att-hero {\n  background: none;',
+  '#att-kartu .att-hero {\n  background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%);',
   AUDIT
 );
 
 sabotase(
-  'baris aksi kosong tidak lagi disembunyikan — sisa jaraknya terbaca sebagai tombol yang gagal digambar',
+  'kartu Presensi kehilangan penonjolannya di Beranda — jadi terlihat seperti kartu modul biasa',
   CSS,
-  '.att-utama .att-aksi-row:empty { display: none; }',
-  '/* (dicabut) */',
+  '#att-kartu .att-card {',
+  '#att-kartu-nonaktif .att-card {',
   AUDIT
 );
 
-console.log('\n== KARTU PRESENSI: SATU ALUR, BUKAN DUA ==');
+console.log('\n== ABSENSI DI TEMPAT, BUKAN LEWAT PINDAH HALAMAN ==');
 
 sabotase(
-  'kartu kembali jadi <button> — tombol di dalam tombol dibuang peramban tanpa memberi tahu siapa pun',
+  'Beranda kembali membuka modul presensi untuk aksinya — satu ketukan terasa seperti dua lagi',
   STAFF,
-  '`<section class="att-utama" id="att-mini" aria-label="Presensi hari ini">',
-  '`<button class="att-mini" id="att-mini" aria-label="Presensi hari ini">',
+  '      renderKartuPresensi(hostKartu, moduleCtx).catch((e) => {',
+  "      openModule('attendance', context, modules, moduleCtx); Promise.reject().catch((e) => {",
   AUDIT
 );
 
 sabotase(
-  'aksiAwal tidak lagi diteruskan ke modul — tombol Beranda cuma membuka layar, satu ketukan tambahan kembali',
+  'kegagalan kartu presensi ditelan — yang tertinggal ruang kosong, yang terbaca "hari ini tidak perlu absen"',
   STAFF,
-  "      openModule('attendance', context, modules, moduleCtx, { aksiAwal });",
-  "      openModule('attendance', context, modules, moduleCtx);",
+  '      renderKartuPresensi(hostKartu, moduleCtx).catch((e) => {',
+  '      renderKartuPresensi(hostKartu, moduleCtx).then((e) => {',
   AUDIT
 );
 
 sabotase(
-  'tombol riwayat dicabut — satu-satunya jalan ke riwayat & pengingat saat status tidak terbaca ikut hilang',
+  'blok sapaan besar kembali di Beranda — nama muncul dua kali, kartu absensi terdorong ke bawah lipatan layar',
   STAFF,
-  "    document.getElementById('att-riwayat')?.addEventListener('click', () => bukaPresensi());",
-  '    // (dicabut)',
+  '    <div class="home-hero">',
+  '    <div class="home-hero"><div class="staff-greeting"><h1>Halo</h1></div>',
   AUDIT
 );
 
 sabotase(
-  'aksi ditebak saat status GAGAL dibaca — orang yang sedang bekerja disodori "Absen Masuk"',
-  STAFF,
-  "        const body = document.getElementById('att-mini-body');\n        if (body) body.textContent = 'Status presensi belum terbaca",
-  "        gambarAksi('belum');\n        const body = document.getElementById('att-mini-body');\n        if (body) body.textContent = 'Status presensi belum terbaca",
+  'renderKartuPresensi berhenti diekspor — Beranda kehilangan satu-satunya pintu absensinya',
+  KARTU,
+  'export async function renderKartuPresensi(container, ctx) {',
+  'async function renderKartuPresensi(container, ctx) {',
   AUDIT
 );
 
 sabotase(
-  'aksi awal menekan paksa tombol nonaktif — melewati syarat yang justru menonaktifkannya',
-  ATT,
-  '  if (!tombol || tombol.disabled) return;',
-  '  if (!tombol) return;',
+  'judul halaman kembali di dalam kartu — di tengah Beranda terbaca sebagai halaman di dalam halaman',
+  KARTU,
+  '        <div class="att-card att-done fade-in">',
+  '        <h1>Presensi</h1>\n        <div class="att-card att-done fade-in">',
+  AUDIT
+);
+
+console.log('\n== LAYAR RIWAYAT: TIDAK BOLEH JADI PINTU ABSENSI KEDUA ==');
+
+sabotase(
+  'tombol clock in kembali di layar riwayat — dua pintu absensi yang harus dijaga sama selamanya',
+  RIWAYAT,
+  '    <h2 class="riwayat-judul">Riwayat Presensi</h2>',
+  '    <button id="btn-clock-in">Absen Masuk</button>\n    <h2 class="riwayat-judul">Riwayat Presensi</h2>',
   AUDIT
 );
 
 sabotase(
-  'penjaga sekali-jalan dicabut — kamera selfie terbuka lagi tiap kali sinyal GPS bergeser',
-  ATT,
-  "    if (ready && ctx.aksiAwal === 'masuk' && !aksiAwalDipakai) {",
-  "    if (ready && ctx.aksiAwal === 'masuk') {",
+  'panel jam besar kembali di layar riwayat — sudah ada di Beranda, di sini hanya memakan ruang',
+  RIWAYAT,
+  '    <h2 class="riwayat-judul">Riwayat Presensi</h2>',
+  '    ${heroHtml({ lokasi: "x" })}\n    <h2 class="riwayat-judul">Riwayat Presensi</h2>',
   AUDIT
 );
 
 sabotase(
-  'aksi awal berhenti menekan tombol aslinya — artinya ada alur presensi kedua di suatu tempat',
-  ATT,
-  '  tombol.click();',
-  '  // (dicabut)',
-  AUDIT
-);
-
-console.log('\n== TOMBOL TUTORIAL MELAYANG ==');
-
-sabotase(
-  'tombol Tutorial turun menimpa bilah bawah — satu pintasan tertutup, tanpa galat dan tanpa tanda apa pun',
-  TUTORIAL,
-  '    @media (max-width:768px){',
-  '    @media (max-width:0px){',
+  'rentang tanggal tidak divalidasi — rentang terbalik dikirim apa adanya dan tabelnya kosong tanpa sebab',
+  RIWAYAT,
+  '    const periksa = validasiRentang(elDari.value, elSampai.value);',
+  '    const periksa = { sah: true, pesan: \'\' };',
   AUDIT
 );
 
 sabotase(
-  'tinggi bilah diketik sebagai angka tetap — tertinggal pada hari bilahnya berubah tinggi',
-  TUTORIAL,
-  'bottom:calc(var(--footer-mobile-h,56px) + env(safe-area-inset-bottom,0px) + 14px);',
-  'bottom:70px;',
+  'hasil permintaan lama tidak dibuang — tabel menampilkan rentang yang sudah ditinggalkan, di bawah label yang baru',
+  RIWAYAT,
+  '      const baris = await getMyAttendanceRange(elDari.value, elSampai.value);\n      if (saya !== permintaanKe) return;',
+  '      const baris = await getMyAttendanceRange(elDari.value, elSampai.value);',
   AUDIT
 );
 
-console.log('\n== "SERING DIPAKAI": MENAHAN DIRI ==');
+sabotase(
+  'pintasan tetap tersorot setelah tanggal diketik sendiri — label yang salah pada data yang benar',
+  RIWAYAT,
+  "      container.querySelectorAll('.riwayat-chip').forEach((c) => c.classList.remove('aktif'));",
+  '      // (dicabut)',
+  AUDIT
+);
+
+console.log('\n== RENTANG RIWAYAT: ANGKA YANG SALAH TETAP TERLIHAT RAPI ==');
 
 sabotase(
-  'syarat "cukup bukti" dicabut — judul muncul setelah satu ketukan, berisi modul yang kebetulan dibuka',
-  SERING,
-  '  if (layak.length < MIN_SERING) {',
+  'sesi tanpa clock out dihitung nol — total jam terlihat benar sambil kekurangan satu shift penuh',
+  RENTANG,
+  '      belumTutup += 1;\n      continue;',
+  '      belumTutup += 1;',
+  AUDIT
+);
+
+sabotase(
+  'rentang bawaan mundur 30 hari, bukan 29 — satu hari ekstra yang tidak pernah diminta',
+  RENTANG,
+  '  d.setUTCDate(d.getUTCDate() - 29); // 29, bukan 30: hari ini ikut dihitung',
+  '  d.setUTCDate(d.getUTCDate() - 30);',
+  TES_RENTANG
+);
+
+sabotase(
+  'batas panjang rentang dicabut — permintaannya dipotong diam-diam oleh limit, dan tabelnya berbohong',
+  RENTANG,
+  '  if (selisihHari(dari, sampai) + 1 > MAKS_HARI) {',
   '  if (false) {',
-  AUDIT
+  TES_RENTANG
 );
 
 sabotase(
-  'ambang pemakaian diturunkan ke satu — sekali mencoba sudah dianggap kebiasaan',
-  SERING,
-  'export const AMBANG_PEMAKAIAN = 3;',
-  'export const AMBANG_PEMAKAIAN = 1;',
-  TES
+  'rentang terbalik diterima — tabelnya kosong tanpa satu pun penjelasan',
+  RENTANG,
+  '  if (dari > sampai) {',
+  '  if (false) {',
+  TES_RENTANG
 );
 
 sabotase(
-  'satu modul sendirian sudah dianggap kelompok — satu kartu di bawah judul terlihat seperti salah tata letak',
-  SERING,
-  'export const MIN_SERING = 2;',
-  'export const MIN_SERING = 1;',
-  TES
+  'durasi negatif ikut dijumlahkan — satu baris rusak membuat total jamnya mustahil',
+  RENTANG,
+  '    if (Number.isFinite(ms) && ms > 0) menit += Math.round(ms / 60000);',
+  '    menit += Math.round(ms / 60000);',
+  TES_RENTANG
 );
 
 sabotase(
-  'ambang dibaca sebagai "lebih dari", bukan "minimal" — modul tepat di ambang tidak pernah masuk',
-  SERING,
-  '    .filter((x) => x.n >= ambang)',
-  '    .filter((x) => x.n > ambang)',
-  TES
-);
-
-sabotase(
-  'pemecah seri dicabut — kartu berskor sama bertukar tempat tiap kali beranda dibuka',
-  SERING,
-  '    .sort((a, b) => b.n - a.n || a.urutanAsli - b.urutanAsli)',
-  '    .sort((a, b) => b.n - a.n)',
-  AUDIT
-);
-
-sabotase(
-  'batas isi kelompok dilepas — "Sering dipakai" jadi daftar panjang yang harus dipindai juga',
-  SERING,
-  '    .slice(0, maks);',
-  '    .slice(0);',
-  TES
-);
-
-sabotase(
-  'modul yang sudah masuk kelompok tidak dikeluarkan dari Lainnya — kartunya muncul dua kali',
-  SERING,
-  '    lainnya: semua.filter((mod) => !kodeSering.has(mod?.code)),',
-  '    lainnya: semua,',
-  TES
-);
-
-sabotase(
-  'nilai rusak merambat jadi NaN — modulnya tidak pernah lolos ambang, selamanya, tanpa satu pun tanda',
-  SERING,
-  '    return Number.isFinite(v) && v > 0 ? v : 0;',
-  '    return v;',
-  AUDIT
-);
-
-sabotase(
-  'catatPemakaian mengubah objek masukan di tempat — tampilan bisa bergeser di tengah penggambaran',
-  SERING,
-  '  const dasar = { ...(hitungan ?? {}) };',
-  '  const dasar = hitungan ?? {};',
-  TES
-);
-
-console.log('\n== INGATAN PEMAKAIAN ==');
-
-sabotase(
-  'kunci penyimpanan tidak lagi per orang — kebiasaan kasir pagi menyusun beranda staff sore',
-  INGATAN,
-  "const kunci = (userId) => `${PREFIKS}${userId || 'anon'}`;",
-  'const kunci = () => PREFIKS;',
-  AUDIT
-);
-
-sabotase(
-  'bentuk data tersimpan tidak diperiksa terhadap array — hitungannya diam-diam selalu nol',
-  INGATAN,
-  "    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};",
-  "    return data && typeof data === 'object' ? data : {};",
-  AUDIT
-);
-
-console.log('\n== PENYAMBUNGAN DI BERANDA ==');
-
-sabotase(
-  'judul kelompok digambar tanpa memeriksa berkelompok — seluruh gunanya "menahan diri" hilang',
-  STAFF,
-  '      berkelompok\n        ? `<h2 class="grid-judul">Sering dipakai</h2>',
-  '      true\n        ? `<h2 class="grid-judul">Sering dipakai</h2>',
-  AUDIT
-);
-
-sabotase(
-  'pemakaian dicatat SESUDAH modul dibuka — berjalan di layar yang sudah bukan beranda lagi',
-  STAFF,
-  '      catatModulDibuka(context.profile.id, card.dataset.module);\n      openModule(card.dataset.module, context, modules, moduleCtx);',
-  '      openModule(card.dataset.module, context, modules, moduleCtx);\n      catatModulDibuka(context.profile.id, card.dataset.module);',
-  AUDIT
-);
-
-sabotase(
-  'hitungan dibaca tanpa identitas pemakainya — semua staff di HP itu berbagi satu susunan beranda',
-  STAFF,
-  'bagiModul(gridModules, bacaPemakaian(context.profile.id))',
-  'bagiModul(gridModules, bacaPemakaian())',
-  AUDIT
+  '"bulan lalu" dihitung dengan tabel hari — Februari kabisat jadi salah sehari',
+  RENTANG,
+  '  const akhirBulanLalu = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0));',
+  '  const akhirBulanLalu = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 28));',
+  TES_RENTANG
 );
 
 console.log(

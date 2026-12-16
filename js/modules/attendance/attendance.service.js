@@ -2,6 +2,7 @@ import { supabase } from '../../config/supabase-client.js';
 import { compressImage } from '../../core/image-compress.js';
 import { getMyBaseScope } from '../../core/base-scope.js';
 import { ambilSemua } from '../../core/ambil-semua.js';
+import { isoFrom, isoTo } from '../../core/dates.js';
 
 /**
  * Lokasi untuk keperluan PENCATATAN (bukan penentuan area).
@@ -366,6 +367,37 @@ export async function getMyRecentAttendance(limit = 10) {
     // tidak terbaca lewat RLS `outlets_select`.
     .select('id, clock_in_at, clock_out_at, outlet_id')
     .eq('user_id', uid)
+    .order('clock_in_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/**
+ * Riwayat presensi saya dalam satu rentang tanggal (WIB).
+ *
+ * `dari` dan `sampai` berbentuk 'YYYY-MM-DD' dan KEDUANYA INKLUSIF — orang yang
+ * memilih 1–16 Desember bermaksud memasukkan tanggal 16, bukan berhenti di
+ * malam tanggal 15.
+ *
+ * Batasnya dirakit `isoFrom`/`isoTo` dari `core/dates.js`, BUKAN di sini.
+ * Versi pertama fungsi ini menulis sendiri `${dari}T00:00:00+07:00`, dan
+ * `audit-batas-tanggal.cjs` menolaknya — dengan alasan yang benar: bentuknya
+ * memang benar hari itu, tetapi salinan kelima akan kehilangan `+07:00` di
+ * salah satu ujungnya, dan yang terlihat bukan "zona waktunya salah"
+ * melainkan satu shift malam yang hilang dari riwayat. `isoTo` juga sudah
+ * memikirkan sisa detik terakhir hari itu, yang mudah terlewat kalau dirakit
+ * ulang.
+ */
+export async function getMyAttendanceRange(dari, sampai, { limit = 300 } = {}) {
+  const uid = await currentUserId();
+  if (!uid) return [];
+  const { data, error } = await supabase
+    .from('attendance_records')
+    .select('id, clock_in_at, clock_out_at, outlet_id, is_storing')
+    .eq('user_id', uid)
+    .gte('clock_in_at', isoFrom(dari))
+    .lte('clock_in_at', isoTo(sampai))
     .order('clock_in_at', { ascending: false })
     .limit(limit);
   if (error) throw error;

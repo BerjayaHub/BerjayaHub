@@ -13564,3 +13564,109 @@ sulit dibaca.
 `sabotase-presensi-satu-ketukan.mjs` ikut diarahkan ulang ke
 `core/jam-hero.js` — persis jenis pembusukan diam yang pernah membuat
 `sabotase-0132.mjs` berhenti menguji apa pun selama berbulan-bulan.
+
+---
+
+## Absen terjadi di Beranda; modul Presensi jadi layar riwayat
+
+Rekaman layar dari HP menunjukkan apa yang tidak terlihat dari kode: menekan
+"Absen Pulang" di Beranda memindahkan layar ke modul Presensi dulu, baru
+kameranya terbuka. Jarinya menyentuh **sekali**, tapi yang terlihat persis
+seperti dua langkah.
+
+Versi sebelumnya memang begitu rancangannya, dan alasannya masuk akal: alur
+absensi memuat kamera, pencocokan wajah, geolokasi, gerbang area kerja, OTP
+tugas luar, dan pemeriksaan cuti — menyalinnya ke Beranda berarti dua pintu
+absensi yang harus dijaga tetap sama selamanya, dan yang kedua pasti tertinggal
+pada perubahan aturan berikutnya. Tanpa galat. Cuma satu pintu yang diam-diam
+lebih longgar.
+
+Jalan keluarnya bukan menyalin, melainkan **memindahkan**.
+
+### `kartu-presensi.js` — satu komponen, satu pemakai
+
+Seluruh alur absensi (~830 baris) pindah dari `attendance.page.js` ke
+`js/modules/attendance/kartu-presensi.js`, sebuah komponen yang bisa ditempel di
+elemen mana pun. Pemakainya sekarang **satu**: kartu di Beranda. Kameranya
+terbuka di tempat, tanpa berpindah halaman, dan tetap hanya ada satu pintu.
+
+Yang ikut pindah ke sana: peringatan "ada presensi yang belum clock out" (itu
+keadaan berjalan, bukan catatan sejarah) dan gerbang pendaftaran wajah.
+
+### Modul Presensi sekarang: riwayat & pengingat
+
+Tidak ada satu pun tombol absen di sana, dan panel jam besarnya hilang. Yang
+tersisa:
+
+- **status hari ini sebagai satu baris kecil** — orang yang sampai ke layar ini
+  sudah melihat keadaannya di Beranda; mengulang panel besar yang sama hanya
+  menambah yang harus digulir melewati. Warnanya tetap dari
+  `tampilan-presensi.js`, sumber yang sama dengan kartu Beranda;
+- **pengaturan pengingat clock in**;
+- **riwayat dengan filter rentang tanggal** — empat pintasan (7 hari, 30 hari,
+  bulan ini, bulan lalu) plus dua kotak tanggal, lalu tabel dengan kolom durasi
+  dan ringkasan total.
+
+Tiga hal di layar itu yang mudah salah tanpa terlihat salah:
+
+- **Sesi tanpa clock out tidak dihitung nol.** Ia dipisah dan jumlahnya
+  disebutkan. Dihitung nol, total jamnya terlihat benar sambil kekurangan satu
+  shift penuh — dan yang terdampak baru sadar saat gajian.
+- **Hasil permintaan lama dibuang.** Mengubah rentang dua kali berturut-turut
+  menghasilkan dua permintaan, dan yang lebih lambat bisa tiba belakangan,
+  menimpa hasil yang benar dengan hasil rentang yang sudah ditinggalkan.
+  Tabelnya tetap terlihat wajar; isinya saja milik pertanyaan yang lain.
+- **Mengetik tanggal sendiri melepas sorotan pintasan.** Chip "30 hari" yang
+  tetap menyala sementara tanggalnya sudah lain adalah label yang salah pada
+  data yang benar.
+
+`getMyAttendanceRange` memakai `isoFrom`/`isoTo` dari `core/dates.js`, bukan
+merakit batasnya sendiri. Versi pertama menulis `${dari}T00:00:00+07:00`
+langsung dan `audit-batas-tanggal.cjs` menolaknya — dengan alasan yang benar:
+bentuknya memang benar hari itu, tetapi salinan kelima akan kehilangan `+07:00`
+di salah satu ujungnya, dan yang terlihat bukan "zona waktunya salah" melainkan
+satu shift malam yang hilang dari riwayat.
+
+### Header Beranda dipendekkan
+
+Blok sapaan "Halo, iko 👋" dengan foto besar dihapus; namanya pindah ke topbar,
+tempat nama itu **sudah** tertulis. Dua kali nama yang sama memakan sekitar 90px
+tepat sebelum hal pertama yang benar-benar dipakai — yang berarti kartu absensi
+harian setengah tertutup lipatan layar HP.
+
+Kartunya sendiri dibuat putih, bukan bertint warna keadaan: ia berdiri di atas
+pita berwarna, dan kartu bertint di atas pita berwarna kehilangan kontras yang
+justru membuatnya menonjol. Warna keadaannya pindah ke baris statusnya.
+
+### Verifikasinya
+
+- `tools/test-rentang-riwayat.mjs` — 28 pemeriksaan: rentang bawaan, pintasan
+  (termasuk Februari kabisat dan "bulan lalu" dari Januari), validasi, dan
+  ringkasan yang tidak menolkan sesi menggantung.
+- `tools/audit-beranda-staff.cjs` — Beranda menempelkan komponennya (dan tidak
+  lagi memanggil `openModule('attendance')`), layar riwayat tidak memuat satu
+  pun jejak alur absensi, dan rentangnya divalidasi.
+- `tools/sabotase-beranda-staff.mjs` — 38 kerusakan, semuanya tertangkap.
+
+**Satu sabotase lolos, dan yang diperbaiki auditnya:** mencabut penjaga
+"buang hasil permintaan lama" di jalur sukses tetap hijau, karena penjaga yang
+sama juga ada di jalur galat dan auditnya hanya mencari keberadaannya di
+berkas. Sekarang ia diperiksa tepat sesudah `await`-nya.
+
+### Jangkar audit yang ikut pindah
+
+Empat belas berkas audit & sabotase menunjuk `attendance.page.js` sebagai
+tempat alur absensi. Semuanya diarahkan ulang ke `kartu-presensi.js`.
+
+Ini bukan pekerjaan administratif. Audit yang tertinggal di berkas lama **tidak
+gagal** — ia hanya berhenti menguji apa pun, dan tetap melaporkan "bersih"
+setiap hari. Persis itu yang membuat `sabotase-0132.mjs` basi tanpa ketahuan
+berbulan-bulan.
+
+Dua di antaranya berubah artinya, bukan cuma alamatnya:
+
+- `audit-tampilan-presensi.cjs` tidak lagi memaksa `main-staff.js` memakai
+  modul rupa bersama — Beranda sekarang tidak memutuskan satu warna keadaan pun,
+  jadi tidak ada yang bisa menyimpang. Gantinya layar riwayat yang masuk daftar.
+- `audit-outlet-scope.cjs` memindahkan pengecualian "presensi memang lintas BU"
+  ke berkas barunya, dengan alasannya ditulis ulang.

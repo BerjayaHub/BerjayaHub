@@ -287,9 +287,16 @@ if (sp) {
   }
 }
 
-const ap = baca('js/modules/attendance/attendance.page.js');
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const ap = baca('js/modules/attendance/kartu-presensi.js');
 if (ap) {
-  const kode = bersih(ap, 'attendance.page.js', ['is_tugas_luar']);
+  const kode = bersih(ap, 'kartu-presensi.js', ['is_tugas_luar']);
   if (!/!mySchedule\.is_off && !mySchedule\.is_tugas_luar \? mySchedule\.outlet_shifts : null/.test(kode)) {
     salah('attendance.page.js: `myShift` tidak lagi mengecualikan tugas luar — hari tugas luar diperlakukan sebagai hari bershift.');
   }

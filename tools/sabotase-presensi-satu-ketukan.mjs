@@ -19,7 +19,14 @@ const AKAR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const P = (rel) => path.join(AKAR, rel);
 
 const CAM = 'js/modules/attendance/camera-capture.js';
-const PAGE = 'js/modules/attendance/attendance.page.js';
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const PAGE = 'js/modules/attendance/kartu-presensi.js';
 const CSS = 'css/styles.css';
 
 const JAM = 'js/core/jam-hero.js';

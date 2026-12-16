@@ -29,7 +29,14 @@ const CUTI = 'js/modules/shift/cuti-jadwal.js';
 const SVC = 'js/modules/shift/shift.service.js';
 const ADM = 'js/modules/shift/shift.admin.page.js';
 const SP = 'js/modules/shift/shift.page.js';
-const AP = 'js/modules/attendance/attendance.page.js';
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const AP = 'js/modules/attendance/kartu-presensi.js';
 const M109 = 'supabase/migrations/0109_lencana_draft_semua_outlet.sql';
 const WARNA = 'js/modules/shift/warna-shift.js';
 const CSS = 'css/styles.css';

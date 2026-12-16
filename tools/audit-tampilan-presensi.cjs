@@ -55,7 +55,15 @@ const CSS = 'css/styles.css';
 const RUPA = 'js/modules/attendance/tampilan-presensi.js';
 const SUARA = 'js/core/suara-presensi.js';
 const SHELL = 'js/main-staff.js';
-const PAGE = 'js/modules/attendance/attendance.page.js';
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const PAGE = 'js/modules/attendance/kartu-presensi.js';
+const RIWAYAT = 'js/modules/attendance/attendance.page.js';
 const KAS = 'js/modules/cash/cash.page.js';
 const TES = 'tools/test-tampilan-presensi.mjs';
 
@@ -173,9 +181,19 @@ if (rupa) {
 
 const shell = bacaKode(SHELL);
 const page = bacaKode(PAGE);
+const riwayat = bacaKode(RIWAYAT);
+/* `main-staff.js` TIDAK lagi ikut di sini, dan itu kemajuan, bukan kelonggaran.
+   Beranda dulu menggambar sendiri ringkasan presensinya, jadi ia memang harus
+   dipaksa memakai modul rupa bersama. Sekarang ia hanya menempelkan
+   `kartu-presensi.js` — tidak ada warna keadaan yang ia putuskan sendiri, jadi
+   tidak ada yang bisa menyimpang.
+
+   Gantinya `attendance.page.js` (layar riwayat) masuk ke daftar: ia menampilkan
+   status hari ini sebagai satu baris berwarna, dan BARIS ITULAH yang sekarang
+   bisa menyimpang dari kartu di Beranda. */
 for (const [rel, isi] of [
-  [SHELL, shell],
-  [PAGE, page]
+  [PAGE, page],
+  [RIWAYAT, riwayat]
 ]) {
   if (!isi) continue;
   // KEDUANYA wajib lewat modul yang sama. Yang menulis kelasnya sendiri akan

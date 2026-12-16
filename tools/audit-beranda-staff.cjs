@@ -102,43 +102,30 @@ if (isiCss) {
     );
   }
 
-  /* Kartu Presensi harus PUTIH di atas pita berwarna.
-
-     Versi gelap lebur dengan pitanya sendiri dan membuang warna keadaan
-     presensi (`--att-bg`/`--att-fg`) yang dipakai seluruh modul. */
-  const blokUtama = isiCss.match(/\n\.att-utama \{[\s\S]*?\n\}/);
-  if (!blokUtama) {
-    salah(`${relCss}: blok \`.att-utama\` tidak ditemukan — kartu Presensi Beranda kehilangan gayanya.`);
-  } else if (!/background: var\(--color-surface\);/.test(blokUtama[0])) {
-    salah(
-      `${relCss}: kartu Presensi tidak lagi berlatar \`--color-surface\`. Kartu gelap di atas pita yang juga gelap ` +
-        'justru lebur, dan teks statusnya kehilangan warna keadaan yang dipakai seluruh modul presensi.'
-    );
+  /* Kartu Presensi di Beranda memakai `.att-card` — kelas yang sama dengan
+     layar modul dulu — karena isinya memang digambar komponen yang sama
+     (`kartu-presensi.js`). Yang diperiksa di sini bahwa ia DIBEDAKAN di
+     Beranda: itu satu-satunya bagian layar yang dipakai setiap orang dua kali
+     sehari, jadi ia tidak boleh terlihat seperti kartu modul biasa. */
+  if (!/#att-kartu \.att-card \{/.test(isiCss)) {
+    salah(`${relCss}: blok \`#att-kartu .att-card\` tidak ditemukan — kartu Presensi Beranda kehilangan penonjolannya.`);
   }
 
-  /* Kepala kartu di Beranda POLOS — tanpa panel berwarna.
+  /* PANEL JAM DIPOLOS-KAN DI BERANDA.
 
      Di layar modul `.att-hero` adalah panel ungu bergradasi, dan di sana itu
      benar: ia satu-satunya bagian layar yang dibaca dari jarak sejengkal
-     sambil berjalan. Di Beranda keadaannya terbalik — kartunya sendiri sudah
-     jadi benda paling menonjol di halaman, jadi panel berwarna di dalamnya
-     menghasilkan kotak di dalam kotak dan jamnya justru lebih sulit dibaca.
+     sambil berjalan. Di Beranda kartunya sendiri sudah menonjol, jadi panel
+     berwarna di dalamnya menghasilkan kotak di dalam kotak dan jamnya justru
+     lebih sulit dibaca.
 
      Kalau penimpaan ini hilang, tidak ada galat: panel ungunya kembali, dan
      hanya terlihat seperti "kok jadi begini lagi". */
-  if (!/\.att-utama \.att-hero \{[\s\S]{0,160}background: none;/.test(isiCss)) {
+  if (!/#att-kartu \.att-hero \{[\s\S]{0,160}background: none;/.test(isiCss)) {
     salah(
-      `${relCss}: kepala kartu Presensi di Beranda tidak lagi dipolos-kan (\`.att-utama .att-hero { background: none }\`). ` +
+      `${relCss}: kepala kartu Presensi di Beranda tidak lagi dipolos-kan (\`#att-kartu .att-hero { background: none }\`). ` +
         'Panel ungu milik layar modul akan muncul lagi di dalam kartu putih — dua lapis penekanan bertumpuk.'
     );
-  }
-
-  /* Baris aksi KOSONG harus benar-benar hilang, bukan sekadar tanpa isi.
-     Saat keadaan presensi belum terbaca, barisnya memang tidak diisi — dan
-     margin yang tertinggal terlihat persis seperti tombol yang gagal
-     digambar, yaitu kesan yang paling tidak diinginkan di layar ini. */
-  if (!/\.att-utama \.att-aksi-row:empty \{ display: none; \}/.test(isiCss)) {
-    salah(`${relCss}: baris aksi kosong di kartu Presensi tidak disembunyikan — sisa jaraknya terbaca sebagai tombol hilang.`);
   }
 }
 
@@ -268,93 +255,146 @@ if (isiStaff) {
 }
 
 // =====================================================================
-// 4. Kartu Presensi: satu alur, bukan dua.
+// 4. Kartu Presensi: aksinya di tempat, bukan lewat pindah halaman.
 // =====================================================================
 if (isiStaff) {
   const kode = tanpaKomentar(isiStaff);
 
-  /* BUKAN <button> LAGI. Kartunya memuat beberapa tombol di dalamnya, dan
-     `<button>` di dalam `<button>` adalah HTML yang tidak sah — peramban
-     "memperbaikinya" dengan membuang sarangnya, sehingga tombolnya terlihat
-     ada tapi tidak pernah menerima ketukan. Tidak ada galat, tidak ada
-     peringatan; yang terlihat hanya tombol yang tidak berfungsi. */
-  if (/<button class="att-mini"/.test(kode)) {
+  /* Beranda MENEMPELKAN komponennya, tidak membuka halaman lain.
+     Sebelum ini kartunya hanya meringkas keadaan, dan tombolnya memanggil
+     `openModule('attendance', …)` lalu menekan tombol di layar itu. Jarinya
+     menyentuh sekali, tapi layarnya berpindah dulu dan kameranya baru muncul —
+     di rekaman layar itu terlihat persis seperti dua kali ketukan. */
+  if (!/renderKartuPresensi\(hostKartu, moduleCtx\)/.test(kode)) {
     salah(
-      `${relStaff}: kartu Presensi kembali jadi \`<button class="att-mini">\`. Ia sekarang memuat tombol Istirahat, ` +
-        'Absen Pulang, dan Riwayat — tombol di dalam tombol tidak sah, dan peramban membuang sarangnya tanpa ' +
-        'memberi tahu siapa pun.'
+      `${relStaff}: Beranda tidak lagi menempelkan \`renderKartuPresensi\`. Kalau ia kembali meringkas keadaan lalu ` +
+        'membuka modul presensi untuk aksinya, satu ketukan akan terasa seperti dua lagi.'
     );
   }
-  if (!/<section class="att-utama" id="att-mini"/.test(kode)) {
-    salah(`${relStaff}: kartu Presensi Beranda bukan lagi \`<section class="att-utama">\`.`);
-  }
-
-  /* SATU PINTU KE MODUL PRESENSI. Tombol-tombol di kartu ini tidak boleh
-     memanggil alur presensi sendiri: alur itu memuat kamera, deteksi wajah,
-     geolokasi, gerbang area kerja, dan OTP tugas luar. Jalur kedua pasti
-     tertinggal pada perubahan aturan berikutnya — tanpa galat, hanya dengan
-     satu pintu yang diam-diam lebih longgar daripada pintu utama. */
-  if (!/const bukaPresensi = \(aksiAwal\) =>\s*\n?\s*openModule\('attendance', context, modules, moduleCtx, \{ aksiAwal \}\);/.test(kode)) {
+  if (/openModule\('attendance'/.test(kode)) {
     salah(
-      `${relStaff}: tombol kartu Presensi tidak lagi lewat satu \`bukaPresensi\` yang meneruskan \`aksiAwal\` ke modulnya. ` +
-        'Kalau beranda mulai menjalankan alurnya sendiri, ada dua pintu absensi yang harus dijaga tetap sama selamanya.'
+      `${relStaff}: Beranda membuka modul presensi lewat \`openModule('attendance', …)\`. Aksinya harus terjadi di ` +
+        'tempat; modul presensi sekarang hanya layar riwayat & pengingat.'
     );
   }
 
-  // Tombol riwayat selalu ada, bahkan saat keadaan tidak terbaca: jalan ke
-  // layar presensi tidak boleh pernah tertutup.
-  if (!/att-riwayat'\)\?\.addEventListener\('click', \(\) => bukaPresensi\(\)\)/.test(kode)) {
-    salah(`${relStaff}: tombol "Riwayat presensi & pengingat" tidak lagi membuka modul presensi.`);
-  }
-
-  /* AKSI DIGAMBAR SESUDAH KEADAAN TERBACA. Menggambar "Absen Masuk" lebih dulu
-     lalu menukarnya jadi "Absen Pulang" sedetik kemudian adalah cara tercepat
-     membuat orang menekan tombol yang salah — dan di layar ini, tombol yang
-     salah berarti baris yang salah di rekap bulanan. */
-  if (/id="att-utama-aksi">\s*<button/.test(kode)) {
+  /* Kegagalannya DIKATAKAN. Dibiarkan lolos, yang tertinggal hanya kotak
+     kosong di tempat kartu absensi seharusnya — dan orang yang melihatnya
+     akan menyimpulkan bahwa hari ini ia tidak perlu absen. */
+  if (!/renderKartuPresensi\(hostKartu, moduleCtx\)\.catch\(/.test(kode)) {
     salah(
-      `${relStaff}: baris aksi kartu Presensi sudah berisi tombol saat digambar pertama kali. Ia harus kosong sampai ` +
-        'keadaan presensi terbaca, supaya tidak ada tombol yang berubah arti sedetik setelah muncul.'
+      `${relStaff}: kegagalan kartu Presensi tidak ditangkap. Beranda akan menampilkan ruang kosong di tempat kartu ` +
+        'absensi, yang terbaca sebagai "hari ini tidak perlu absen".'
     );
   }
-  if (!/gambarAksi\(keadaan\);/.test(kode)) {
-    salah(`${relStaff}: \`gambarAksi\` tidak dipanggil setelah keadaan presensi terbaca — barisnya akan kosong selamanya.`);
-  }
-  // Dan saat gagal dibaca, barisnya TETAP kosong — bukan ditebak.
-  const iCatch = kode.indexOf('.catch(() => {', kode.indexOf('gambarAksi(keadaan);'));
-  if (iCatch > 0 && /gambarAksi\(/.test(kode.slice(iCatch, iCatch + 600))) {
+
+  /* Sapaan besar sudah dilebur ke topbar. Kalau blok itu kembali, nama
+     orangnya muncul dua kali di satu layar dan kartu absensi harian kembali
+     terdorong ke bawah lipatan layar HP. */
+  if (/<div class="staff-greeting">/.test(kode)) {
     salah(
-      `${relStaff}: baris aksi digambar juga saat keadaan presensi GAGAL dibaca. Menebak "Absen Masuk" untuk orang yang ` +
-        'sebenarnya sedang bekerja membuatnya menekan tombol yang salah, dan kesalahan itu mendarat di rekap bulanan.'
+      `${relStaff}: blok sapaan besar kembali di Beranda. Nama orangnya sudah tertulis di topbar — mengulanginya ` +
+        'memakan ~90px tepat sebelum kartu Presensi, yang berarti kartu itu setengah tertutup lipatan layar.'
     );
   }
 }
 
-const relAtt = 'js/modules/attendance/attendance.page.js';
-const isiAtt = baca(relAtt);
-if (isiAtt) {
-  const kode = bersih(isiAtt, relAtt, 'jalankanAksiAwal');
+const relKartu = 'js/modules/attendance/kartu-presensi.js';
+const isiKartu = baca(relKartu);
+if (isiKartu) {
+  const kode = bersih(isiKartu, relKartu, 'renderKartuPresensi');
 
-  // Aksi awal menekan tombol yang SUNGGUHAN, jadi tidak ada aturan yang bisa
-  // dilewati. Dan ia menghormati `disabled`: keadaan bisa berubah antara
-  // beranda digambar dan modulnya terbuka.
-  if (!/if \(!tombol \|\| tombol\.disabled\) return;/.test(kode)) {
+  /* SATU PINTU ABSENSI. Komponen ini memuat kamera, pencocokan wajah,
+     geolokasi, gerbang area kerja, dan OTP tugas luar. Kalau salinannya
+     muncul di tempat lain, ada dua pintu yang harus dijaga tetap sama
+     selamanya — dan yang kedua pasti tertinggal pada perubahan aturan
+     berikutnya, tanpa galat. */
+  if (!/export async function renderKartuPresensi/.test(kode)) {
+    salah(`${relKartu}: \`renderKartuPresensi\` tidak lagi diekspor — Beranda kehilangan satu-satunya pintu absensinya.`);
+  }
+
+  // Kartu ini ditempel di Beranda, yang sudah punya sapaannya sendiri.
+  if (/<h1>Presensi<\/h1>/.test(kode)) {
     salah(
-      `${relAtt}: \`jalankanAksiAwal\` tidak lagi menghormati tombol yang nonaktif. Keadaan presensi bisa berubah antara ` +
-        'beranda digambar dan modul ini terbuka, dan menekan paksa tombol nonaktif melewati syarat yang menonaktifkannya.'
+      `${relKartu}: judul <h1>Presensi</h1> kembali di dalam kartu. Di tengah Beranda ia terbaca sebagai halaman baru ` +
+        'yang entah bagaimana muncul di dalam halaman lama.'
     );
   }
-  if (!/tombol\.click\(\);/.test(kode)) {
-    salah(`${relAtt}: aksi awal tidak lagi menekan tombol aslinya — itu berarti ada alur kedua di suatu tempat.`);
+}
+
+// =====================================================================
+// 5. Layar Presensi: riwayat & pengingat, tanpa tombol absen.
+// =====================================================================
+const relRiwayat = 'js/modules/attendance/attendance.page.js';
+const isiRiwayat = baca(relRiwayat);
+if (isiRiwayat) {
+  const kode = bersih(isiRiwayat, relRiwayat, 'renderAttendancePage');
+
+  /* TIDAK ADA TOMBOL ABSEN DI SINI. Kalau satu saja kembali, ada dua tempat
+     untuk melakukan hal yang sama — dan yang satu memakai alur lengkap
+     sementara yang lain hampir pasti versi sederhananya. */
+  for (const jejak of ['openCameraCapture', 'clockIn(', 'clockOut(', 'mulaiIstirahat', 'btn-clock-in', 'btn-clock-out']) {
+    if (kode.includes(jejak)) {
+      salah(
+        `${relRiwayat}: jejak alur absensi (\`${jejak}\`) muncul lagi di layar riwayat. Absensi hanya boleh terjadi di ` +
+          'kartu Beranda; dua pintu berarti dua aturan yang harus dijaga sama selamanya.'
+      );
+    }
   }
 
-  /* Penjaga sekali-jalan. `syncButtons()` dipanggil setiap kali lokasi atau
-     status tugas luar berubah; tanpa penjaga ini kamera selfie akan terbuka
-     lagi setiap kali sinyal GPS bergeser sedikit. */
-  if (!/if \(ready && ctx\.aksiAwal === 'masuk' && !aksiAwalDipakai\)/.test(kode)) {
+  // Panel jam besar juga tidak di sini.
+  if (/heroHtml\(/.test(kode)) {
+    salah(`${relRiwayat}: panel jam besar kembali di layar riwayat — ia sudah ada di Beranda, dan di sini hanya memakan ruang.`);
+  }
+
+  // Filter rentang tanggal wajib ada, dan wajib divalidasi sebelum dikirim.
+  if (!/validasiRentang\(elDari\.value, elSampai\.value\)/.test(kode)) {
+    salah(`${relRiwayat}: rentang tanggal tidak divalidasi sebelum dikirim ke database.`);
+  }
+  if (!/getMyAttendanceRange\(elDari\.value, elSampai\.value\)/.test(kode)) {
+    salah(`${relRiwayat}: riwayat tidak lagi diambil per rentang tanggal.`);
+  }
+
+  /* PENANDA PERMINTAAN TERAKHIR. Mengubah rentang dua kali berturut-turut
+     menghasilkan dua permintaan, dan yang lebih lambat bisa tiba belakangan —
+     menimpa hasil yang benar dengan hasil rentang yang sudah ditinggalkan.
+     Tabelnya tetap terlihat wajar; isinya saja milik pertanyaan yang lain. */
+  // Diperiksa TEPAT SESUDAH `await`-nya, bukan sekadar "ada di berkas ini".
+  // Penjaga yang sama muncul dua kali (jalur sukses dan jalur galat), jadi
+  // mencari keberadaannya saja tetap hijau setelah salah satunya dicabut —
+  // sabotase membuktikannya. Yang menentukan adalah yang di jalur sukses:
+  // itulah yang menimpa tabel dengan hasil rentang yang sudah ditinggalkan.
+  if (!/const baris = await getMyAttendanceRange\([^)]*\);\s*\n\s*if \(saya !== permintaanKe\) return;/.test(kode)) {
     salah(
-      `${relAtt}: penjaga sekali-jalan untuk aksi awal "masuk" hilang. \`syncButtons()\` berjalan setiap kali sinyal GPS ` +
-        'bergeser, jadi kamera selfie akan terbuka berulang kali tanpa diminta.'
+      `${relRiwayat}: hasil permintaan lama tidak lagi dibuang. Mengubah rentang dua kali cepat bisa menampilkan hasil ` +
+        'rentang yang sudah ditinggalkan, di bawah label rentang yang baru.'
+    );
+  }
+
+  // Mengetik tanggal sendiri harus melepas sorotan pintasan.
+  if (!/classList\.remove\('aktif'\)/.test(kode)) {
+    salah(
+      `${relRiwayat}: pintasan rentang tetap tersorot setelah tanggalnya diketik sendiri — label yang salah pada data ` +
+        'yang benar, yang lebih menyesatkan daripada tidak ada label.'
+    );
+  }
+}
+
+const relRentang = 'js/modules/attendance/rentang-riwayat.js';
+const isiRentang = baca(relRentang);
+if (isiRentang) {
+  const kode = bersih(isiRentang, relRentang, 'validasiRentang');
+  for (const terlarang of ['document.', 'window.', 'supabase']) {
+    if (kode.includes(terlarang)) {
+      salah(`${relRentang}: menyentuh \`${terlarang}\` — modul ini harus tetap murni supaya aturannya bisa diuji.`);
+    }
+  }
+  /* Sesi tanpa clock out tidak punya durasi. Menghitungnya sebagai nol membuat
+     total jamnya terlihat benar sambil diam-diam kekurangan satu shift. */
+  if (!/belumTutup \+= 1;\s*\n\s*continue;/.test(kode)) {
+    salah(
+      `${relRentang}: sesi tanpa clock out tidak lagi dikecualikan dari total jam. Ia akan dihitung nol, dan totalnya ` +
+        'terlihat benar sambil kekurangan satu shift.'
     );
   }
 }

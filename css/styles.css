@@ -4710,109 +4710,199 @@ button.primary:hover {
   padding: 8px 10px;
 }
 
-/* ---------- Staff App: Presensi sebagai kartu utama ---------- */
+/* ---------- Staff App: kartu Presensi di Beranda ---------- */
 
-/* Presensi dipakai dua kali sehari oleh setiap orang; modul lain paling sering
-   seminggu sekali. Ia dibedakan dengan EMPAT cara sekaligus — lebar penuh,
-   posisi di atas semua modul, kartu PUTIH PEKAT di atas latar berwarna
-   (kebalikan dari kartu lain yang putih di atas latar pucat), dan bayangan
-   dalam yang membuatnya seperti menumpang naik ke header.
+/* Kartunya BUKAN ringkasan lagi — isinya digambar `kartu-presensi.js`, yaitu
+   komponen yang sama yang dulu mengisi layar modul Presensi. Jadi markupnya
+   memakai kelas `.att-card` yang sudah ada, dan yang ditulis di sini hanya
+   penyesuaian agar ia duduk dengan benar di Beranda.
 
-   Isinya kini sama dengan kepala layar modulnya: tanggal, jam besar, lokasi,
-   keadaan, lalu tombol aksi. Jamnya hidup — pertanyaan pertama orang yang
-   melihat layar ini selalu "sekarang jam berapa, dan apakah saya terlambat",
-   dan jam HP sendiri tidak menjawabnya karena yang menentukan adalah jam yang
-   dipakai sistem ini.
-
-   Dua riwayat yang jangan diulang:
-   - versi pertama membuatnya kartu GELAP. Di atas pita yang juga gelap ia
-     lebur, dan teks statusnya kehilangan warna keadaan yang dipakai seluruh
-     modul presensi.
-   - versi pertama juga menambah lencana jam lewat ::before, padahal markupnya
-     sudah punya ikon sendiri — hasilnya dua ikon berdampingan. */
+   Sejarah yang jangan diulang: sebelum ini kartunya hanya meringkas keadaan,
+   dan tombolnya MEMBUKA layar modul lalu menekan tombol di sana. Jarinya
+   menyentuh sekali, layarnya berpindah dulu, kameranya baru muncul — di
+   rekaman layar itu terlihat persis seperti dua kali ketukan. */
 .home-hero {
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
-.att-utama {
-  width: 100%;
-  padding: 16px;
+/* Kartu absensi adalah benda paling menonjol di Beranda: putih pekat di atas
+   pita berwarna, dengan bayangan yang membuatnya seperti menumpang naik ke
+   header. Itu disengaja — ia satu-satunya bagian layar ini yang dipakai setiap
+   orang dua kali sehari. */
+#att-kartu .att-card {
+  /* PUTIH, bukan warna keadaan.
+     `.att-card.att-state-*` memberi kartunya latar bertint sesuai keadaan —
+     di layar modul itu berguna, karena kartunya satu-satunya isi halaman. Di
+     Beranda ia berdiri di atas pita berwarna, dan kartu bertint di atas pita
+     berwarna kehilangan kontras yang justru membuatnya menonjol. Warna
+     keadaannya tetap ada, dipindah ke baris statusnya saja. */
+  background: var(--color-surface);
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, 0.6);
-  background: var(--color-surface);
   box-shadow: 0 18px 34px -12px rgba(16, 24, 40, 0.32), 0 2px 6px rgba(16, 24, 40, 0.06);
+  margin: 0;
 }
 
-/* Kepala kartunya memakai kelas yang sama dengan layar modul (.att-hero),
-   jadi ukuran jam dan tata letaknya otomatis ikut kalau yang di modul diubah.
+/* PANEL JAM DIPOLOS-KAN DI BERANDA.
+   Di layar modul `.att-hero` adalah panel ungu bergradasi, dan di sana itu
+   benar: ia satu-satunya bagian layar yang dibaca dari jarak sejengkal sambil
+   berjalan, tanpa ada yang bersaing dengannya.
 
-   TAPI PANELNYA DIBUAT POLOS DI SINI. Di layar modul, `.att-hero` adalah
-   panel ungu bergradasi — di sana itu benar, karena ia satu-satunya bagian
-   layar yang dibaca dari jarak sejengkal sambil berjalan, dan tidak ada yang
-   bersaing dengannya.
-
-   Di Beranda keadaannya terbalik: kartunya sendiri SUDAH jadi benda paling
-   menonjol di halaman (putih pekat di atas pita berwarna). Panel berwarna di
-   dalam kartu yang sudah menonjol menghasilkan dua lapis penekanan bertumpuk —
-   kotak di dalam kotak — dan jamnya justru jadi lebih sulit dibaca karena
-   matanya harus melewati satu batas warna lagi.
-
-   Jadi di sini jam, tanggal, dan lokasinya berdiri langsung di atas kartu
-   putih. Ukuran dan tata letaknya tetap diwarisi dari modul, jadi keduanya
-   tetap berubah bersama. */
-.att-utama .att-hero {
+   Di Beranda keadaannya terbalik — kartunya sendiri sudah menonjol, jadi panel
+   berwarna di dalamnya menghasilkan kotak di dalam kotak, dan jamnya justru
+   lebih sulit dibaca karena mata harus melewati satu batas warna lagi. */
+#att-kartu .att-hero {
   background: none;
   color: inherit;
   padding: 0;
   margin: 0 0 12px;
 }
-.att-utama .att-hero-tanggal { color: var(--color-text-muted); opacity: 1; }
-.att-utama .att-hero-lokasi { color: var(--color-text-muted); }
+#att-kartu .att-hero-tanggal { color: var(--color-text-muted); opacity: 1; }
+#att-kartu .att-hero-lokasi { color: var(--color-text-muted); }
 
-.att-utama-status {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 9px 12px;
-  border-radius: 12px;
+/* Peringatan "ada presensi yang belum clock out" tetap di atas kartunya. */
+#att-kartu .att-tertinggal { margin-bottom: 12px; }
+
+/* Baris keadaan di dalam kartu memakai warna keadaannya, karena kartunya
+   sendiri sekarang putih. Tanpa ini, "Sedang bekerja" dan "Belum absen"
+   terlihat sama persis — dan satu-satunya pembeda jadi tulisannya, yang
+   justru yang tidak dibaca orang saat terburu-buru. */
+#att-kartu .att-status-line {
   background: var(--att-bg, var(--color-surface-3));
   color: var(--att-fg, var(--color-text));
-  font-size: 0.86rem;
-  font-weight: 600;
-}
-.att-utama-status .att-mini-status { font-size: 0.95rem; font-weight: 700; }
-.att-utama-status .att-mini-cta { font-size: 0.78rem; opacity: 0.85; font-weight: 500; }
-
-.att-utama .att-aksi-row { margin-top: 11px; }
-
-/* Baris aksi KOSONG tidak boleh menyisakan jarak. Saat keadaannya belum
-   terbaca — atau hari kerjanya sudah ditutup — barisnya memang tidak diisi,
-   dan margin yang tertinggal terlihat seperti ada tombol yang gagal digambar. */
-.att-utama .att-aksi-row:empty { display: none; }
-
-/* Tombol riwayat sengaja TENANG: garis tipis, tanpa latar.
-   Ia bukan aksi harian — yang harian adalah dua tombol di atasnya. Tombol
-   riwayat yang sama menonjolnya akan bersaing dengan "Absen Pulang", dan di
-   layar presensi tombol yang salah ditekan berarti baris yang salah di rekap
-   bulanan. */
-.staff-main button.att-utama-riwayat {
-  width: 100%;
-  margin-top: 10px;
   padding: 9px 12px;
-  min-height: 40px;
-  border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: transparent;
+  font-size: 0.88rem;
+}
+
+/* ---------- Layar Presensi: status ringkas ---------- */
+
+/* SATU BARIS, bukan panel. Orang yang membuka layar ini sudah melihat
+   keadaannya di Beranda; mengulang panel besar yang sama hanya menambah
+   sesuatu yang harus digulir melewati sebelum sampai ke riwayat. */
+.att-status-ringkas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--att-bg, var(--color-surface-3));
+  color: var(--att-fg, var(--color-text));
+  font-size: 0.88rem;
+}
+.att-status-ringkas-ket {
+  color: inherit;
+  opacity: 0.85;
+  font-size: 0.8rem;
+}
+
+/* ---------- Layar Presensi: filter riwayat ---------- */
+
+.riwayat-judul {
+  font-size: 1rem;
+  margin: 22px 0 10px;
+}
+
+.riwayat-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.riwayat-pintasan {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Pintasan rentang dibuat kecil dan padat: ia pelengkap dua kotak tanggal di
+   bawahnya, bukan penggantinya. Dibuat sebesar tombol biasa, deretan empat
+   buah ini akan memakan satu baris penuh dan menyaingi tabelnya sendiri. */
+.staff-main button.riwayat-chip {
+  padding: 6px 12px;
+  min-height: 34px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
   color: var(--color-text-muted);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
 }
-.staff-main button.att-utama-riwayat:hover {
-  background: var(--color-surface-3);
+.staff-main button.riwayat-chip.aktif {
+  background: var(--color-primary-tipis);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.riwayat-tanggal {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.riwayat-tanggal label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 150px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.riwayat-tanggal input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--color-border-kuat);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  background: var(--color-surface);
   color: var(--color-text);
 }
+
+.riwayat-ringkas {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding: 8px 2px 10px;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+.riwayat-ringkas strong {
+  color: var(--color-text);
+  font-size: 1rem;
+}
+
+/* Sesi yang belum ditutup diberi warna peringatan di DUA tempat: di barisnya
+   sendiri dan di ringkasan atas. Baris tanpa jam pulang tidak dihitung NBM
+   sama sekali, dan orangnya biasanya baru sadar saat gajian. */
+.riwayat-gantung {
+  color: var(--color-warning);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+/* ---------- Staff App: foto staff di topbar ---------- */
+
+/* Foto pindah ke topbar saat blok sapaan besar dihapus. Ukurannya mengikuti
+   `.topbar-logo` yang sudah ada (36px) supaya tinggi topbar tidak berubah
+   sedikit pun — tujuan seluruh perubahan ini justru memendekkannya. */
+.staff-topbar .topbar-logo.hero-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  font-size: 0.85rem;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  box-shadow: none;
+}
+.staff-topbar .topbar-logo.hero-avatar img { border-radius: 9px; }
 
 /* ---------- Staff App: judul kelompok modul ---------- */
 

@@ -28,7 +28,9 @@ const ROOT = path.resolve(__dirname, '..', 'js');
 
 const PENGECUALIAN = {
   'modules/attendance/attendance.page.js':
-    'Presensi memang lintas BU — staff bisa absen di outlet BU lain (tugas luar/storing).',
+    'Riwayat presensi memang lintas BU — staff bisa absen di outlet BU lain (tugas luar/storing), dan daftar ini dipakai untuk MENERJEMAHKAN nama outletnya, bukan untuk mengisi pilihan.',
+  'modules/attendance/kartu-presensi.js':
+    'Alur absensi memang lintas BU — staff bisa absen di outlet BU lain (tugas luar/storing), dan deteksi geofence harus bisa mengenali outlet mana pun yang ia datangi. Pengecualian ini pindah dari attendance.page.js saat alurnya dipisah ke komponen sendiri.',
   'modules/attendance/attendance.admin.page.js':
     'Dipakai sebagai DIREKTORI NAMA untuk menerjemahkan outlet lintas BU di rekap, bukan untuk mengisi dropdown pilihan.',
   'modules/attendance/nbm-report.admin.page.js':

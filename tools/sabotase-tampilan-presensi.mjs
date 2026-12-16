@@ -21,10 +21,18 @@ const CSS = 'css/styles.css';
 const RUPA = 'js/modules/attendance/tampilan-presensi.js';
 const SUARA = 'js/core/suara-presensi.js';
 const SHELL = 'js/main-staff.js';
-const PAGE = 'js/modules/attendance/attendance.page.js';
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const PAGE = 'js/modules/attendance/kartu-presensi.js';
 const KAS = 'js/modules/cash/cash.page.js';
+const RIWAYAT = 'js/modules/attendance/attendance.page.js';
 
-const BERKAS = [CSS, RUPA, SUARA, SHELL, PAGE, KAS];
+const BERKAS = [CSS, RUPA, SUARA, SHELL, PAGE, KAS, RIWAYAT];
 const asli = new Map();
 for (const rel of BERKAS) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
@@ -214,11 +222,19 @@ console.log('\nSABOTASE SATU SUMBER RUPA:');
 // Dua layar yang mewarnai keadaan yang sama dengan warna berbeda adalah dua
 // jawaban untuk satu pertanyaan — dan bedanya cuma terlihat kalau keduanya
 // dibuka berdampingan, yang tidak pernah terjadi di HP.
+// SASARANNYA PINDAH DARI BERANDA KE LAYAR RIWAYAT.
+//
+// Beranda dulu menggambar sendiri ringkasan presensinya, jadi ia memang bisa
+// menyimpang. Sekarang ia hanya menempelkan `kartu-presensi.js` dan tidak
+// memutuskan satu warna keadaan pun — tidak ada lagi yang bisa disabotase di
+// sana. Yang menggantikannya: layar riwayat, yang menampilkan status hari ini
+// sebagai satu baris berwarna, dan BARIS ITULAH yang sekarang bisa menyimpang
+// dari kartu di Beranda.
 sabotase(
-  'Beranda berhenti memakai modul rupa bersama',
-  SHELL,
-  '        const rupa = tampilanPresensi(keadaan);',
-  "        const rupa = { kelas: 'att-state-belum', lencana: '🕐', judul: keadaan, ajakan: '' };",
+  'layar riwayat berhenti memakai modul rupa bersama — status hari ini beda warna dengan kartu di Beranda',
+  RIWAYAT,
+  '  const rupa = tampilanPresensi(keadaanPresensi(sesiKini));',
+  "  const rupa = { kelas: 'att-state-belum', lencana: '🕐', judul: 'Status', ajakan: '' };",
   AUDIT
 );
 

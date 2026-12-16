@@ -23,7 +23,14 @@ const P = (rel) => path.join(AKAR, rel);
 
 const MIG = 'supabase/migrations/0156_presensi_saat_cuti.sql';
 const MURNI = 'js/modules/attendance/cuti-presensi.js';
-const PAGE = 'js/modules/attendance/attendance.page.js';
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const PAGE = 'js/modules/attendance/kartu-presensi.js';
 const SVC = 'js/modules/attendance/attendance.service.js';
 const ADM = 'js/modules/attendance/attendance.admin.page.js';
 

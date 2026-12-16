@@ -2,7 +2,7 @@ import { signIn, signOut, getSession, onAuthStateChange, getCurrentUserContext, 
 import { buatPenjagaSesi } from './auth/perubahan-sesi.js';
 import { getActiveModules, getModuleRenderer, registerModule, getMyAllowedModules, getModulesActiveInAnyBu } from './core/module-loader.js';
 import { getModuleIcon, pakaiLabelStaff } from './core/module-icons.js';
-import { heroHtml, hidupkanJam } from './core/jam-hero.js';
+import { renderKartuPresensi } from './modules/attendance/kartu-presensi.js';
 import { bagiModul } from './core/modul-sering.js';
 import { bacaPemakaian, catatModulDibuka } from './core/ingatan-modul.js';
 import { listBusinessUnitsBasic } from './modules/organization/organization.service.js';
@@ -31,8 +31,6 @@ import { renderShiftPage } from './modules/shift/shift.page.js';
 import { renderKontenPage } from './modules/konten/konten.page.js';
 import { renderProfilePage, initials } from './modules/profile/profile.page.js';
 import { getStaffPhotoUrl } from './modules/profile/profile.service.js';
-import { getMyTodaySession } from './modules/attendance/attendance.service.js';
-import { keadaanPresensi, tampilanPresensi } from './modules/attendance/tampilan-presensi.js';
 import { loadingHtml, sekaliJalan } from './core/loading.js';
 import { pasangPenandaKoneksi } from './core/koneksi.js';
 import { pasangTabelResponsif } from './core/tabel-responsif.js';
@@ -278,16 +276,7 @@ async function renderShellForBu(context, availableBUs, activeBuId) {
     // karena satu bidang yang kebetulan kosong terbaca sebagai fitur hilang.
     bolehJual: pilihanOutlet.outletId
       ? outletBoleh.find((o) => o.id === pilihanOutlet.outletId)?.allow_sales !== false
-      : undefined,
-    /* Nama outlet yang sedang aktif, untuk baris 📍 di kartu Presensi Beranda.
-       Kata "basis" ikut disebut, persis seperti di layar modulnya sebelum
-       deteksi lokasi selesai: nama outlet polos di sana akan terbaca sebagai
-       HASIL deteksi yang belum terjadi, dan orang yang sebenarnya sedang
-       berdiri di outlet lain tidak akan curiga. Beranda tidak pernah melakukan
-       deteksi sama sekali, jadi di sini kata itu wajib. */
-    outletName: pilihanOutlet.outletId
-      ? `${outletBoleh.find((o) => o.id === pilihanOutlet.outletId)?.name ?? 'Outlet'} (basis)`
-      : 'Outlet belum dipilih'
+      : undefined
   };
 
   applyBuTheme(activeBu);
@@ -336,9 +325,14 @@ async function renderShellForBu(context, availableBUs, activeBuId) {
   app.innerHTML = `
     <header class="staff-topbar">
       <div class="topbar-main">
-        <img src="${logoSrc}" alt="" class="topbar-logo" onerror="this.style.display='none'" />
+        <!-- FOTO STAFF menggantikan logo BU di sini.
+             Logonya tidak hilang — ia tetap jadi warna tema seluruh aplikasi.
+             Yang berubah: blok sapaan besar di bawah topbar dihapus, dan foto
+             yang dulu ada di sana pindah ke tempat nama sudah tertulis, supaya
+             nama orangnya tidak muncul dua kali di satu layar. -->
+        <div class="topbar-logo hero-avatar" id="hero-avatar">${escapeHtml(initials(context.profile.full_name))}</div>
         <div class="topbar-info">
-          <div class="topbar-name">${escapeHtml(context.profile.full_name)}</div>
+          <div class="topbar-name">Halo, ${escapeHtml((context.profile.full_name || '').split(' ')[0] || 'Halo')} 👋</div>
           ${buLine}
           ${outletLine}
         </div>
@@ -507,7 +501,6 @@ async function renderHome(context, modules, moduleCtx) {
   // keluar aplikasi seperti yang diharapkan pengguna Android.
   bersihkanLapis();
   const content = document.getElementById('module-content');
-  const firstName = (context.profile.full_name || '').split(' ')[0] || 'Halo';
   // Hanya tampilkan modul yang punya halaman Staff App + sesuai peran outlet:
   // Produksi hanya di Central Kitchen; Menu hanya di outlet non-CK (yang menjual).
   // Aturannya di `js/core/outlet-aktif.js` — dipisah supaya bisa diuji tanpa
@@ -543,52 +536,35 @@ async function renderHome(context, modules, moduleCtx) {
 
   content.innerHTML = `
     <div class="home-hero">
-      <div class="staff-greeting">
-        <div class="hero-avatar" id="hero-avatar">${escapeHtml(initials(context.profile.full_name))}</div>
-        <div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <h1>Halo, ${firstName} 👋</h1>
-            <span id="home-tutorial"></span>
-          </div>
-          <p>Pilih menu di bawah untuk mulai.</p>
-          ${
-            // OUTLET BELUM DIPILIH -> DIKATAKAN, bukan didiamkan.
-            //
-            // Sebelumnya keadaan ini tidak pernah ada: kalau tidak ada cakupan
-            // di BU ini, sesinya diam-diam memakai outlet BU LAIN. Sekarang
-            // outletnya `null`, dan itu harus terbaca — modul yang butuh outlet
-            // akan menyimpan ke tempat yang salah atau tampil kosong, dan
-            // keduanya terlihat seperti kerusakan aplikasi.
-            moduleCtx.outletId
-              ? ''
-              : `<p class="error-text" style="margin:6px 0 0">Outlet belum dipilih. Pilih outlet di kotak atas —
-                 stok, nota, dan kas selalu menempel pada satu outlet, jadi tanpa itu isiannya bisa mendarat di tempat yang salah.</p>`
-          }
-        </div>
-      </div>
       ${
-        /* KARTU PRESENSI DI BERANDA.
-           Bukan `<button>` lagi, melainkan `<section>` berisi beberapa tombol.
-           Itu wajib, bukan pilihan gaya: `<button>` di dalam `<button>` adalah
-           HTML yang tidak sah, dan peramban "memperbaikinya" dengan membuang
-           sarangnya — hasilnya tombol yang terlihat ada tapi tidak pernah
-           menerima ketukan.
+        // SAPAAN SUDAH TIDAK DI SINI.
+        //
+        // Nama orangnya sudah tertulis di topbar, dan blok "Halo, iko 👋"
+        // mengulanginya sekali lagi persis di bawahnya — dua kali nama yang
+        // sama, memakan sekitar 90px sebelum hal pertama yang benar-benar
+        // dipakai (kartu Presensi) muncul. Di layar HP itu berarti kartu
+        // absensi harian setengah tertutup lipatan layar.
+        //
+        // Yang tersisa dari sapaan hanyalah dua hal yang memang tidak ada di
+        // topbar: tombol Tutorial, dan peringatan outlet belum dipilih.
+        // Keduanya hanya muncul kalau memang ada isinya.
+        moduleCtx.outletId
+          ? ''
+          : `<p class="error-text" style="margin:0">Outlet belum dipilih. Pilih outlet di kotak atas —
+             stok, nota, dan kas selalu menempel pada satu outlet, jadi tanpa itu isiannya bisa mendarat di tempat yang salah.</p>`
+      }
+      <span id="home-tutorial"></span>
+      ${
+        /* KARTU PRESENSI — ditempel langsung di Beranda, bukan diringkas.
+           Isinya digambar oleh `renderKartuPresensi`, komponen yang memuat
+           SELURUH alur absensi (kamera, wajah, geofence, OTP tugas luar).
 
-           Isinya sengaja sama persis dengan kepala layar modul presensi
-           (tanggal, jam besar, lokasi) — satu definisi di `core/jam-hero.js`,
-           dipakai dua layar. Yang BERBEDA hanya satu: tombol-tombol di sini
-           tidak menjalankan alurnya sendiri, melainkan membuka modulnya lalu
-           menekan tombol yang sebenarnya di sana (lihat `aksiAwal`). */
-        hasAttendance
-          ? `<section class="att-utama" id="att-mini" aria-label="Presensi hari ini">
-               ${heroHtml({ lokasi: moduleCtx.outletName || 'Memuat lokasi…' })}
-               <div class="att-utama-status" id="att-mini-body">Memuat…</div>
-               <div class="att-aksi-row" id="att-utama-aksi"></div>
-               <button type="button" class="att-utama-riwayat" id="att-riwayat">
-                 📜 Riwayat presensi &amp; pengingat
-               </button>
-             </section>`
-          : ''
+           Sebelumnya di sini ada ringkasan dengan tombol yang MEMBUKA modul
+           presensi lalu menekan tombolnya di sana. Jarinya menyentuh sekali,
+           tapi layarnya berpindah dulu — dan di rekaman layar itu terlihat
+           persis seperti dua kali ketukan. Sekarang kameranya terbuka di
+           tempat, tanpa berpindah halaman. */
+        hasAttendance ? '<section id="att-kartu" aria-label="Presensi hari ini"></section>' : ''
       }
     </div>
     ${
@@ -636,102 +612,27 @@ async function renderHome(context, modules, moduleCtx) {
       .catch(() => {});
   }
 
-  // Ringkasan presensi hari ini — kartu utama Beranda.
+  /* KARTU PRESENSI.
+     Digambar asinkron dan TIDAK di-await: beranda harus muncul sekarang, dan
+     kartunya memuat beberapa permintaan (sesi, outlet, jadwal, kebijakan
+     libur) yang kalau ditunggu akan menahan seluruh daftar modul.
+
+     Kegagalannya ditangkap dan DIKATAKAN. Dibiarkan lolos, yang tertinggal
+     hanyalah kotak kosong di tempat kartu absensi seharusnya — dan orang yang
+     melihatnya akan menyimpulkan bahwa hari ini ia tidak perlu absen. */
   if (hasAttendance) {
-    hidupkanJam(content);
-
-    /* Membuka modul presensi, dengan atau tanpa aksi yang langsung dijalankan.
-       Semua tombol di kartu ini lewat satu pintu yang sama: tidak ada satu pun
-       yang memanggil alur presensi sendiri. Lihat `jalankanAksiAwal` di
-       attendance.page.js untuk alasan lengkapnya — ringkasnya, alur itu memuat
-       kamera, deteksi wajah, geolokasi, gerbang area kerja, dan OTP tugas
-       luar, dan jalur kedua pasti tertinggal pada perubahan aturan berikutnya
-       tanpa satu pun galat. */
-    const bukaPresensi = (aksiAwal) =>
-      openModule('attendance', context, modules, moduleCtx, { aksiAwal });
-
-    document.getElementById('att-riwayat')?.addEventListener('click', () => bukaPresensi());
-
-    /* Tombol aksi digambar SESUDAH keadaan presensi terbaca, bukan sebelumnya.
-       Menggambar "Absen Masuk" lebih dulu lalu menukarnya jadi "Absen Pulang"
-       sedetik kemudian adalah cara tercepat membuat orang menekan tombol yang
-       salah — dan di layar presensi, tombol yang salah berarti baris yang
-       salah di rekap bulanan. Jadi sebelum jawabannya ada, barisnya kosong. */
-    const gambarAksi = (keadaan) => {
-      const baris = document.getElementById('att-utama-aksi');
-      if (!baris) return;
-      const tombol = (id, kelas, ikon, judul, sub) =>
-        `<button type="button" class="${kelas} att-aksi" data-aksi="${id}">
-           <span class="att-aksi-ikon">${ikon}</span>
-           <span class="att-aksi-teks"><strong>${judul}</strong><small>${sub}</small></span>
-         </button>`;
-
-      if (keadaan === 'bekerja') {
-        baris.classList.remove('att-aksi-tunggal');
-        baris.innerHTML =
-          tombol('istirahat', 'btn-att-break', '☕', 'Ambil Istirahat', 'Jeda sejenak') +
-          tombol('pulang', 'primary btn-att-out', '🏁', 'Absen Pulang', 'Selesai bekerja');
-      } else if (keadaan === 'selesai') {
-        // Hari kerjanya sudah ditutup. Tidak ada aksi yang masuk akal di sini,
-        // dan tombol yang ada tapi menolak lebih buruk daripada tidak ada.
-        baris.innerHTML = '';
-      } else {
-        baris.classList.add('att-aksi-tunggal');
-        baris.innerHTML = tombol('masuk', 'primary btn-att-in', '🟢', 'Absen Masuk', 'Mulai bekerja');
-      }
-
-      baris.querySelectorAll('[data-aksi]').forEach((b) =>
-        b.addEventListener('click', () => bukaPresensi(b.dataset.aksi))
-      );
-    };
-
-    getMyTodaySession()
-      .then((s) => {
-        const body = document.getElementById('att-mini-body');
-        const kartu = document.getElementById('att-mini');
-        // `#att-mini-lencana` sudah tidak ada sejak kartunya memakai kepala yang
-        // sama dengan layar modul; emoji keadaannya sekarang ikut di baris
-        // status (lihat di bawah), bukan sebagai lingkaran tersendiri.
-        if (!body) return;
-
-        // ============ KEADAAN & RUPANYA DARI MODUL YANG SAMA ============
-        //
-        // Kartu ini dan layar modulnya sudah pernah menyimpang — tulisan
-        // berbeda untuk keadaan yang sama, warna yang sama untuk keadaan yang
-        // berbeda. Sekarang keduanya membaca `tampilan-presensi.js`.
-        //
-        // Istirahat TIDAK terbaca dari sini: `getMyTodaySession` hanya
-        // membawa baris presensinya. Jadi kartu ini menyebut "sedang bekerja"
-        // untuk orang yang sedang istirahat — tidak ideal, tapi jujur: ia
-        // memang masih dalam hari kerja yang berjalan, dan layar modulnya
-        // yang menyebutkan bedanya.
-        const keadaan = keadaanPresensi(s);
-        const rupa = tampilanPresensi(keadaan);
-        if (kartu) {
-          kartu.classList.remove('att-state-belum', 'att-state-bekerja', 'att-state-istirahat', 'att-state-selesai');
-          kartu.classList.add(rupa.kelas);
-        }
-
-        const jam =
-          keadaan === 'bekerja'
-            ? `Sejak ${fmtClock(s.clock_in_at)} · ketuk untuk clock out →`
-            : keadaan === 'selesai'
-              ? `${fmtClock(s.clock_in_at)} – ${fmtClock(s.clock_out_at)}`
-              : `${rupa.ajakan} →`;
-        body.innerHTML =
-          `<span class="att-mini-status">${rupa.lencana} ${escapeHtml(rupa.judul)}</span>` +
-          `<span class="att-mini-cta">${escapeHtml(jam)}</span>`;
-        gambarAksi(keadaan);
-      })
-      .catch(() => {
-        /* Keadaannya TIDAK TERBACA — dan itu dikatakan, bukan ditebak.
-           Baris aksinya dibiarkan kosong: menggambar "Absen Masuk" untuk orang
-           yang sebenarnya sedang bekerja akan membuatnya menekan tombol yang
-           salah, dan kesalahan itu mendarat di rekap bulanan. Tombol riwayat
-           tetap ada, jadi jalan ke layar presensi tidak pernah tertutup. */
-        const body = document.getElementById('att-mini-body');
-        if (body) body.textContent = 'Status presensi belum terbaca — buka layar presensi untuk memastikan.';
+    const hostKartu = document.getElementById('att-kartu');
+    if (hostKartu) {
+      renderKartuPresensi(hostKartu, moduleCtx).catch((e) => {
+        console.error('Kartu presensi gagal digambar:', e);
+        hostKartu.innerHTML =
+          `<div class="inline-card" style="border-color:var(--color-danger)">` +
+          `<strong style="font-size:0.9rem">⚠️ Kartu presensi gagal dimuat</strong>` +
+          `<p style="font-size:0.82rem;color:var(--color-text-muted);margin:6px 0 0">` +
+          `${escapeHtml(e?.message ?? String(e))} — tarik layar untuk memuat ulang. ` +
+          `Jangan dianggap "hari ini tidak perlu absen".</p></div>`;
       });
+    }
   }
 }
 
@@ -841,10 +742,6 @@ function pilihModulTutorial(punya, perModul) {
   );
 }
 
-function fmtClock(iso) {
-  return new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-}
-
 /**
  * @param {{pulihkan?: boolean}} opsi `pulihkan` dipakai saat halaman dimuat
  *   ULANG (mis. OS membuang halaman ini waktu orangnya membuka Excel). Bedanya
@@ -897,7 +794,7 @@ async function gambarLencana(content, gridModules, context, moduleCtx) {
   }
 }
 
-function openModule(code, context, modules, moduleCtx, { pulihkan = false, aksiAwal = null } = {}) {
+function openModule(code, context, modules, moduleCtx, { pulihkan = false } = {}) {
   // Modul bukan Beranda maupun Profil: tidak ada tab yang disorot. Membiarkan
   // sorotan Beranda menyala di dalam modul membuat bilahnya berbohong tentang
   // di mana orangnya berada.
@@ -953,7 +850,7 @@ function openModule(code, context, modules, moduleCtx, { pulihkan = false, aksiA
     //
     // Satu `.catch` di sini menutup seluruh KELAS kegagalan itu untuk SEMUA
     // modul — yang sudah ada maupun yang belum ditulis.
-    Promise.resolve(renderer(body, { ...moduleCtx, layarAwal: layarSimpanan, konteksAwal: konteksSimpanan, aksiAwal }))
+    Promise.resolve(renderer(body, { ...moduleCtx, layarAwal: layarSimpanan, konteksAwal: konteksSimpanan }))
       .catch((e) => {
         console.error(`Modul "${code}" gagal digambar:`, e);
         body.innerHTML =

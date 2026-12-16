@@ -294,7 +294,14 @@ if (mig) {
 // ---------------------------------------------------------------
 // 3. Layar staff: tombolnya ada, sebabnya dikatakan, dan NBM disebut aman.
 // ---------------------------------------------------------------
-const hal = baca('js/modules/attendance/attendance.page.js');
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const hal = baca('js/modules/attendance/kartu-presensi.js');
 if (hal) {
   const kode = tanpaKomentar(hal);
   if (!/btn-istirahat-mulai/.test(kode) || !/btn-istirahat-selesai/.test(kode)) {

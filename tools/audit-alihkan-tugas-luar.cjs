@@ -183,7 +183,14 @@ if (!F.isi) {
 // ---------------------------------------------------------------
 // 5. Jalur clock out di layar.
 // ---------------------------------------------------------------
-const relPage = 'js/modules/attendance/attendance.page.js';
+// SASARANNYA PINDAH: seluruh alur absensi (kamera, wajah, geofence, OTP
+// tugas luar, cuti) dipindah dari attendance.page.js ke kartu-presensi.js
+// saat kartu Presensi di Beranda berhenti sekadar meringkas dan mulai
+// menjalankan aksinya sendiri. attendance.page.js kini hanya layar riwayat
+// & pengingat. Audit yang tertinggal di berkas lama tidak gagal — ia hanya
+// berhenti menguji apa pun, dan itu persis cara sabotase-0132 jadi basi
+// tanpa ketahuan berbulan-bulan.
+const relPage = 'js/modules/attendance/kartu-presensi.js';
 const isiPage = baca(relPage);
 if (isiPage) {
   const page = bersih(isiPage, relPage, 'gerbangAtauTugasLuar');
