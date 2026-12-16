@@ -271,10 +271,27 @@ if (isiStaff) {
         'membuka modul presensi untuk aksinya, satu ketukan akan terasa seperti dua lagi.'
     );
   }
-  if (/openModule\('attendance'/.test(kode)) {
+  /* Modul presensi boleh dibuka TEPAT SEKALI, dan hanya oleh tombol riwayat.
+
+     Versi pertama pemeriksaan ini melarang `openModule('attendance')` sama
+     sekali — terlalu luas, dan ia langsung menyalahkan tombol riwayat yang
+     justru wajib ada. Yang sebenarnya dijaga bukan "jangan pernah membuka
+     modulnya", melainkan "jangan membukanya untuk melakukan ABSEN": itulah
+     yang dulu membuat satu ketukan terasa seperti dua.
+
+     Jadi yang dihitung kemunculannya. Satu = tombol riwayat. Lebih dari satu
+     berarti ada tombol lain yang berpindah halaman dulu sebelum bertindak. */
+  const bukaPresensi = (kode.match(/openModule\('attendance'/g) || []).length;
+  if (bukaPresensi > 1) {
     salah(
-      `${relStaff}: Beranda membuka modul presensi lewat \`openModule('attendance', …)\`. Aksinya harus terjadi di ` +
-        'tempat; modul presensi sekarang hanya layar riwayat & pengingat.'
+      `${relStaff}: modul presensi dibuka dari ${bukaPresensi} tempat di Beranda. Hanya tombol riwayat yang boleh; ` +
+        'tombol absen harus bertindak di tempat, bukan berpindah halaman dulu.'
+    );
+  }
+  if (/openModule\('attendance', context, modules, moduleCtx, \{/.test(kode)) {
+    salah(
+      `${relStaff}: modul presensi dibuka dengan opsi tambahan (mis. \`aksiAwal\`). Itu pola lama — aksi dititipkan ke ` +
+        'layar lain untuk dijalankan di sana, yang di rekaman layar terlihat persis seperti dua kali ketukan.'
     );
   }
 
@@ -285,6 +302,38 @@ if (isiStaff) {
     salah(
       `${relStaff}: kegagalan kartu Presensi tidak ditangkap. Beranda akan menampilkan ruang kosong di tempat kartu ` +
         'absensi, yang terbaca sebagai "hari ini tidak perlu absen".'
+    );
+  }
+
+  /* SATU-SATUNYA JALAN KE LAYAR RIWAYAT & PENGINGAT.
+
+     Presensi disaring keluar dari grid modul karena kartunya sudah ada di
+     atas. Tanpa tombol ini, layar riwayat jadi modul MATI: ia tergambar
+     dengan benar, tidak melempar galat apa pun, dan tidak bisa dibuka siapa
+     pun. Tidak ada tes yang merah, tidak ada baris di konsol — satu-satunya
+     cara mengetahuinya adalah ada yang mencarinya lalu tidak menemukannya.
+
+     Ini sudah pernah terjadi: tombolnya ikut terhapus saat kartu ringkasan
+     diganti komponen penuh, dan audit ini kehilangan pemeriksaannya pada
+     penulisan ulang yang sama — jadi dua jaring pengamannya bolong bersamaan.
+     Pemeriksaan ini yang menggantikannya. */
+  if (!/id="att-riwayat"/.test(kode)) {
+    salah(
+      `${relStaff}: tombol "Riwayat presensi & pengingat" hilang dari Beranda. Modul Presensi disaring keluar dari grid ` +
+        '(lihat `gridModules`), jadi tanpa tombol ini layar riwayat & pengingat tidak bisa dibuka dari mana pun.'
+    );
+  }
+  if (!/att-riwayat'\)\s*\n?\s*\?\.addEventListener\('click', \(\) => openModule\('attendance'/.test(kode)) {
+    salah(`${relStaff}: tombol "Riwayat presensi & pengingat" ada tetapi tidak dipasangi penangan klik — tombol mati.`);
+  }
+
+  /* Dan tombolnya harus DI LUAR `#att-kartu`: isi elemen itu digambar ulang
+     sepenuhnya oleh `renderKartuPresensi` setiap selesai satu aksi, jadi apa
+     pun di dalamnya hilang pada clock in pertama. */
+  if (/<section id="att-kartu"[^>]*>[\s\S]{0,400}id="att-riwayat"/.test(kode)) {
+    salah(
+      `${relStaff}: tombol riwayat berada DI DALAM \`#att-kartu\`. Isi elemen itu digambar ulang setiap selesai satu ` +
+        'aksi presensi, jadi tombolnya akan lenyap setelah clock in pertama.'
     );
   }
 

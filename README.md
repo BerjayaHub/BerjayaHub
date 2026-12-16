@@ -13670,3 +13670,31 @@ Dua di antaranya berubah artinya, bukan cuma alamatnya:
   jadi tidak ada yang bisa menyimpang. Gantinya layar riwayat yang masuk daftar.
 - `audit-outlet-scope.cjs` memindahkan pengecualian "presensi memang lintas BU"
   ke berkas barunya, dengan alasannya ditulis ulang.
+
+### Modul mati: tombol riwayat yang ikut terhapus
+
+Saat kartu ringkasan Presensi diganti komponen penuh (`kartu-presensi.js`),
+tombol "Riwayat presensi & pengingat" ikut terbuang bersama markup lama. Modul
+Presensi sendiri **disaring keluar dari grid modul** karena kartunya sudah ada
+di atas — jadi hasilnya layar riwayat & pengingat tidak bisa dibuka dari mana
+pun sama sekali.
+
+Bentuk kegagalannya layak dicatat: tidak ada galat, tidak ada tes yang merah,
+tidak ada baris di konsol. Layarnya tetap tergambar dengan benar — hanya tidak
+ada lagi pintunya. Satu-satunya cara mengetahuinya adalah ada orang yang
+mencarinya lalu tidak menemukannya, dan itulah yang terjadi.
+
+Yang membuatnya lolos: audit ini **dulu** menjaga tombol itu, dan pemeriksaannya
+hilang pada penulisan ulang yang sama dengan yang menghapus tombolnya. Dua
+jaring pengaman bolong bersamaan, oleh satu suntingan.
+
+Sekarang dijaga tiga hal:
+
+- tombolnya ada dan dipasangi penangan klik;
+- tombolnya berada **di luar** `#att-kartu` — isi elemen itu digambar ulang
+  sepenuhnya setiap selesai satu aksi, jadi apa pun di dalamnya lenyap pada
+  clock in pertama;
+- modul presensi dibuka **tepat sekali** dari Beranda. Larangan pertama yang
+  ditulis — "jangan pernah `openModule('attendance')`" — terlalu luas dan
+  langsung menyalahkan tombol yang justru wajib ada. Yang sebenarnya dijaga
+  bukan membuka modulnya, melainkan membukanya **untuk melakukan absen**.

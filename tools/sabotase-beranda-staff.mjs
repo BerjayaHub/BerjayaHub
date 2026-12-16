@@ -215,6 +215,38 @@ sabotase(
 );
 
 sabotase(
+  'tombol riwayat dihapus — layar riwayat & pengingat jadi modul mati yang tidak bisa dibuka dari mana pun',
+  STAFF,
+  '          ? `<button type="button" class="att-riwayat-btn" id="att-riwayat">',
+  '          ? `<button type="button" class="att-riwayat-btn" id="att-riwayat-nonaktif">',
+  AUDIT
+);
+
+sabotase(
+  'tombol riwayat kehilangan penangan kliknya — tombol yang terlihat ada tapi tidak menjawab',
+  STAFF,
+  "      .getElementById('att-riwayat')\n      ?.addEventListener('click', () => openModule('attendance', context, modules, moduleCtx));",
+  "      .getElementById('att-riwayat');",
+  AUDIT
+);
+
+sabotase(
+  'tombol riwayat dipindah ke dalam #att-kartu — lenyap setelah clock in pertama, saat kartunya digambar ulang',
+  STAFF,
+  '        hasAttendance ? \'<section id="att-kartu" aria-label="Presensi hari ini"></section>\' : \'\'\n      }\n      ${',
+  '        hasAttendance ? \'<section id="att-kartu" aria-label="Presensi hari ini"><button id="att-riwayat"></button></section>\' : \'\'\n      }\n      ${',
+  AUDIT
+);
+
+sabotase(
+  'aksi absen dititipkan lagi ke modul lewat opsi — satu ketukan terasa seperti dua lagi',
+  STAFF,
+  "openModule('attendance', context, modules, moduleCtx)",
+  "openModule('attendance', context, modules, moduleCtx, { aksiAwal: 'masuk' })",
+  AUDIT
+);
+
+sabotase(
   'blok sapaan besar kembali di Beranda — nama muncul dua kali, kartu absensi terdorong ke bawah lipatan layar',
   STAFF,
   '    <div class="home-hero">',

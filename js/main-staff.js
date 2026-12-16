@@ -566,6 +566,26 @@ async function renderHome(context, modules, moduleCtx) {
            tempat, tanpa berpindah halaman. */
         hasAttendance ? '<section id="att-kartu" aria-label="Presensi hari ini"></section>' : ''
       }
+      ${
+        /* SATU-SATUNYA JALAN KE LAYAR RIWAYAT & PENGINGAT.
+           Presensi sengaja disaring keluar dari grid modul (lihat
+           `gridModules`), karena kartunya sudah ada di atas. Tanpa tombol ini,
+           layar riwayat jadi modul mati: tergambar dengan benar, tidak melempar
+           galat apa pun, dan tidak bisa dibuka siapa pun.
+
+           Itu benar-benar terjadi — tombolnya ikut terhapus saat kartu ringkasan
+           diganti komponen penuh, dan tidak ada yang menangkapnya sampai
+           dilaporkan dari lapangan.
+
+           Diletakkan DI LUAR `#att-kartu`: isi elemen itu digambar ulang
+           sepenuhnya oleh `renderKartuPresensi` setiap selesai satu aksi, jadi
+           apa pun yang ditaruh di dalamnya akan hilang pada clock in pertama. */
+        hasAttendance
+          ? `<button type="button" class="att-riwayat-btn" id="att-riwayat">
+               📜 Riwayat presensi &amp; pengingat
+             </button>`
+          : ''
+      }
     </div>
     ${
       berkelompok
@@ -621,6 +641,10 @@ async function renderHome(context, modules, moduleCtx) {
      hanyalah kotak kosong di tempat kartu absensi seharusnya — dan orang yang
      melihatnya akan menyimpulkan bahwa hari ini ia tidak perlu absen. */
   if (hasAttendance) {
+    document
+      .getElementById('att-riwayat')
+      ?.addEventListener('click', () => openModule('attendance', context, modules, moduleCtx));
+
     const hostKartu = document.getElementById('att-kartu');
     if (hostKartu) {
       renderKartuPresensi(hostKartu, moduleCtx).catch((e) => {
