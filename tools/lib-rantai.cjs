@@ -19,6 +19,24 @@
  * Yang benar: telusuri karakter demi karakter, hitung kedalaman kurung, dan
  * berhenti di `;` pertama pada kedalaman 0. Itu definisi akhir pernyataan yang
  * sesungguhnya, bukan tebakan berdasarkan bentuk indentasi.
+ *
+ * ============ DAN BERHENTI DI `.from(` BERIKUTNYA ============
+ *
+ * `;` saja ternyata belum cukup. Dua query di dalam SATU `Promise.all([...])`
+ * tidak dipisahkan titik koma:
+ *
+ *     Promise.all([
+ *       supabase.from('outlets').select('id, name'),
+ *       supabase.from('sales_channels').select('id, nama')
+ *     ]);
+ *
+ * Rantai pertama lalu menelan rantai kedua, dan `nama` — kolom milik
+ * `sales_channels` — diperiksa terhadap skema `outlets`. Hasilnya tuduhan
+ * palsu, yang masih bisa dilihat orang.
+ *
+ * Yang lebih berbahaya kebalikannya: kolom yang BENAR-BENAR salah pada tabel
+ * kedua akan lolos kalau kebetulan ada di skema tabel pertama. Audit yang
+ * memeriksa kolom terhadap tabel yang salah tidak memeriksa apa pun.
  */
 
 /**
@@ -42,6 +60,10 @@ function rantaiFrom(isi) {
         // ini (mis. rantai berada di dalam sebuah if tanpa titik koma sesudahnya).
         if (dalam < 0) break;
       } else if (c === ';' && dalam === 0) break;
+      // Rantai berikutnya dimulai: yang ini sudah selesai, berapa pun
+      // kedalaman kurungnya. Diperiksa dengan `startsWith` dan bukan regex
+      // supaya tidak ada penelusuran ulang di dalam loop per karakter.
+      else if (c === '.' && isi.startsWith('.from(', i)) break;
     }
     hasil.push({ tabel: m[1], badan: isi.slice(mulai, i), index: m.index });
   }

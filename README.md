@@ -13195,3 +13195,72 @@ pada pembukaan berikutnya.
 
 - [x] **Percobaan ulang jaringan di POS** — "Failed to fetch" saat PWA dingin tidak lagi jadi peringatan
 - [x] **Service worker jaringan-dulu** — didaftarkan tanpa risiko mengunci HP di versi lama
+
+---
+
+## Laporan Penjualan per Menu (HPP & Margin)
+
+Admin Portal → Laporan → **Penjualan per Menu (HPP & Margin)**, dengan filter
+outlet dan rentang tanggal seperti laporan lain. Satu baris per
+**(outlet, menu, kanal)**:
+
+```
+Menu                     Kanal      Terjual  Harga rata²  Omzet kotor  Komisi      Omzet bersih  HPP         Margin     Margin %
+Ayam Kecombrang …        GoFood     18       Rp43.000     Rp774.000    (Rp154.800) Rp619.200     (Rp264.600) Rp354.600  45,8%
+Ayam Kecombrang …        Langsung   5        Rp38.000     Rp190.000    (Rp0)       Rp190.000     (Rp73.500)  Rp116.500  61,3%
+```
+
+Dua baris itulah alasan laporan ini ada: menu yang sama, harga GoFood lebih
+tinggi, **margin justru lebih kecil**. Satu kolom omzet saja tidak akan pernah
+memperlihatkannya.
+
+### Keputusan yang menentukan angkanya
+
+**Omzet & komisi dibaca, bukan dihitung ulang.** Aturan `0099`/`0101`: harga
+disalin ke barisnya saat dicatat. Menghitung ulang dari daftar harga akan
+membuat rekap bulan lalu berubah hanya karena hari ini ada yang memperbarui
+harga.
+
+**HPP memang dihitung** — biaya bahan tidak pernah disalin ke baris penjualan.
+Konsekuensinya ditulis di catatan laporan: margin periode lampau ikut bergeser
+kalau harga bahannya berubah. Laporan yang tidak mengatakan ini terlihat lebih
+pasti daripada yang sebenarnya.
+
+**Dikelompokkan per kanal, bukan per menu saja.** Satu menu yang terjual lewat
+dua kanal punya harga dan komisi berbeda; menggabungkannya menghasilkan "harga
+rata-rata" yang tidak pernah ada di menu mana pun, dan menyembunyikan kanal
+yang merugi.
+
+**Margin % dibagi omzet KOTOR.** Dengan pembagi omzet bersih, kanal berkomisi
+besar justru terlihat bermargin paling tinggi — karena pembaginya ikut
+mengecil, dan dua kanal jadi tidak bisa dibandingkan. Dengan kotor, angkanya
+menjawab pertanyaan yang sebenarnya: dari setiap Rp100 yang dibayar pembeli,
+berapa yang tersisa.
+
+**HPP yang tidak diketahui tidak pernah jadi nol.** Nol berarti "bahannya
+gratis", dan margin yang lahir dari situ adalah yang paling sehat di seluruh
+laporan: menu yang resepnya belum dibuat akan muncul sebagai menu paling
+menguntungkan. Barisnya dikosongkan dan namanya disebut di catatan.
+
+**Total margin mencakup baris yang bisa dihitung, dan menyebutkan cakupannya.**
+Versi pertama mengosongkan total begitu satu baris kehilangan HPP — jujur, dan
+tidak berguna: dalam praktik hampir selalu ada satu, jadi kolomnya akan selalu
+kosong, dan kolom yang selalu kosong berhenti dibaca. Yang menjadikannya angka
+alih-alih kebohongan: *"Margin TOTAL mencakup 4 dari 5 baris"*.
+
+### Titik buta yang ikut ketemu
+
+`audit-kolom-tabel.cjs` menuduh kode ini memakai kolom `nama` pada tabel
+`outlets`. Tuduhannya salah — tapi sebabnya nyata: pemotong rantai
+`supabase.from(…)` berhenti di `;` pada kedalaman 0, dan **dua query di dalam
+satu `Promise.all([...])` tidak dipisahkan titik koma**. Rantai pertama
+menelan yang kedua.
+
+Tuduhan palsu masih bisa dilihat orang. Yang berbahaya kebalikannya: kolom
+yang benar-benar salah pada tabel kedua akan **lolos** kalau kebetulan ada di
+skema tabel pertama — audit yang memeriksa kolom terhadap tabel yang salah
+tidak memeriksa apa pun. Pemotongnya sekarang juga berhenti di `.from(`
+berikutnya.
+
+- [x] **Laporan Penjualan per Menu** — HPP, komisi, dan margin per kanal, dengan catatan metodologinya
+- [x] **`lib-rantai` berhenti di `.from(` berikutnya** — dua query dalam satu `Promise.all` tidak lagi tertukar tabelnya

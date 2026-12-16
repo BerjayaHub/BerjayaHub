@@ -16,6 +16,7 @@ import { nilaiStok, barisCogs, ringkasCogs } from './cogs.js';
 import { barisLabaRugi, ringkasLabaRugi, persen, rekapPerBahan, pesanLabaRugi } from './laba-rugi-outlet.js';
 import { selainBahan } from '../cash/jenis-pengeluaran.js';
 import { susunMutasiKas } from './mutasi-kas.js';
+import { ringkasPenjualanMenu, catatanPenjualanMenu } from './penjualan-menu.js';
 
 // =========================================================
 // KATALOG LAPORAN
@@ -59,6 +60,15 @@ export const REPORTS = [
       'dari Central Kitchen. Stok awal & akhir = nilai SALDO STOK pada tanggalnya (seluruh bahan × HPP, hasil ' +
       'opname sudah termasuk). Berbeda dari Laba Kotor, yang menghitung HPP dari resep.',
     build: buildCogs
+  },
+  {
+    key: 'penjualan_menu',
+    label: 'Penjualan per Menu (HPP & Margin)',
+    group: 'Keuangan',
+    description:
+      'Satu baris per menu & kanal: jumlah terjual, harga rata-rata, omzet kotor, komisi platform, omzet bersih, ' +
+      'HPP dari resep, dan margin. Diurut dari yang omzetnya terbesar. Pilih satu outlet untuk melihat satu dapur saja.',
+    build: buildPenjualanMenu
   },
   {
     key: 'payroll_nbm',
@@ -528,6 +538,101 @@ async function buildCogs({ businessUnitId, outletId, from, to }) {
 // ---------------------------------------------------------
 // 1. Laba Rugi
 // ---------------------------------------------------------
+
+/**
+ * Penjualan per menu & kanal, dengan HPP dan margin.
+ *
+ * Kolomnya sengaja memuat kotor DAN bersih. Satu angka omzet saja memaksa
+ * memilih antara "yang dibayar pembeli" dan "yang masuk rekening" — dan
+ * pilihan mana pun akan salah untuk separuh pembacanya. Keduanya ditampilkan,
+ * beserta komisi yang menjelaskan selisihnya.
+ */
+async function buildPenjualanMenu({ businessUnitId, outletId, from, to }) {
+  let q = supabase
+    .from('sales')
+    .select('outlet_id, product_id, channel_id, qty, revenue, komisi_amount, revenue_bersih')
+    .eq('business_unit_id', businessUnitId)
+    .gte('sale_date', from)
+    .lte('sale_date', to);
+  if (outletId) q = q.eq('outlet_id', outletId);
+
+  const [sales, products, recipes, outlets, kanal] = await Promise.all([
+    // `ambilSemua`, bukan `.limit()`: satu BU yang ramai bisa melewati 1.000
+    // baris dalam sebulan, dan laporan yang terpotong diam-diam lebih buruk
+    // daripada laporan yang lambat — tidak ada apa pun di layar yang
+    // mengatakan bahwa sebagiannya hilang.
+    ambilSemua((dari, sampai) => q.range(dari, sampai)),
+    listProducts(businessUnitId).catch(() => []),
+    listRecipesFull(businessUnitId).catch(() => []),
+    supabase.from('outlets').select('id, name').eq('business_unit_id', businessUnitId),
+    // Kanal baru ada sejak 0204. BU yang belum menjalankannya tetap mendapat
+    // laporannya — kolom kanalnya saja yang berbunyi "Tanpa kanal".
+    supabase.from('sales_channels').select('id, nama').eq('business_unit_id', businessUnitId)
+  ]);
+
+  const hasil = ringkasPenjualanMenu({
+    sales,
+    namaProduk: new Map(products.map((p) => [p.id, p.name])),
+    namaOutlet: new Map((outlets.data ?? []).map((o) => [o.id, o.name])),
+    namaKanal: new Map((kanal.data ?? []).map((k) => [k.id, k.nama])),
+    hpp: computeCosts(products, recipes)
+  });
+
+  const kosong = (v, f) => (v === null || v === undefined ? '—' : f(v));
+
+  const rows = hasil.baris.map((b) => [
+    b.outlet,
+    b.menu,
+    b.kanal,
+    formatNum(b.qty),
+    rp(b.hargaRata),
+    rp(b.kotor),
+    rpMinus(b.komisi),
+    rp(b.bersih),
+    rpMinus(b.hpp),
+    kosong(b.margin, rp),
+    kosong(b.marginPersen, (v) => `${formatNum(Math.round(v * 10) / 10)}%`)
+  ]);
+
+  const t = hasil.total;
+  rows.push([
+    'TOTAL',
+    '',
+    '',
+    formatNum(t.qty),
+    '',
+    rp(t.kotor),
+    rpMinus(t.komisi),
+    rp(t.bersih),
+    rpMinus(t.hpp),
+    kosong(t.margin, rp),
+    kosong(t.marginPersen, (v) => `${formatNum(Math.round(v * 10) / 10)}%`)
+  ]);
+
+  return {
+    columns: [
+      { header: 'Outlet', width: 1.3 },
+      { header: 'Menu', width: 2.2 },
+      { header: 'Kanal', width: 1 },
+      { header: 'Terjual', width: 0.8, numeric: true },
+      { header: 'Harga rata-rata', width: 1.1, numeric: true },
+      { header: 'Omzet kotor', width: 1.2, numeric: true },
+      { header: 'Komisi', width: 1, numeric: true },
+      { header: 'Omzet bersih', width: 1.2, numeric: true },
+      { header: 'HPP', width: 1, numeric: true },
+      { header: 'Margin', width: 1.1, numeric: true },
+      { header: 'Margin %', width: 0.8, numeric: true }
+    ],
+    rows,
+    bold: [rows.length - 1],
+    note: catatanPenjualanMenu({
+      tanpaHpp: hasil.tanpaHpp,
+      adaTanpaKanal: hasil.baris.some((b) => b.kanal === 'Tanpa kanal'),
+      barisDilewati: t.barisDilewati,
+      barisTotal: t.barisTotal
+    })
+  };
+}
 
 async function buildProfitLoss({ businessUnitId, outletId, from, to }) {
   let salesQ = supabase
