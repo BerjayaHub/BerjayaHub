@@ -381,7 +381,14 @@ async function tampilkanBerkas(panel, tugasId, r2Key, jenis, nama) {
           : `<img src="${escapeHtml(url)}" alt="${escapeHtml(nama)}" style="max-width:100%;max-height:60vh" />`
       }
       <p style="margin:6px 0 0;font-size:0.78rem">
-        <a id="kta-unduh" href="${escapeHtml(url)}" download="${escapeHtml(nama)}">Unduh berkas ini</a>
+        <!-- TOMBOL, bukan <a href> bertanda tangan.
+             Tautannya berlaku 1 jam, dan panel ini sering dibiarkan terbuka
+             sambil admin menonton videonya sampai habis lalu mengerjakan hal
+             lain. Href yang dibekukan saat panel dibuka bisa sudah mati pada
+             saat diketuk — yang muncul layar hitam berisi JSON 403, bukan
+             pesan apa pun yang bisa dibaca. Tautannya dibuat ulang saat
+             diketuk (lihat penanganya di bawah). -->
+        <button type="button" class="tombol-tautan" id="kta-unduh">Unduh berkas ini</button>
         <span style="color:var(--color-text-muted)"> · tautannya berlaku 1 jam</span>
       </p>
     </div>`;
@@ -392,10 +399,33 @@ async function tampilkanBerkas(panel, tugasId, r2Key, jenis, nama) {
   // Penanda "sudah diunduh" diisi saat tautannya DIKLIK, bukan saat admin
   // menandai sendiri: penanda manual adalah pekerjaan tambahan yang paling
   // mudah dilupakan, dan penanda yang tidak pernah terisi sama saja tidak ada.
-  panel.querySelector('#kta-unduh').addEventListener('click', () => {
-    tandaiDiunduh(tugasId).catch(() => {
-      /* penanda keterangan — kegagalannya tidak boleh menghalangi unduhan */
-    });
+  panel.querySelector('#kta-unduh').addEventListener('click', async (e) => {
+    const tombol = e.currentTarget;
+    tombol.disabled = true;
+    try {
+      // Tautan BARU, dihitung umurnya dari ketukan ini — bukan dari saat
+      // panelnya dibuka.
+      const segar = await urlTonton({ tugasId, r2Key }).catch(() => null);
+      const tautan = segar?.url;
+      if (!tautan) {
+        toast('Tautan unduhannya tidak bisa diperbarui. Tutup panel lalu buka lagi.', 'error');
+        return;
+      }
+      tandaiDiunduh(tugasId).catch(() => {
+        /* penanda keterangan — kegagalannya tidak boleh menghalangi unduhan */
+      });
+      // `<a download>` dibuat sesaat lalu dibuang: atribut `download` itu yang
+      // membuat berkasnya tersimpan alih-alih dibuka di tab baru, dan ia hanya
+      // ada pada elemen <a>.
+      const a = document.createElement('a');
+      a.href = tautan;
+      a.download = nama || '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      tombol.disabled = false;
+    }
   });
 }
 

@@ -1,5 +1,7 @@
 import { supabase } from '../../config/supabase-client.js';
 import { compressImage } from '../../core/image-compress.js';
+import { barisDpDiterima } from './bukti-transfer.js';
+import { formatRupiah } from '../../core/format.js';
 
 export const RES_STATUS = {
   pending: 'Menunggu',
@@ -596,6 +598,18 @@ export function buildConfirmMessage(r) {
     r.reservation_areas?.name ? `Area          : ${r.reservation_areas.name}` : '',
     r.notes ? `Catatan       : ${r.notes}` : '',
     '',
+    /* DP DISEBUT DI SINI, tepat sebelum imbauan datang tepat waktu.
+
+       Posisinya disengaja: ini kabar baik yang menutup keraguan terbesar tamu
+       setelah transfer ("uangnya masuk tidak ya?"), jadi ia dibaca sebelum
+       instruksi, bukan terselip di antara dua puluh baris syarat & ketentuan
+       di bawah.
+
+       Syaratnya dua — nominal tercatat DAN buktinya terlampir. Alasannya di
+       `bukti-transfer.js`: mengaku menerima uang atas dasar angka yang
+       diketik tanpa berkas pendukung tidak bisa ditarik kembali setelah
+       pesannya terkirim. */
+    barisDpDiterima(r, formatRupiah),
     'Mohon datang tepat waktu. Kursi kami tahan 15 menit dari jam reservasi.',
     // S&K ditaruh SETELAH detail reservasi, bukan sebelumnya.
     //

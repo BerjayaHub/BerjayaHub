@@ -422,8 +422,8 @@ sabotase(
 sabotase(
   '`tandaiDiunduh` dicabut dari ketukan unduh — kolom "sudah diunduh" selamanya kosong',
   ADM,
-  "  panel.querySelector('#kta-unduh').addEventListener('click', () => {\n    tandaiDiunduh(tugasId)",
-  "  panel.querySelector('#kta-unduh').addEventListener('click', () => {\n    Promise.resolve(tugasId)",
+  '      tandaiDiunduh(tugasId).catch(() => {',
+  '      Promise.resolve(tugasId).catch(() => {',
   AUDIT
 );
 

@@ -528,7 +528,12 @@ if (adm) {
   // Penanda "sudah diunduh" harus terisi dari ketukan unduhnya, bukan dari
   // tombol terpisah: penanda manual adalah pekerjaan tambahan yang paling mudah
   // dilupakan, dan penanda yang tidak pernah terisi sama saja tidak ada.
-  if (!/#kta-unduh[\s\S]{0,400}tandaiDiunduh\(tugasId\)/.test(kode)) {
+  // Jendelanya diperlebar dari 400 ke 1200: penangan unduh kini juga membuat
+  // ulang tautan bertanda tangan sebelum mengunduh (tautan yang dibekukan saat
+  // panel dibuka bisa sudah mati saat diketuk), jadi jaraknya ke
+  // `tandaiDiunduh` bertambah. Yang dijaga tetap sama — keduanya terikat pada
+  // ketukan yang sama.
+  if (!/#kta-unduh[\s\S]{0,1200}tandaiDiunduh\(tugasId\)/.test(kode)) {
     salah('konten.admin.page.js: `tandaiDiunduh` tidak lagi terikat ke ketukan tautan unduh — kolom "sudah diunduh" akan selalu kosong.');
   }
 

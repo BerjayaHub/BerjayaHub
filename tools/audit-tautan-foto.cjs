@@ -77,8 +77,17 @@ for (const abs of sapuBerkas(path.join(AKAR, 'js'))) {
         'gambarnya tetap terlihat dari cache, tapi tautannya sudah mati, dan yang menekannya mendapat layar hitam.'
     );
   }
-  // `<a href="${url}">` yang membungkus gambar bertanda tangan.
-  if (/<a href="\$\{(?:escapeHtml|esc)\(url\)\}"/.test(kode)) {
+  /* `<a href="${url}">` yang membungkus gambar bertanda tangan.
+
+     `[^>]*` sebelum `href` itu penting, dan ditambahkan setelah sebuah
+     sabotase lolos dari versi sebelumnya. Pola lamanya mensyaratkan `href`
+     berada TEPAT setelah `<a ` — jadi `<a class="..." target="_blank"
+     href="${esc(url)}">` tidak cocok dengan apa pun, dan auditnya hijau untuk
+     tautan yang justru sedang dibekukan.
+
+     Urutan atribut tidak pernah jadi bagian dari aturannya; ia hanya
+     kebetulan ada di contoh pertama yang ditulis. */
+  if (/<a [^>]*href="\$\{(?:escapeHtml|esc)\(url\)\}"/.test(kode) || /<a href="\$\{(?:escapeHtml|esc)\(url\)\}"/.test(kode)) {
     salah(
       `${rel}: membekukan tautan bertanda tangan di dalam \`<a href>\`. Ia menua selama dialognya terbuka, dan ` +
         'ketukan sepuluh menit kemudian membuka tautan yang sudah kedaluwarsa.'

@@ -13698,3 +13698,84 @@ Sekarang dijaga tiga hal:
   ditulis — "jangan pernah `openModule('attendance')`" — terlalu luas dan
   langsung menyalahkan tombol yang justru wajib ada. Yang sebenarnya dijaga
   bukan membuka modulnya, melainkan membukanya **untuk melakukan absen**.
+
+---
+
+## DP di pesan konfirmasi, dan bukti transfer yang bisa dilihat
+
+### "DP SUDAH DITERIMA" adalah pengakuan menerima uang
+
+Pesan konfirmasi WhatsApp kini menyebut DP yang sudah masuk, tepat sebelum
+imbauan datang tepat waktu:
+
+```
+*DP SUDAH DITERIMA* ✅ Rp500.000
+Mohon datang tepat waktu. Kursi kami tahan 15 menit dari jam reservasi.
+```
+
+Posisinya disengaja. Ini kabar yang menutup keraguan terbesar tamu setelah
+transfer ("uangnya masuk tidak ya?"), jadi ia dibaca sebelum instruksi — bukan
+terselip di bawah dua puluh baris syarat & ketentuan, tempat ia praktis tidak
+akan terbaca.
+
+Syaratnya **dua**, dan itu intinya: nominal tercatat **dan** buktinya
+terlampir. Nominal tanpa lampiran berarti ada yang mengetik angka tanpa berkas
+pendukung — mengirim "DP Anda sudah kami terima" atas dasar itu adalah
+pengakuan menerima uang yang belum tentu benar, dan pesan WhatsApp yang sudah
+terkirim tidak bisa ditarik kembali.
+
+### Bukti transfer: ada, tapi tersembunyi di form penyuntingan
+
+Jawaban atas "apa benar tidak ada cara melihatnya di Admin Portal": hampir.
+Buktinya **bisa** dilihat — tetapi hanya dari dalam form **Koreksi**, form yang
+gunanya mengubah tanggal, jam, dan jumlah tamu. Di daftar reservasi, 📎 hanya
+emoji mati.
+
+Memaksa orang masuk ke layar penyuntingan hanya untuk MELIHAT sesuatu adalah
+cara menghasilkan perubahan yang tidak disengaja pada reservasi yang sudah
+benar. Sekarang 📎 itu tombol, dan membuka dialog baca-saja.
+
+### Tiga hal yang ikut ketemu saat mengerjakannya
+
+**Bukti PDF tampil sebagai gambar rusak.** Jalur tamu di website
+(`attach-payment-proof`) menerima JPG, PNG, WEBP, **dan PDF** — dan memang
+harus, karena sebagian m-banking hanya bisa membagikan bukti sebagai PDF.
+Pelihat di Staff App selalu memakai `<img>`. PDF di dalam `<img>` tidak
+melempar galat; yang muncul kotak rusak, dan admin menagih ulang bukti yang
+sebenarnya sudah ada dan sah.
+
+**Dua dialog yang ditulis terpisah sudah menyimpang.** Staff App punya pelihat,
+Admin Portal tidak. Sekarang keduanya memanggil `tampilkanBukti` yang sama, dan
+auditnya melarang `<img src="${url}">` tulisan tangan di kedua berkas — karena
+memeriksa "apakah pemanggil bersamanya dipakai" saja tidak cukup: sabotase
+membuktikan jalur kedua bisa diselipkan di sebelahnya tanpa terdeteksi.
+
+**`audit-tautan-foto.cjs` menangkap versi pertama kode ini**, dan benar: URL
+bukti adalah tautan bertanda tangan berumur 10 menit, dan saya membekukannya di
+`<a href>`. Dialog ini sering dibiarkan terbuka sambil orangnya menelepon tamu
+atau membuka m-banking untuk mencocokkan nominal — tautan yang menua selama itu
+membuka layar hitam berisi JSON 403, dan hanya untuk sebagian orang, tergantung
+berapa lama. Sekarang tautannya dibuat ulang saat diketuk.
+
+### Lubang di audit yang baru ketahuan karena disabotase
+
+Sabotase "ganti tombol jadi `<a href>`" **lolos** dari `audit-tautan-foto.cjs`.
+Polanya mensyaratkan `href` berada tepat setelah `<a `, sehingga
+`<a class="…" target="_blank" href="${esc(url)}">` tidak cocok dengan apa pun —
+auditnya hijau untuk tautan yang justru sedang dibekukan. Urutan atribut tidak
+pernah jadi bagian dari aturannya; ia hanya kebetulan ada di contoh pertama
+yang ditulis.
+
+Setelah polanya diperlebar, audit itu langsung menemukan **satu kasus nyata
+yang selama ini lolos**: tombol "Unduh berkas ini" di modul Konten Sosmed,
+dengan tautan berumur 1 jam yang dibekukan saat panelnya dibuka — padahal panel
+itu justru sering ditinggal terbuka sambil videonya ditonton sampai habis.
+Ikut diperbaiki dengan pola yang sama.
+
+### Verifikasinya
+
+- `tools/test-bukti-transfer.mjs` — 27 pemeriksaan, sebagian besar tentang
+  kapan baris DP **tidak** boleh muncul.
+- `tools/audit-bukti-transfer.cjs` — syarat ganda, cabang PDF, satu pemanggil
+  untuk dua layar, dan tautan yang dibuat ulang saat diketuk.
+- `tools/sabotase-bukti-transfer.mjs` — 13 kerusakan, semuanya tertangkap.

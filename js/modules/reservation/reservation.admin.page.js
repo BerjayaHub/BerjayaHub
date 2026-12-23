@@ -1,6 +1,7 @@
 import { listMyOutlets, listOutletsSayaKelola, PESAN_TANPA_OUTLET_KELOLA } from '../../core/my-outlets.js';
 import { renderReservationHotelAdmin } from './reservation.hotel.admin.page.js';
 import { toast, confirmDialog, formDialog, shareDialog } from '../../core/ui.js';
+import { tampilkanBukti } from './bukti-dialog.js';
 import { monthRangeWIB } from '../../core/dates.js';
 import { exportTablePDF } from '../../core/pdf.js';
 import {
@@ -265,6 +266,16 @@ function wireActions(host, rows, reload) {
     })
   );
 
+  host.querySelectorAll('.rv-bukti').forEach((b) =>
+    b.addEventListener(
+      'click',
+      sekaliJalan(async () => {
+        const r = byId(b.dataset.id);
+        await tampilkanBukti(r, r?.deposit_amount ? formatRupiah(Number(r.deposit_amount)) : '');
+      })
+    )
+  );
+
   host.querySelectorAll('.rv-edit').forEach((b) =>
     b.addEventListener('click', sekaliJalan(async () => {
       const r = byId(b.dataset.id);
@@ -449,7 +460,18 @@ async function renderAll(content, ctx) {
                       ${
                         r.deposit_amount
                           ? `<div style="font-size:0.7rem;color:var(--color-text-muted)">DP ${esc(formatRupiah(Number(r.deposit_amount)))}${
-                              r.deposit_proof_path ? ' 📎' : ''
+                              /* 📎 DAPAT DITEKAN, bukan sekadar penanda.
+
+                                 Sebelumnya ia cuma emoji: bukti transfernya ADA di
+                                 sistem, tapi satu-satunya cara melihatnya adalah
+                                 membuka form Koreksi — form yang gunanya mengubah
+                                 tanggal, jam, dan jumlah tamu. Memaksa orang masuk
+                                 ke layar penyuntingan hanya untuk MELIHAT sesuatu
+                                 adalah cara menghasilkan perubahan yang tidak
+                                 disengaja pada reservasi yang sudah benar. */
+                              r.deposit_proof_path
+                                ? ` <button class="rv-bukti" data-id="${r.id}" title="Lihat bukti transfer" style="padding:2px 6px;font-size:0.72rem">📎</button>`
+                                : ''
                             }</div>`
                           : ''
                       }</td>

@@ -18,6 +18,7 @@ import {
   getDepositProofUrl
 } from './reservation.service.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
+import { tampilkanBukti } from './bukti-dialog.js';
 import { formatRupiah } from '../../core/format.js';
 
 /**
@@ -193,13 +194,7 @@ export async function renderReservationPage(container, { businessUnitId }) {
         'click',
         sekaliJalan(async () => {
           const r = rows.find((x) => x.id === b.dataset.id);
-          const url = await getDepositProofUrl(r?.deposit_proof_path).catch(() => null);
-          if (!url) return toast('Bukti transfer tidak bisa dibuka.', 'error');
-          infoDialog({
-            title: `Bukti transfer ${r.code ?? ''}`.trim(),
-            bodyHtml: `<img src="${url}" alt="Bukti transfer" style="width:100%;border-radius:8px" />
-              <p style="font-size:0.78rem;color:var(--color-text-muted);margin:8px 0 0">DP ${esc(formatRupiah(Number(r.deposit_amount ?? 0)))}</p>`
-          });
+          await tampilkanBukti(r, formatRupiah(Number(r?.deposit_amount ?? 0)));
         })
       )
     );
