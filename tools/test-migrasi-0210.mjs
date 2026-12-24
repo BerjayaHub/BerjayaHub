@@ -76,7 +76,7 @@ await db.exec(`
 
 // Migrasi yang diuji dimuat apa adanya; `notify pgrst` dibuang karena PGlite
 // tidak punya PostgREST untuk diberi tahu.
-for (const berkas of ['0210_setelan_cuti_per_bu.sql', '0212_jatah_cuti_jenis_global.sql']) {
+for (const berkas of ['0210_setelan_cuti_per_bu.sql', '0212_jatah_cuti_jenis_global.sql', '0213_samakan_jatah_ke_bu.sql']) {
   await db.exec(
     fs.readFileSync(path.join(AKAR, 'supabase/migrations', berkas), 'utf8').replace(/notify pgrst[^;]*;/g, '')
   );
@@ -288,6 +288,67 @@ benar(
   '§7 penjaga minus berlaku untuk jenis global',
   /tidak cukup/i.test((await galat(`select setujui_cuti($1,'approved')`, [g1])) ?? '')
 );
+
+// ===============================================================
+console.log('§8 Samakan jatah ke setelan BU (0213)');
+// ===============================================================
+await jadi(ADMIN);
+await q(`select atur_setelan_cuti($1,'per_orang',true)`, [BU]);
+await q(`delete from leave_entitlements`);
+await q(`insert into leave_entitlements(user_id,leave_type_id,quota_days) values
+         ($1,$3,7),($2,$3,null),($1,$4,3)`, [STAF, STAF2, TAHUNAN, GLOBAL]);
+
+/* PENOLAKAN DI MODE per_orang adalah pemeriksaan terpenting di sini.
+
+   Di mode itu `quota_days` NULL berarti TANPA BATAS, bukan "ikut BU". Kalau
+   perataan tetap berjalan, SELURUH staff mendapat cuti tanpa batas dalam satu
+   ketukan — tanpa satu pun tanda di layar. */
+const tolak = await galat(`select samakan_jatah_cuti_bu($1)`, [BU]);
+benar('§8 ditolak saat mode masih per_orang', /atur per orang/i.test(tolak ?? ''), tolak ?? '(tidak ada galat)');
+cek(
+  '§8 tidak satu pun angka berubah saat ditolak',
+  num((await satu(`select count(*) as n from leave_entitlements where quota_days is not null`)).n),
+  2
+);
+
+// Mode BU: barulah berjalan.
+await q(`select atur_setelan_cuti($1,'ikut_bu',true)`, [BU]);
+cek('§8 mengosongkan hanya yang berisi angka', num(await satu(`select samakan_jatah_cuti_bu($1) as n`, [BU]).then((r) => r.n)), 2);
+cek(
+  '§8 semua angka khusus hilang',
+  num((await satu(`select count(*) as n from leave_entitlements where quota_days is not null`)).n),
+  0
+);
+
+/* HAKNYA TIDAK DICABUT. Baris `leave_entitlements` memikul dua arti: "boleh
+   mengajukan" dan "jatahnya sekian". Menghapus barisnya akan ikut mencabut
+   haknya — dan pada mode per_orang itu berarti staff kehilangan jenis cutinya
+   sama sekali. */
+cek('§8 barisnya tetap ada (hak tidak dicabut)', num((await satu(`select count(*) as n from leave_entitlements`)).n), 3);
+
+// Dan jatahnya sekarang benar-benar mengikuti BU.
+cek('§8 jatah mengikuti BU sesudahnya', num((await satu(`select jatah_cuti_efektif($1,$2) as v`, [STAF, TAHUNAN])).v), 12);
+
+// Dijalankan lagi saat sudah rata: nol baris, bukan galat.
+cek('§8 dijalankan ulang: tidak ada yang tersentuh', num(await satu(`select samakan_jatah_cuti_bu($1) as n`, [BU]).then((r) => r.n)), 0);
+
+// Staff BU LAIN tidak boleh ikut tersentuh.
+const STAF3 = '55555555-5555-5555-5555-555555555555';
+await q(`insert into user_profiles(id,full_name) values($1,'Orang BU Lain')`, [STAF3]);
+await q(`insert into membership_scopes(user_id,business_unit_id,is_primary) values($1,$2,true)`, [STAF3, BU2]);
+await q(`insert into leave_entitlements(user_id,leave_type_id,quota_days) values($1,$2,9)`, [STAF3, GLOBAL]);
+await q(`update business_units set leave_quota_mode='ikut_bu' where id=$1`, [BU2]);
+cek('§8 staff BU lain tidak ikut disamakan', num(await satu(`select samakan_jatah_cuti_bu($1) as n`, [BU]).then((r) => r.n)), 0);
+cek(
+  '§8 angkanya memang masih utuh',
+  num((await satu(`select quota_days as v from leave_entitlements where user_id=$1`, [STAF3])).v),
+  9
+);
+
+// Wewenang.
+await jadi(STAF);
+benar('§8 bukan admin ditolak', /tidak berwenang/i.test((await galat(`select samakan_jatah_cuti_bu($1)`, [BU])) ?? ''));
+await jadi(ADMIN);
 
 console.log(gagal ? `\n❌ test-migrasi-0210: ${gagal}/${n} GAGAL` : `\n✅ test-migrasi-0210: ${n}/${n} lulus`);
 process.exit(gagal ? 1 : 0);

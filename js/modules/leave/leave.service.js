@@ -212,6 +212,19 @@ export async function setStaffEntitlement(userId, leaveTypeId, quotaDays) {
   if (error) throw error;
 }
 
+/**
+ * Kosongkan angka jatah seluruh staff BU supaya mengikuti setelan BU (0213).
+ *
+ * Mengembalikan jumlah baris yang berubah — dipakai layar untuk melaporkan
+ * hasilnya dengan angka, bukan sekadar "berhasil". "Berhasil" pada tindakan
+ * massal tidak memberi tahu apakah yang tersentuh 3 baris atau 300.
+ */
+export async function samakanJatahKeBu(businessUnitId) {
+  const { data, error } = await supabase.rpc('samakan_jatah_cuti_bu', { p_bu: businessUnitId });
+  if (error) throw error;
+  return Number(data) || 0;
+}
+
 export async function removeStaffEntitlement(userId, leaveTypeId) {
   const { error } = await supabase.from('leave_entitlements').delete().eq('user_id', userId).eq('leave_type_id', leaveTypeId);
   if (error) throw error;

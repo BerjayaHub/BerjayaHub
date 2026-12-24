@@ -20,6 +20,7 @@ const P = (rel) => path.join(AKAR, rel);
 
 const MIG = 'supabase/migrations/0210_setelan_cuti_per_bu.sql';
 const MIG2 = 'supabase/migrations/0212_jatah_cuti_jenis_global.sql';
+const MIG3 = 'supabase/migrations/0213_samakan_jatah_ke_bu.sql';
 const MURNI = 'js/modules/leave/sisa-cuti.js';
 const SVC = 'js/modules/leave/leave.service.js';
 const ADMIN = 'js/modules/leave/leave.admin.page.js';
@@ -28,7 +29,7 @@ const TANDA = 'js/core/tanda-versi.js';
 const JSONV = 'versi.json';
 
 const asli = new Map();
-for (const rel of [MIG, MIG2, MURNI, SVC, ADMIN, VERSI, TANDA, JSONV]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, MIG2, MIG3, MURNI, SVC, ADMIN, VERSI, TANDA, JSONV]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 // ============ JEJAK "SABOTASE SEDANG TERPASANG" ============
 //
@@ -360,12 +361,78 @@ sabotase(
   AUDIT
 );
 
+console.log('\n== SAMAKAN JATAH KE SETELAN BU (0213) ==');
+
+sabotase(
+  'perataan jalan di mode per_orang — SELURUH staff mendapat cuti tanpa batas dalam satu ketukan',
+  MIG3,
+  "  if v_mode <> 'ikut_bu' then",
+  '  if false then',
+  TES_MIG
+);
+
+sabotase(
+  'barisnya dihapus, bukan dikosongkan angkanya — hak mengajukan cuti ikut tercabut',
+  MIG3,
+  '  update leave_entitlements e\n     set quota_days = null',
+  '  delete from leave_entitlements e',
+  AUDIT
+);
+
+sabotase(
+  'sasaran tidak dibatasi BU — staff BU lain ikut kehilangan angka jatahnya',
+  MIG3,
+  '     where b.business_unit_id = p_bu',
+  '     where true',
+  TES_MIG
+);
+
+sabotase(
+  'jenis cuti milik BU lain ikut dikosongkan',
+  MIG3,
+  '       and (t.business_unit_id is null or t.business_unit_id = p_bu)',
+  '       and true',
+  AUDIT
+);
+
+sabotase(
+  'wewenang admin BU tidak diperiksa — admin outlet mana pun bisa meratakan jatah seluruh BU',
+  MIG3,
+  '  if not is_bu_admin(auth.uid(), p_bu) then',
+  '  if false then',
+  TES_MIG
+);
+
+sabotase(
+  'tombol perataan muncul juga di mode per_orang — namanya "ikut BU" tapi akibatnya cuti tanpa batas',
+  ADMIN,
+  '  if (!ikutBu) {',
+  '  if (false) {',
+  AUDIT
+);
+
+sabotase(
+  'perataan dijalankan tanpa penegasan — satu ketukan tak sengaja menghapus puluhan angka',
+  ADMIN,
+  '      if (!ok) return;\n      try {\n        const jumlah = await samakanJatahKeBu(businessUnitId);',
+  '      try {\n        const jumlah = await samakanJatahKeBu(businessUnitId);',
+  AUDIT
+);
+
+sabotase(
+  'kotak jatah diprefill default BU lagi — menekan Simpan diam-diam membatalkan perataan yang baru dijalankan',
+  ADMIN,
+  '              const quotaVal = quota != null ? quota : \'\';',
+  "              const quotaVal = quota != null ? quota : t.deducts_quota ? t.default_quota ?? '' : '';",
+  AUDIT
+);
+
 console.log('\n== TANDA VERSI ==');
 
 sabotase(
   'versi.json meleset dari konstanta — "versi baru tersedia" menyala selamanya sampai diabaikan',
   JSONV,
-  '"versi": "2026.12.24-3"',
+  '"versi": "2026.12.24-4"',
   '"versi": "2026.12.24-9"',
   AUDIT
 );

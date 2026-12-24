@@ -24,7 +24,9 @@ import {
   setStaffEntitlement,
   removeStaffEntitlement,
   revisiCuti,
-  simpanSetelanCuti
+  simpanSetelanCuti,
+  samakanJatahKeBu,
+  getSetelanCuti
 } from './leave.service.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 
@@ -820,8 +822,13 @@ async function renderEntitlementsTab(content, businessUnitId) {
   content.innerHTML = loadingHtml('Memuat…', { baris: 5 });
   let staff;
   let types;
+  let setelan;
   try {
-    [staff, types] = await Promise.all([listBuStaff(businessUnitId), listLeaveTypesForAdmin(businessUnitId)]);
+    [staff, types, setelan] = await Promise.all([
+      listBuStaff(businessUnitId),
+      listLeaveTypesForAdmin(businessUnitId),
+      getSetelanCuti(businessUnitId)
+    ]);
   } catch (error) {
     content.innerHTML = `<p class="error-text">${error.message ?? error}</p>`;
     return;
@@ -841,7 +848,10 @@ async function renderEntitlementsTab(content, businessUnitId) {
     })
   );
 
+  const ikutBu = setelan?.leave_quota_mode === 'ikut_bu';
+
   content.innerHTML = `
+    ${panelSamakanHtml(ikutBu)}
     <p style="color:var(--color-text-muted);font-size:0.9rem">Staff <strong>aktif</strong> di BU ini. Yang sudah dinonaktifkan di Master User tidak ditampilkan. Kolom status menandai siapa yang <strong>belum diatur</strong> hak/jatah cutinya. Klik "Atur" untuk mengatur jenis cuti yang boleh diajukan &amp; jatahnya.</p>
     <div class="table-scroll"><table class="data-table table-freeze-1">
       <thead><tr><th>Staff</th><th>Status Jatah</th><th>Aksi</th></tr></thead>
@@ -864,11 +874,76 @@ async function renderEntitlementsTab(content, businessUnitId) {
   `;
 
   content.querySelectorAll('.btn-set-ent').forEach((btn) =>
-    btn.addEventListener('click', () => renderStaffEntitlements(content, businessUnitId, btn.dataset.user, btn.dataset.name, activeTypes))
+    btn.addEventListener('click', () =>
+      renderStaffEntitlements(content, businessUnitId, btn.dataset.user, btn.dataset.name, activeTypes, ikutBu)
+    )
+  );
+
+  content.querySelector('#btn-samakan-jatah')?.addEventListener(
+    'click',
+    sekaliJalan(async () => {
+      /* PENEGASAN MENYEBUT AKIBATNYA, bukan menanyakan "yakin?".
+
+         "Yakin?" tidak memberi informasi apa pun yang belum dimiliki orang
+         yang menekan tombolnya. Yang perlu dia tahu: angkanya hilang, haknya
+         tidak, dan ini tidak bisa dibatalkan. */
+      const ok = await confirmDialog({
+        title: 'Samakan semua jatah ke setelan BU?',
+        bodyHtml:
+          '<p>Angka jatah <strong>khusus per orang</strong> di BU ini akan dikosongkan, sehingga semua staff memakai ' +
+          'angka dari tab Jenis Cuti.</p>' +
+          '<p><strong>Hak cutinya tidak dicabut</strong> — yang hilang hanya angkanya, dan jenis cuti yang boleh ' +
+          'diajukan tetap sama.</p>' +
+          '<p style="color:var(--color-danger)">Angka lama tidak bisa dikembalikan. Kalau ada staff yang memang harus ' +
+          'beda sendiri, isi ulang angkanya setelah ini.</p>',
+        confirmText: 'Ya, samakan'
+      });
+      if (!ok) return;
+      try {
+        const jumlah = await samakanJatahKeBu(businessUnitId);
+        // Dilaporkan dengan ANGKA. "Berhasil" pada tindakan massal tidak
+        // memberi tahu apakah yang tersentuh 3 baris atau 300.
+        toast(
+          jumlah ? `${jumlah} jatah khusus dikosongkan — sekarang mengikuti setelan BU.` : 'Tidak ada jatah khusus yang perlu disamakan.',
+          'success'
+        );
+        await renderEntitlementsTab(content, businessUnitId);
+      } catch (error) {
+        toast(error.message ?? 'Gagal menyamakan jatah.', 'error');
+      }
+    })
   );
 }
 
-async function renderStaffEntitlements(content, businessUnitId, userId, staffName, activeTypes) {
+/* Panel "samakan ke setelan BU".
+ *
+ * Tombolnya HANYA muncul pada mode `ikut_bu`. Pada mode `per_orang`,
+ * mengosongkan angka berarti TANPA BATAS (0014), bukan "ikut BU" — dan tombol
+ * bernama "samakan ke setelan BU" yang diam-diam memberi cuti tanpa batas
+ * kepada seluruh staff adalah bentuk kegagalan paling mahal yang bisa
+ * dihasilkan satu ketukan. Databasenya juga menolak (0213); ini lapisan kedua,
+ * bukan satu-satunya.
+ */
+function panelSamakanHtml(ikutBu) {
+  if (!ikutBu) {
+    return `
+      <p class="inline-card" style="margin:0 0 10px;font-size:0.85rem;color:var(--color-text-muted)">
+        Sumber angka jatah BU ini masih <strong>atur per orang</strong>, jadi angka di bawah dipakai apa adanya.
+        Untuk membuat semua staff mengikuti satu angka BU, ubah dulu setelannya di tab <strong>Sisa Cuti</strong>.
+      </p>`;
+  }
+  return `
+    <div class="inline-card" style="margin:0 0 10px">
+      <strong style="font-size:0.9rem">Mode: ikut setelan BU</strong>
+      <p style="font-size:0.84rem;color:var(--color-text-muted);margin:6px 0 10px">
+        Staff yang angkanya masih diisi di bawah tetap memakai angkanya sendiri, bukan angka BU.
+        Tombol ini mengosongkan semua angka khusus itu sekaligus — haknya tidak dicabut.
+      </p>
+      <button id="btn-samakan-jatah">⇄ Samakan semua jatah ke setelan BU</button>
+    </div>`;
+}
+
+async function renderStaffEntitlements(content, businessUnitId, userId, staffName, activeTypes, ikutBu = false) {
   const detail = content.querySelector('#ent-detail');
   detail.innerHTML = loadingHtml('Memuat hak & jatah…');
   let current;
@@ -890,12 +965,34 @@ async function renderStaffEntitlements(content, businessUnitId, userId, staffNam
             .map((t) => {
               const allowed = byType.has(t.id);
               const quota = byType.get(t.id);
-              const quotaVal = quota != null ? quota : t.deducts_quota ? t.default_quota ?? '' : '';
+              /* KOTAK DIBIARKAN KOSONG kalau jatahnya memang kosong.
+
+                 Versi sebelumnya mengisinya dengan default BU sebagai SARAN —
+                 dan saran yang duduk di dalam kotak isian tidak bisa dibedakan
+                 dari nilai yang sudah tersimpan. Admin yang membuka dialog ini
+                 lalu menekan Simpan tanpa mengubah apa pun akan mengubah "ikut
+                 BU" menjadi "angka khusus 12". Angkanya kebetulan sama hari
+                 ini, jadi tidak ada yang terlihat salah; besok ketika default
+                 BU jadi 14, orang itu tetap 12 dan tidak ada yang tahu kenapa.
+
+                 Sarannya pindah ke placeholder: terbaca, tapi tidak ikut
+                 tersimpan. */
+              const quotaVal = quota != null ? quota : '';
+              const saranBu =
+                t.deducts_quota && t.default_quota != null
+                  ? ikutBu
+                    ? `ikut BU (${t.default_quota})`
+                    : `default BU ${t.default_quota}`
+                  : 'kosong = tanpa batas';
               return `
               <tr data-type="${t.id}" data-hasquota="${t.deducts_quota ? '1' : '0'}">
                 <td><input type="checkbox" class="ent-allow" ${allowed ? 'checked' : ''} /></td>
                 <td>${escapeHtml(t.name)}${t.deducts_quota ? '' : ' <span style="font-size:0.7rem;color:var(--color-text-muted)">(tanpa jatah)</span>'}</td>
-                <td>${t.deducts_quota ? `<input type="number" class="ent-quota" min="0" value="${quotaVal}" style="max-width:120px" />` : '—'}</td>
+                <td>${
+                  t.deducts_quota
+                    ? `<input type="number" class="ent-quota" min="0" value="${quotaVal}" placeholder="${escapeHtml(saranBu)}" style="max-width:150px" />`
+                    : '—'
+                }</td>
               </tr>`;
             })
             .join('') || '<tr><td colspan="3">Belum ada jenis cuti.</td></tr>'}

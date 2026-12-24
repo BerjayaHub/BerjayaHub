@@ -14003,3 +14003,55 @@ mana pun asalnya — yang ditampilkan adalah angkanya.
   **mengutip** kode lamanya di dalam komentar untuk menjelaskan kesalahannya,
   dan pemeriksaan "jangan kembali memakai pola ini" cocok dengan kutipan itu.
   Auditnya sekarang membuang komentar SQL lebih dulu.
+
+---
+
+## Satu tombol: samakan jatah ke setelan BU (0213)
+
+Angka per orang selalu menang — termasuk angka yang sudah terlanjur diisi
+sebelum mode BU ada. Jadi BU yang beralih ke "ikut setelan BU" tetap punya
+puluhan staff yang memakai angka lamanya, dan satu-satunya cara memindahkan
+mereka adalah membuka dialog Hak & Jatah satu per satu. Untuk 45 staff × 3
+jenis itu 135 ketukan, dan satu yang terlewat tidak akan pernah ketahuan.
+
+Tombolnya ada di tab **Hak & Jatah**, dan hanya muncul pada mode "ikut BU".
+
+### Mengosongkan angka, bukan menghapus baris
+
+Baris `leave_entitlements` memikul **dua arti sekaligus**: "boleh mengajukan
+jenis cuti ini" dan "jatahnya sekian". Menghapus barisnya akan ikut mencabut
+haknya — dan pada mode `per_orang` itu berarti staff kehilangan jenis cutinya
+sama sekali. Yang diminta hanya angkanya, jadi hanya `quota_days` yang
+dikosongkan.
+
+### Menolak di mode `per_orang`
+
+Pada mode itu, `quota_days` NULL berarti **tanpa batas** (0014) — bukan "ikut
+BU", karena di sana tidak ada angka BU yang berlaku. Perataan yang tetap
+berjalan akan memberi **seluruh staff cuti tanpa batas, dalam satu ketukan**,
+tanpa satu pun tanda di layar.
+
+Ditolak di database, dengan pesan yang menyebut jalan keluarnya. Tombolnya juga
+disembunyikan di layar — dua lapisan, karena nama tombolnya "samakan ke setelan
+BU" dan akibatnya di mode yang salah terlalu mahal untuk digantungkan pada satu
+pemeriksaan.
+
+### Jebakan prefill yang membatalkan perataan ini
+
+Dialog Hak & Jatah mengisi kotak angka dengan default BU **sebagai saran**
+ketika jatahnya kosong. Saran yang duduk di dalam kotak isian tidak bisa
+dibedakan dari nilai yang sudah tersimpan: admin yang membuka dialog lalu
+menekan Simpan tanpa mengubah apa pun akan mengubah "ikut BU" kembali menjadi
+"angka khusus". Angkanya kebetulan sama hari ini, jadi tidak ada yang terlihat
+salah — sampai default BU diubah jadi 14 dan orang itu tetap 12.
+
+Sekarang kotaknya dibiarkan kosong, dan sarannya pindah ke placeholder:
+terbaca, tapi tidak ikut tersimpan.
+
+### Verifikasinya
+
+`test-migrasi-0210.mjs` naik jadi 46 pemeriksaan (§8 khusus 0213), termasuk:
+penolakan di mode `per_orang` **beserta bukti bahwa tidak satu angka pun
+berubah saat ditolak**, baris yang tetap ada sesudah perataan, staff BU lain
+yang tidak ikut tersentuh, dan dijalankan ulang yang menghasilkan nol baris
+alih-alih galat.

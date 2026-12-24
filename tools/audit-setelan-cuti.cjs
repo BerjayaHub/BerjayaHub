@@ -186,6 +186,89 @@ if (isiSvcHak) {
 }
 
 // =====================================================================
+// 1d. Samakan jatah ke setelan BU (0213).
+// =====================================================================
+const relMig3 = 'supabase/migrations/0213_samakan_jatah_ke_bu.sql';
+const mig3 = baca(relMig3);
+if (mig3) {
+  const sql3 = mig3.replace(/--[^\n]*/g, '');
+
+  /* MENOLAK DI MODE per_orang — penjaga terpenting di berkas itu.
+
+     Di mode `per_orang`, `quota_days` NULL berarti TANPA BATAS (0014), bukan
+     "ikut BU". Perataan yang tetap berjalan di sana memberi SELURUH staff cuti
+     tanpa batas dalam satu ketukan, tanpa satu pun tanda di layar. */
+  if (!/if v_mode <> 'ikut_bu' then/.test(sql3)) {
+    salah(
+      `${relMig3}: perataan jatah tidak lagi menolak mode \`per_orang\`. Di mode itu jatah yang dikosongkan berarti ` +
+        'TANPA BATAS — seluruh staff BU akan bisa mengambil cuti tanpa batas, dalam satu ketukan.'
+    );
+  }
+
+  /* Mengosongkan ANGKA, bukan menghapus BARIS. Baris `leave_entitlements`
+     memikul dua arti sekaligus — "boleh mengajukan" dan "jatahnya sekian" —
+     jadi menghapusnya ikut mencabut haknya. */
+  if (/delete from leave_entitlements/i.test(sql3)) {
+    salah(
+      `${relMig3}: menghapus baris \`leave_entitlements\`. Baris itu juga memikul HAK mengajukan; menghapusnya ` +
+        'membuat staff kehilangan jenis cutinya, bukan hanya angkanya.'
+    );
+  }
+  if (!/set quota_days = null/.test(sql3)) {
+    salah(`${relMig3}: angka jatah tidak dikosongkan — tidak ada yang berubah.`);
+  }
+
+  // Hanya BU ini, dan hanya jenis yang berlaku untuknya.
+  if (!/b\.business_unit_id = p_bu/.test(sql3)) {
+    salah(`${relMig3}: sasaran tidak dibatasi staff berbasis di BU ini — staff BU lain ikut tersentuh.`);
+  }
+  if (!/t\.business_unit_id is null or t\.business_unit_id = p_bu/.test(sql3)) {
+    salah(`${relMig3}: jenis cuti milik BU lain ikut dikosongkan.`);
+  }
+  if (!/is_bu_admin\(auth\.uid\(\), p_bu\)/.test(sql3)) {
+    salah(`${relMig3}: tidak memeriksa wewenang admin BU.`);
+  }
+}
+
+const relAdminHJ = 'js/modules/leave/leave.admin.page.js';
+const isiAdminHJ = baca(relAdminHJ);
+if (isiAdminHJ) {
+  const kode = tanpaKomentar(isiAdminHJ);
+
+  // Tombolnya tidak boleh muncul di mode per_orang — lapisan kedua setelah
+  // penolakan di database.
+  if (!/function panelSamakanHtml\(ikutBu\)[\s\S]{0,400}if \(!ikutBu\)/.test(kode)) {
+    salah(
+      `${relAdminHJ}: tombol "samakan ke setelan BU" tidak lagi disembunyikan pada mode per_orang. Tombol bernama itu ` +
+        'yang diam-diam memberi cuti tanpa batas adalah kegagalan paling mahal yang bisa dihasilkan satu ketukan.'
+    );
+  }
+  // Penegasan sebelum menjalankan.
+  // Dijangkar ke teks tombolnya, bukan ke `confirmDialog(` saja: berkas ini
+  // memuat beberapa dialog penegasan lain, dan yang pertama ketemu berjarak
+  // ribuan karakter dari pemanggilan ini.
+  if (!/Ya, samakan'[\s\S]{0,300}if \(!ok\) return;[\s\S]{0,300}samakanJatahKeBu\(businessUnitId\)/.test(kode)) {
+    salah(`${relAdminHJ}: perataan jatah dijalankan tanpa penegasan — satu ketukan tak sengaja menghapus puluhan angka.`);
+  }
+
+  /* Kotak jatah TIDAK diprefill dengan default BU.
+
+     Saran yang duduk di dalam kotak isian tidak bisa dibedakan dari nilai yang
+     sudah tersimpan. Admin yang membuka dialog lalu menekan Simpan tanpa
+     mengubah apa pun akan mengubah "ikut BU" jadi "angka khusus" — dan
+     angkanya kebetulan sama hari ini, jadi tidak ada yang terlihat salah. */
+  if (/const quotaVal = quota != null \? quota : t\.deducts_quota/.test(kode)) {
+    salah(
+      `${relAdminHJ}: kotak jatah kembali diisi default BU sebagai saran. Menekan Simpan tanpa mengubah apa pun akan ` +
+        'diam-diam mengubah "ikut BU" menjadi angka khusus — dan perataan massal yang baru dijalankan jadi sia-sia.'
+    );
+  }
+  if (!/placeholder="\$\{escapeHtml\(saranBu\)\}"/.test(kode)) {
+    salah(`${relAdminHJ}: saran angka BU tidak lagi lewat placeholder — ia harus terbaca tanpa ikut tersimpan.`);
+  }
+}
+
+// =====================================================================
 // 2. Sisi layar: jatah efektif & setelan.
 // =====================================================================
 const relMurni = 'js/modules/leave/sisa-cuti.js';
