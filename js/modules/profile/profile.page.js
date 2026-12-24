@@ -1,4 +1,5 @@
 import { toast, formDialog, escapeHtml } from '../../core/ui.js';
+import { pasangTandaVersi } from '../../core/tanda-versi.js';
 import { pushCardHtml, wirePushCard } from '../../core/push-card.js';
 import {
   GENDER_OPTIONS,
@@ -82,7 +83,13 @@ export async function renderProfilePage(container, ctx = {}) {
     </div>
 
     ${pushCardHtml({ title: 'Notifikasi di Perangkat Ini' })}
+    <!-- Versi aplikasi: paling bawah, redup. Ditaruh di Profil karena di sinilah
+         orang mencari "tentang aplikasi ini" — dan karena halaman ini salah satu
+         dari dua yang selalu bisa dijangkau dari bilah bawah. -->
+    <div id="tanda-versi"></div>
   `;
+
+  pasangTandaVersi(container.querySelector('#tanda-versi'));
 
   // Notifikasi ditaruh di Profil supaya SEMUA staff menemukannya — bukan hanya
   // yang kebetulan membuka halaman Presensi.

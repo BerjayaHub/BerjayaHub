@@ -9,6 +9,7 @@ import { getActiveModules, getModuleRenderer, registerModule } from './core/modu
 import { getModuleIcon } from './core/module-icons.js';
 import { pasangCariCepat } from './modules/cari-cepat/cari-cepat.ui.js';
 import { pintasanAdmin, layakTampil } from './core/pintasan-admin.js';
+import { pasangTandaVersi } from './core/tanda-versi.js';
 import { renderMasterUserPage } from './modules/master-user/master-user.page.js';
 import { renderAttendanceAdminPage } from './modules/attendance/attendance.admin.page.js';
 import { renderLeaveAdminPage } from './modules/leave/leave.admin.page.js';
@@ -471,6 +472,11 @@ async function renderShellForBu(context, adminScopes, availableBUs, isSuperAdmin
              login, jadi yang terdampak bisa mengirimkannya apa adanya. -->
         <button id="btn-diagnosa" style="margin-top:8px;width:100%">🔍 Diagnosa Akses</button>
         <button class="primary" id="btn-logout" style="margin-top:8px">Keluar</button>
+        <!-- Versi aplikasi: redup, di bawah semua tombol. Ia bukan informasi
+             harian — ia hanya perlu ADA saat seseorang bertanya "punya saya
+             sudah terbaru belum?", yang biasanya terjadi sambil menelepon
+             admin. Berubah jadi tombol muat-ulang kalau memang tertinggal. -->
+        <div id="tanda-versi"></div>
       </nav>
       <div class="app-body">
         <header class="admin-topbar">
@@ -515,6 +521,7 @@ async function renderShellForBu(context, adminScopes, availableBUs, isSuperAdmin
   pasangPenutupLaci();
 
   document.getElementById('btn-logout').addEventListener('click', signOut);
+  pasangTandaVersi(document.getElementById('tanda-versi'));
 
   /* CARI CEPAT.
      `ambilDaftar` sengaja berupa fungsi: daftar modul berubah saat admin

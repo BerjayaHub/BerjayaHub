@@ -19,7 +19,8 @@ import {
   teksSel,
   ringkasSisaCuti,
   pesanRingkas,
-  tahunBerjalanWIB
+  tahunBerjalanWIB,
+  jatahEfektif
 } from '../js/modules/leave/sisa-cuti.js';
 
 let n = 0;
@@ -248,6 +249,85 @@ ok('dini hari 1 Januari WIB sudah dihitung tahun baru', () => {
 
 ok('siang 31 Desember WIB masih tahun lama', () => {
   assert.equal(tahunBerjalanWIB(Date.parse('2026-12-31T05:00:00Z')), 2026);
+});
+
+// ===============================================================
+console.log('\n§6 Jatah efektif — mode BU vs per orang (0210)');
+// ===============================================================
+// Cerminan sisi-layar dari `jatah_cuti_efektif()` di database. Dua salinan
+// aturan yang sama diterima di sini dengan satu syarat: keduanya diuji
+// terhadap kasus yang sama. Sisi servernya ada di test-migrasi-0210.mjs §2.
+
+ok('mode per_orang: default BU diabaikan', () => {
+  assert.equal(
+    jatahEfektif({ quotaPerOrang: null, punyaHak: false, defaultBu: 12, deductsQuota: true, modeJatah: 'per_orang' }),
+    null
+  );
+});
+
+ok('mode ikut_bu: default BU dipakai', () => {
+  assert.equal(
+    jatahEfektif({ quotaPerOrang: null, punyaHak: false, defaultBu: 12, deductsQuota: true, modeJatah: 'ikut_bu' }),
+    12
+  );
+});
+
+ok('angka per orang selalu menang', () => {
+  assert.equal(
+    jatahEfektif({ quotaPerOrang: 20, punyaHak: true, defaultBu: 12, deductsQuota: true, modeJatah: 'ikut_bu' }),
+    20
+  );
+});
+
+// Nol adalah KEPUTUSAN ("orang ini tidak dapat jatah"), bukan kekosongan.
+// Kalau ia jatuh ke default BU, keputusan itu terhapus tanpa ada yang tahu.
+ok('nol per orang tidak jatuh ke default BU', () => {
+  assert.equal(
+    jatahEfektif({ quotaPerOrang: 0, punyaHak: true, defaultBu: 12, deductsQuota: true, modeJatah: 'ikut_bu' }),
+    0
+  );
+});
+
+ok('jenis tanpa jatah tidak pernah dapat angka', () => {
+  assert.equal(
+    jatahEfektif({ quotaPerOrang: null, punyaHak: false, defaultBu: 12, deductsQuota: false, modeJatah: 'ikut_bu' }),
+    null
+  );
+});
+
+ok('default BU kosong tetap null, bukan nol', () => {
+  assert.equal(
+    jatahEfektif({ quotaPerOrang: null, punyaHak: false, defaultBu: null, deductsQuota: true, modeJatah: 'ikut_bu' }),
+    null
+  );
+});
+
+ok('susunSisaCuti memakai default BU saat modenya ikut_bu', () => {
+  const t = susunSisaCuti({
+    staff: [{ user_id: 'u1', full_name: 'Budi' }],
+    jenis: [{ id: 'j1', name: 'Tahunan', deducts_quota: true, default_quota: 12 }],
+    entitlements: [],
+    pengajuan: [{ user_id: 'u1', leave_type_id: 'j1', day_count: 2, status: 'approved', start_date: '2027-03-01' }],
+    tahun: 2027,
+    modeJatah: 'ikut_bu'
+  });
+  const sel = t.baris[0].sel[0];
+  assert.equal(sel.keadaan, KEADAAN.BERKUOTA);
+  assert.equal(sel.sisa, 10);
+  // Asal angkanya ikut dilaporkan supaya layar bisa menandainya: tanpa itu,
+  // mengubah default BU membuat sebagian baris berubah tanpa penjelasan.
+  assert.equal(sel.sumberJatah, 'bu');
+});
+
+ok('mode per_orang tetap "belum diatur" walau BU punya default', () => {
+  const t = susunSisaCuti({
+    staff: [{ user_id: 'u1', full_name: 'Budi' }],
+    jenis: [{ id: 'j1', name: 'Tahunan', deducts_quota: true, default_quota: 12 }],
+    entitlements: [],
+    pengajuan: [],
+    tahun: 2027
+  });
+  assert.equal(t.baris[0].sel[0].keadaan, KEADAAN.TANPA_BATAS);
 });
 
 console.log('');

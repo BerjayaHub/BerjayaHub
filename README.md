@@ -13779,3 +13779,105 @@ Ikut diperbaiki dengan pola yang sama.
 - `tools/audit-bukti-transfer.cjs` — syarat ganda, cabang PDF, satu pemanggil
   untuk dua layar, dan tautan yang dibuat ulang saat diketuk.
 - `tools/sabotase-bukti-transfer.mjs` — 13 kerusakan, semuanya tertangkap.
+
+---
+
+## Setelan cuti per BU, dan tanda versi aplikasi
+
+### Reset tahunan sudah ada sejak 0014 — dan tidak boleh dibuat dua kali
+
+Permintaannya memuat "tahun depan semua cuti ter-reset". Itu **sudah terjadi
+dengan sendirinya**. Sisa cuti tidak pernah disimpan di mana pun: yang tersimpan
+hanya `leave_entitlements.quota_days`, dan pemakaiannya dihitung ULANG dari cuti
+berstatus `approved` yang tanggal mulainya ada di tahun berjalan. Begitu tahun
+berganti, pembilangnya kosong lagi.
+
+Menambahkan proses reset tahunan di atas rancangan itu justru berbahaya: ia jadi
+sumber kebenaran **kedua** untuk angka yang sama, dan dua sumber yang menghitung
+hal yang sama selalu menyimpang pada akhirnya — biasanya pada bulan tersibuk.
+Jadi 0210 tidak membuatnya.
+
+### `leave_allow_negative` — penjaga minus, bawaannya MATI
+
+Bawaannya `true` (boleh minus, yaitu perilaku lama), dan itu disengaja. Kalau
+defaultnya `false`, migrasi ini akan diam-diam mengubah aturan untuk seluruh BU
+pada hari ia dijalankan — termasuk BU yang jatahnya memang belum rapi — dan yang
+terjadi berikutnya adalah tombol Setujui menolak dengan alasan yang terdengar
+seperti kerusakan.
+
+Ditegakkan di `setujui_cuti`, bukan di layar: PWA di HP admin bisa tertinggal
+berminggu-minggu, dan penjaga yang hanya ada di sana berlaku untuk sebagian
+orang saja — tanpa ada yang tahu siapa.
+
+**TIDAK** ditegakkan di `revisi_cuti` (0178), dan itu keputusan. Jalur revisi
+memang jalur koreksi — ia dipakai justru ketika keadaan nyata tidak cocok dengan
+aturan, dan ganti ruginya sudah berupa alasan wajib + jejak perevisinya.
+Menutupnya berarti sisa minus yang terlanjur ada tidak bisa dibetulkan siapa pun.
+
+Jatah diperiksa **setelah** tanggalnya ditetapkan: admin yang mempersempit cuti
+5 hari jadi 2 hari justru sedang membuatnya muat.
+
+### `leave_quota_mode` — jatah ikut BU atau per orang
+
+Mode `ikut_bu` memakai `leave_types.default_quota` sebagai jatah dasar untuk
+semua staff; **angka per orang tetap menang kalau diisi**. Pengecualian itu
+nyata — masa kerja lebih panjang, perjanjian kerja berbeda — dan mode yang
+memaksa semuanya seragam akan menghapus angka yang benar demi keseragaman yang
+tidak pernah diminta.
+
+Nol per orang **bukan** kekosongan: ia keputusan ("orang ini tidak dapat
+jatah"), jadi ia tidak jatuh ke default BU. `null` berarti tanpa batas, dan itu
+berbeda dari nol — kalau dilebur, staff yang jatahnya belum pernah diatur siapa
+pun akan ditolak dengan alasan "jatah habis".
+
+Di tabel Sisa Cuti, angka yang datang dari BU ditandai "jatah BU". Tanpa
+penanda itu, admin yang mengubah default akan melihat sebagian baris berubah dan
+sebagian tidak, tanpa apa pun di layar yang menjelaskan kenapa.
+
+### Tanda versi: angka saja tidak menjawab pertanyaannya
+
+Yang ditanyakan orang bukan "versi berapa", melainkan "punya saya sudah yang
+terbaru belum?" — dan itu hanya bisa dijawab dengan membandingkan ke server.
+`versi.json` dibaca dengan `cache: 'no-store'`; tanpa itu, pemeriksa versinya
+dijawab oleh cache yang **sama** dengan yang membuat aplikasinya ketinggalan,
+jadi ia selamanya melaporkan "sudah terbaru".
+
+Dibandingkan sebagai **berbeda**, bukan "lebih besar": deploy yang dibatalkan
+mengembalikan server ke versi lama, dan perangkat yang terlanjur memegang versi
+baru juga perlu dimuat ulang.
+
+Gagal menghubungi server = **diam**. Menebak "mungkin ada versi baru" saat
+sinyal mati membuat orang memuat ulang berkali-kali tanpa hasil, lalu berhenti
+memercayai tandanya.
+
+Muat ulangnya mengubah alamat (`?v=…`), bukan `location.reload()` — `reload()`
+masih boleh dijawab cache HTTP, yaitu cache yang justru menahan versi lamanya.
+
+`versi.json` dan konstanta `VERSI` dijaga audit agar selalu sama: dua angka yang
+berbeda membuat setiap orang melihat "versi baru tersedia" selamanya, dan tanda
+yang selalu menyala sama saja dengan tanda yang tidak ada. **Naikkan keduanya
+bersama setiap deploy.**
+
+### Verifikasinya
+
+- `tools/test-migrasi-0210.mjs` — 31 pemeriksaan di PGlite, termasuk §6 yang
+  memastikan aturan 0117 (tanggal hanya boleh dipersempit, jejak `*_awal`)
+  tidak ikut terhapus oleh `create or replace`.
+- `tools/test-sisa-cuti.mjs` — bertambah 8 pemeriksaan untuk jatah efektif.
+- `tools/test-versi.mjs` — perbandingan versi + `versi.json` = `VERSI`.
+- `tools/audit-setelan-cuti.cjs`, `tools/sabotase-setelan-cuti.mjs` — 20
+  kerusakan, semuanya tertangkap.
+
+**Tiga sabotase lolos pada percobaan pertama, dan dua di antaranya karena
+sabotasenya sendiri tidak merusak apa pun:**
+
+1. `if v_jatah is not null` → `if true` **tidak mengubah perilaku**: `v_terpakai
+   + v_hari > null` bernilai null, dan `if null then` tidak pernah dijalankan.
+   SQL melindunginya secara kebetulan. Menambahkan `coalesce(v_jatah, 0)` saja
+   juga tidak cukup — penjaga luarnya membuatnya tak pernah dijalankan. Yang
+   benar-benar merusak adalah mencabut keduanya sekaligus.
+2. Menyisipkan `select false into v_boleh_minus` di dalam cabang *approve*
+   tidak menyentuh jalur penolakan sama sekali. Diganti sabotase yang nyata:
+   `v_hari` diambil dari pengajuan asli alih-alih tanggal yang disetujui.
+3. Mengganti nama properti jadi `sumberJatahDimatikan` tetap **memuat** teks
+   `sumberJatah`, sehingga audit yang mencarinya tetap cocok.

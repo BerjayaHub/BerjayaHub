@@ -5279,3 +5279,35 @@ button.primary:hover {
     padding-bottom: calc(var(--footer-mobile-h) + env(safe-area-inset-bottom, 0px) + 12px);
   }
 }
+
+/* ---------- Tanda versi aplikasi ---------- */
+
+/* Redup dan kecil: ia bukan informasi harian. Yang dicari orang di sini hanya
+   satu hal, dan hanya sesekali — "punya saya sudah yang terbaru belum?". */
+.tanda-versi {
+  margin-top: 14px;
+  font-size: 0.7rem;
+  color: var(--color-text-samar);
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+/* Satu-satunya saat ia menonjol: ketika versinya memang tertinggal. Di situ
+   ia berubah jadi tombol, menyebut masalahnya sekaligus menyediakan jalan
+   keluarnya — tanda yang hanya memberi tahu "ada versi baru" tanpa cara
+   memasangnya memindahkan pekerjaan ke orang yang paling tidak tahu caranya. */
+.tanda-versi-baru { color: var(--color-warning); }
+
+.tanda-versi .tanda-versi-btn,
+.staff-main .tanda-versi .tanda-versi-btn {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent);
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}

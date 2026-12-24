@@ -23,7 +23,8 @@ import {
   listStaffEntitlements,
   setStaffEntitlement,
   removeStaffEntitlement,
-  revisiCuti
+  revisiCuti,
+  simpanSetelanCuti
 } from './leave.service.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 
@@ -81,7 +82,7 @@ async function renderSisaTab(content, businessUnitId) {
     return;
   }
 
-  const tabel = susunSisaCuti({ ...data, tahun });
+  const tabel = susunSisaCuti({ ...data, tahun, modeJatah: data.setelan?.leave_quota_mode ?? 'per_orang' });
   const ringkas = ringkasSisaCuti(tabel);
 
   if (!tabel.baris.length) {
@@ -99,7 +100,10 @@ async function renderSisaTab(content, businessUnitId) {
     info.textContent = terlihat.length === tabel.baris.length ? '' : `${tabel.baris.length - terlihat.length} staff lain disembunyikan saringan nama.`;
   };
 
+  const setelan = data.setelan ?? { leave_quota_mode: 'per_orang', leave_allow_negative: true };
+
   content.innerHTML = `
+    ${panelSetelanHtml(setelan, tahun)}
     <p class="inline-card" style="margin:0 0 10px;font-size:0.88rem">${escapeHtml(pesanRingkas(ringkas))}</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">
       <div class="field" style="margin:0;min-width:200px">
@@ -133,7 +137,77 @@ async function renderSisaTab(content, businessUnitId) {
   `;
 
   content.querySelector('#sisa-cari').addEventListener('input', (e) => render(e.target.value));
+  pasangSetelanCuti(content, businessUnitId, setelan, () => renderSisaTab(content, businessUnitId));
   render('');
+}
+
+/* ---- Setelan cuti BU ----
+ *
+ * Ditaruh di tab Sisa Cuti, bukan di tab tersendiri, karena kedua saklar ini
+ * hanya punya arti bersama angka yang dipengaruhinya. Saklar di layar lain
+ * berarti orang mengubah aturan tanpa melihat akibatnya — dan akibat dari
+ * "jatah ikut BU" bisa menyentuh puluhan baris sekaligus.
+ */
+function panelSetelanHtml(setelan, tahun) {
+  const ikutBu = setelan.leave_quota_mode === 'ikut_bu';
+  return `
+    <details class="inline-card" id="setelan-cuti" style="margin:0 0 10px">
+      <summary style="cursor:pointer;font-weight:600;font-size:0.9rem">⚙️ Setelan cuti BU</summary>
+
+      <div class="field" style="margin:12px 0 0">
+        <label for="sc-mode">Sumber angka jatah</label>
+        <select id="sc-mode">
+          <option value="per_orang"${ikutBu ? '' : ' selected'}>Atur per orang (hanya yang didaftarkan di Hak &amp; Jatah)</option>
+          <option value="ikut_bu"${ikutBu ? ' selected' : ''}>Ikut setelan BU (pakai jatah default tiap jenis cuti)</option>
+        </select>
+        <p class="field-help">
+          Pada mode <strong>ikut BU</strong>, angka "Jatah default" di tab Jenis Cuti berlaku untuk semua staff —
+          dan staff yang punya angka khusus <strong>tetap memakai angkanya sendiri</strong>. Jadi beralih ke mode ini
+          tidak menghapus pengaturan yang sudah ada.
+        </p>
+      </div>
+
+      <div class="field" style="margin:12px 0 0">
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500">
+          <input type="checkbox" id="sc-larang-minus"${setelan.leave_allow_negative ? '' : ' checked'} style="margin-top:3px" />
+          <span>Tolak persetujuan yang membuat sisa cuti <strong>minus</strong></span>
+        </label>
+        <p class="field-help">
+          Ditegakkan di database, jadi berlaku juga untuk aplikasi di HP yang versinya masih lama.
+          Cuti yang <em>sudah</em> terlanjur minus dibiarkan apa adanya — penjaga ini hanya mencegah yang berikutnya.
+          Jalur <strong>Revisi</strong> tetap bebas, karena ia justru dipakai untuk membetulkan kesalahan input.
+        </p>
+      </div>
+
+      <p class="field-help" style="margin-top:10px">
+        Jatah tidak perlu di-reset tiap tahun: sisa cuti dihitung ulang dari pengajuan yang disetujui di tahun berjalan,
+        jadi per 1 Januari ${tahun + 1} semua jatah penuh lagi dengan sendirinya.
+      </p>
+
+      <button class="primary btn-inline" id="sc-simpan" style="margin-top:10px">Simpan Setelan</button>
+    </details>`;
+}
+
+function pasangSetelanCuti(content, businessUnitId, setelan, muatUlang) {
+  const btn = content.querySelector('#sc-simpan');
+  if (!btn) return;
+  btn.addEventListener(
+    'click',
+    sekaliJalan(async () => {
+      const mode = content.querySelector('#sc-mode').value;
+      const larangMinus = content.querySelector('#sc-larang-minus').checked;
+      try {
+        await simpanSetelanCuti(businessUnitId, { mode, bolehMinus: !larangMinus });
+        toast('Setelan cuti disimpan.', 'success');
+        // Digambar ulang, bukan sekadar diberi notifikasi: mengubah sumber
+        // jatah mengubah hampir setiap angka di tabel bawah ini, dan tabel
+        // lama yang tertinggal di layar akan dibaca sebagai hasil setelan baru.
+        await muatUlang();
+      } catch (error) {
+        toast(error.message ?? 'Gagal menyimpan setelan cuti.', 'error');
+      }
+    })
+  );
 }
 
 function barisSisaHtml(b, jenis) {
@@ -145,7 +219,18 @@ function barisSisaHtml(b, jenis) {
       // terjadi tanpa ada yang menyetujui melampaui jatah.
       const kelas = c?.keadaan === KEADAAN.BERKUOTA && c.sisa < 0 ? 'nota-telat' : c?.habis ? 'nota-telat' : '';
       const tunda = c?.tertunda ? `<div style="font-size:0.72rem;color:var(--color-text-muted)">+${c.tertunda} menunggu</div>` : '';
-      return `<td>${kelas ? `<span class="${kelas}">${teks}</span>` : teks}${tunda}</td>`;
+      /* ASAL ANGKANYA ikut ditulis saat ia datang dari setelan BU.
+
+         Tanpa penanda ini, admin yang mengubah "Jatah default" di tab Jenis
+         Cuti akan melihat sebagian baris berubah dan sebagian tidak — dan
+         tidak ada apa pun di layar yang menjelaskan kenapa. Yang per orang
+         tidak diberi penanda: itu keadaan yang sudah dikenal sejak dulu, dan
+         menandai keduanya membuat tabelnya penuh label. */
+      const asal =
+        c?.sumberJatah === 'bu'
+          ? '<div style="font-size:0.68rem;color:var(--color-text-muted)">jatah BU</div>'
+          : '';
+      return `<td>${kelas ? `<span class="${kelas}">${teks}</span>` : teks}${tunda}${asal}</td>`;
     })
     .join('');
   return `<tr>

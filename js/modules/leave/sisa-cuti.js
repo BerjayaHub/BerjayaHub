@@ -132,7 +132,33 @@ export function hitungTertunda(pengajuan, tahun) {
  * tidak terlihat sama sekali. Daftar yang menyembunyikan kasus yang perlu
  * dikerjakan lebih buruk daripada daftar yang panjang.
  */
-export function susunSisaCuti({ staff, jenis, entitlements, pengajuan, tahun } = {}) {
+/**
+ * Jatah yang BERLAKU untuk satu staff pada satu jenis — cerminan persis dari
+ * `jatah_cuti_efektif()` di database (0210).
+ *
+ * Dua salinan aturan yang sama memang berisiko menyimpang, dan di sini itu
+ * diterima dengan satu syarat: keduanya diuji terhadap kasus yang sama
+ * (`tools/test-migrasi-0210.mjs` untuk sisi server, `tools/test-sisa-cuti.mjs`
+ * untuk sisi layar). Alternatifnya — layar memanggil fungsi database satu kali
+ * per staff per jenis — berarti ratusan permintaan untuk menggambar satu tabel.
+ *
+ * `null` = TANPA BATAS, dan itu berbeda dari nol. Kalau keduanya dilebur,
+ * staff yang jatahnya memang belum pernah diatur siapa pun akan terbaca
+ * sebagai "jatah habis".
+ */
+export function jatahEfektif({ quotaPerOrang, punyaHak, defaultBu, deductsQuota, modeJatah }) {
+  // Angka per orang selalu menang kalau memang diisi — termasuk kalau isinya
+  // nol. Nol adalah keputusan ("orang ini tidak dapat jatah"), bukan kekosongan.
+  if (punyaHak && quotaPerOrang !== null && quotaPerOrang !== undefined && quotaPerOrang !== '') {
+    return quotaPerOrang;
+  }
+  if (modeJatah === 'ikut_bu' && deductsQuota) {
+    return defaultBu === undefined ? null : defaultBu;
+  }
+  return null;
+}
+
+export function susunSisaCuti({ staff, jenis, entitlements, pengajuan, tahun, modeJatah = 'per_orang' } = {}) {
   const daftarJenis = (Array.isArray(jenis) ? jenis : []).filter((j) => j && j.id);
   const terpakai = hitungTerpakai(pengajuan, tahun);
   const tertunda = hitungTertunda(pengajuan, tahun);
@@ -146,8 +172,15 @@ export function susunSisaCuti({ staff, jenis, entitlements, pengajuan, tahun } =
     const sel = daftarJenis.map((j) => {
       const kunci = `${s.user_id}|${j.id}`;
       const punyaHak = hak.has(kunci);
+      const kuota = jatahEfektif({
+        quotaPerOrang: punyaHak ? hak.get(kunci) : null,
+        punyaHak,
+        defaultBu: j.default_quota,
+        deductsQuota: !!j.deducts_quota,
+        modeJatah
+      });
       const h = hitungSisa({
-        quotaDays: punyaHak ? hak.get(kunci) : null,
+        quotaDays: kuota,
         deductsQuota: !!j.deducts_quota,
         terpakai: terpakai.get(kunci) ?? 0
       });
@@ -155,6 +188,18 @@ export function susunSisaCuti({ staff, jenis, entitlements, pengajuan, tahun } =
         jenisId: j.id,
         jenis: j.name,
         punyaHak,
+        /* DARI MANA angkanya datang ikut dilaporkan.
+
+           Tanpa ini, admin melihat "7 dari 12" tanpa tahu apakah 12 itu
+           angka khusus orang tersebut atau angka BU — dan saat ia mengubah
+           default BU, sebagian baris berubah dan sebagian tidak, tanpa ada
+           yang bisa menjelaskan kenapa. */
+        sumberJatah:
+          h.keadaan === KEADAAN.BERKUOTA
+            ? punyaHak && hak.get(kunci) !== null && hak.get(kunci) !== undefined && hak.get(kunci) !== ''
+              ? 'per_orang'
+              : 'bu'
+            : null,
         tertunda: tertunda.get(kunci) ?? 0,
         ...h
       };

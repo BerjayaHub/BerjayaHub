@@ -166,12 +166,42 @@ export async function removeStaffEntitlement(userId, leaveTypeId) {
  * yang sisanya terlihat lebih besar daripada seharusnya. Persis bentuk yang
  * sudah pernah memakan waktu di resep.
  */
+/** Setelan cuti satu BU. Gagal dibaca = kembali ke perilaku lama, bukan ke
+ *  perilaku ketat: layar yang diam-diam mengetatkan aturan karena satu
+ *  permintaan gagal lebih berbahaya daripada layar yang longgar — yang kedua
+ *  terlihat, yang pertama tidak. */
+export async function getSetelanCuti(businessUnitId) {
+  const { data, error } = await supabase
+    .from('business_units')
+    .select('leave_quota_mode, leave_allow_negative')
+    .eq('id', businessUnitId)
+    .maybeSingle();
+  if (error) return { leave_quota_mode: 'per_orang', leave_allow_negative: true };
+  return {
+    leave_quota_mode: data?.leave_quota_mode ?? 'per_orang',
+    leave_allow_negative: data?.leave_allow_negative ?? true
+  };
+}
+
+/** Simpan setelan cuti BU lewat RPC (0210) — bukan UPDATE langsung ke
+ *  `business_units`, yang memuat kolom di luar wewenang admin BU. */
+export async function simpanSetelanCuti(businessUnitId, { mode, bolehMinus }) {
+  const { error } = await supabase.rpc('atur_setelan_cuti', {
+    p_bu: businessUnitId,
+    p_mode: mode,
+    p_boleh_minus: bolehMinus
+  });
+  if (error) throw error;
+}
+
 export async function dataSisaCutiBu(businessUnitId, tahun) {
   const staff = await listBuStaff(businessUnitId);
   const ids = staff.map((s) => s.user_id).filter(Boolean);
-  if (!ids.length) return { staff: [], jenis: [], entitlements: [], pengajuan: [] };
+  if (!ids.length) {
+    return { staff: [], jenis: [], entitlements: [], pengajuan: [], setelan: await getSetelanCuti(businessUnitId) };
+  }
 
-  const [jenis, entitlements, pengajuan] = await Promise.all([
+  const [jenis, entitlements, pengajuan, setelan] = await Promise.all([
     listLeaveTypesForAdmin(businessUnitId),
     // `.in()` dipecah: seribu UUID di query string menghasilkan URL puluhan
     // kilobyte, dan itu ditolak sebelum sampai ke database.
@@ -197,10 +227,11 @@ export async function dataSisaCutiBu(businessUnitId, tahun) {
         .gte('start_date', `${tahun}-01-01`)
         .lte('start_date', `${tahun}-12-31`)
         .range(dari, sampai)
-    )
+    ),
+    getSetelanCuti(businessUnitId)
   ]);
 
-  return { staff, jenis, entitlements, pengajuan };
+  return { staff, jenis, entitlements, pengajuan, setelan };
 }
 
 // ---- Pengajuan (staff) ----
