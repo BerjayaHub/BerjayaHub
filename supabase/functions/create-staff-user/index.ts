@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     return json({ error: 'Invalid JSON body' }, 400);
   }
 
-  const { full_name, email, phone, business_unit_id, outlet_id, role, password } = payload;
+  const { full_name, nickname, email, phone, business_unit_id, outlet_id, role, password } = payload;
 
   if (!full_name || !email || !business_unit_id || !role || !password) {
     return json({ error: 'full_name, email, password, business_unit_id, dan role wajib diisi' }, 400);
@@ -121,6 +121,11 @@ Deno.serve(async (req) => {
   const { error: profileError } = await admin.from('user_profiles').insert({
     id: newUserId,
     full_name,
+    // Nama panggilan OPSIONAL (0211). String kosong dinormalkan jadi null di
+    // sini juga — kalau tidak, baris yang dibuat lewat jalur ini akan punya
+    // "" sementara jalur lain punya null, dan aturan cadangan di
+    // `nama-tampil.js` harus memikirkan dua bentuk "kosong".
+    nickname: String(nickname ?? '').trim() || null,
     phone: phone ?? null
   });
 

@@ -153,7 +153,12 @@ function wireFilters(container, staffList, businessUnits, registeredFaceIds) {
   function cocok(s) {
     const q = inputQ.value.trim().toLowerCase();
     if (q) {
-      const bahan = [s.profile.full_name, s.profile.email, s.profile.phone].filter(Boolean).join(' ').toLowerCase();
+      // Panggilan ikut dicari: di layar lain orangnya disebut dengan nama
+      // itu, jadi itulah yang diketik admin saat mencarinya di sini.
+      const bahan = [s.profile.full_name, s.profile.nickname, s.profile.email, s.profile.phone]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
       if (!bahan.includes(q)) return false;
     }
     if (selBu.value && !s.scopes.some((sc) => sc.business_unit_id === selBu.value)) return false;
@@ -237,7 +242,11 @@ function staffRowHtml(s, registeredFaceIds) {
 
   return `
     <tr data-user-id="${s.profile.id}">
-      <td>${escapeHtml(s.profile.full_name)}</td>
+      <td>${escapeHtml(s.profile.full_name)}${
+        s.profile.nickname
+          ? `<div style="font-size:0.72rem;color:var(--color-text-muted)">dipanggil ${escapeHtml(s.profile.nickname)}</div>`
+          : ''
+      }</td>
       <td style="font-size:0.82rem">${
         s.profile.email
           ? escapeHtml(s.profile.email)
@@ -253,6 +262,7 @@ function staffRowHtml(s, registeredFaceIds) {
       <td>
         <button class="btn-edit" data-user-id="${s.profile.id}"
           data-name="${escapeHtml(s.profile.full_name ?? '')}"
+          data-nick="${escapeHtml(s.profile.nickname ?? '')}"
           data-phone="${escapeHtml(s.profile.phone ?? '')}"
           data-email="${escapeHtml(s.profile.email ?? '')}"
           data-kas="${Number(s.profile.cash_account_limit ?? 1)}">Edit</button>
@@ -279,6 +289,13 @@ function renderNewStaffForm(container, businessUnits) {
     <form class="inline-card" id="new-staff-form">
       <h3>Tambah Staff Baru</h3>
       <div class="field"><label>Nama Lengkap</label><input name="full_name" required /></div>
+      <!-- Nama panggilan OPSIONAL (0211). Yang dikosongi memakai kata pertama
+           nama lengkap, jadi sapaan di Staff App tidak pernah kosong — dan
+           admin tidak perlu mengisi satu kolom lagi untuk setiap staff. -->
+      <div class="field">
+        <label>Nama Panggilan <span style="font-weight:400;color:var(--color-text-muted)">(opsional)</span></label>
+        <input name="nickname" placeholder="Kosongkan = pakai kata pertama nama lengkap" />
+      </div>
       <div class="field"><label>Email</label><input name="email" type="email" required /></div>
       <div class="field"><label>Password Awal</label><input name="password" type="text" minlength="6" required placeholder="Minimal 6 karakter" /></div>
       <div class="field"><label>No. Telp</label><input name="phone" /></div>
@@ -326,6 +343,11 @@ function renderNewStaffForm(container, businessUnits) {
     e.preventDefault();
     const payload = {
       full_name: form.full_name.value.trim(),
+      // Dikirim `null`, bukan string kosong: string kosong tersimpan sebagai
+      // nilai yang ADA tapi kosong, dan aturan cadangan di `nama-tampil.js`
+      // jadi bergantung pada trim di sisi baca. Satu tempat saja yang
+      // memutuskan "kosong", yaitu di sini.
+      nickname: form.nickname.value.trim() || null,
       email: form.email.value.trim(),
       password: form.password.value,
       phone: form.phone.value.trim() || null,
@@ -424,6 +446,14 @@ function wireRowActions(container, businessUnits) {
           : 'Email login belum tercatat untuk user ini.',
         fields: [
           { name: 'full_name', label: 'Nama Lengkap', type: 'text', required: true, value: currentName },
+          {
+            name: 'nickname',
+            label: 'Nama Panggilan',
+            type: 'text',
+            value: btn.dataset.nick ?? '',
+            placeholder: 'Opsional — kosong = kata pertama nama lengkap',
+            help: 'Dipakai untuk menyapa di Staff App. Nama lengkap tetap dipakai di rekap presensi, laporan NBM, dan dokumen cetak.'
+          },
           { name: 'phone', label: 'No. Telp (bukan email login)', type: 'tel', value: currentPhone, placeholder: 'Opsional' },
           {
             name: 'cash_account_limit',
@@ -447,6 +477,7 @@ function wireRowActions(container, businessUnits) {
         const kasLama = Number(btn.dataset.kas) || 1;
         await updateProfile(btn.dataset.userId, {
           full_name: values.full_name,
+          nickname: values.nickname?.trim() || null,
           phone: values.phone || null,
           cash_account_limit: kasBaru === kasLama ? undefined : kasBaru
         });

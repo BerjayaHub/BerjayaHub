@@ -13881,3 +13881,48 @@ sabotasenya sendiri tidak merusak apa pun:**
    `v_hari` diambil dari pengajuan asli alih-alih tanggal yang disetujui.
 3. Mengganti nama properti jadi `sumberJatahDimatikan` tetap **memuat** teks
    `sumberJatah`, sehingga audit yang mencarinya tetap cocok.
+
+---
+
+## Nama panggilan (0211)
+
+Staff App menyapa dengan kata pertama `full_name`. Untuk "Muhamad Soleh" itu
+jadi "Halo, Muhamad 👋" — padahal semua orang memanggilnya Soleh.
+
+Kolom `nickname` ditambahkan **di sebelah** `full_name`, bukan menggantikannya.
+`full_name` dipakai di tempat yang menuntut nama resmi: rekap presensi, laporan
+NBM, pesan cuti ke atasan, dan dokumen cetak. Memendekkannya supaya sapaan
+terdengar akrab berarti merusak semua itu sekaligus — dan kerusakannya baru
+terlihat berbulan-bulan kemudian, di dokumen yang jarang dibuka.
+
+**Kosong bukan keadaan khusus.** Yang tidak diisi jatuh ke kata pertama
+`full_name`, persis perilaku hari ini. Artinya migrasi ini tidak mengubah apa
+pun bagi staff yang sudah ada: tidak ada yang perlu diisi ulang, dan tidak ada
+sapaan yang mendadak kosong.
+
+Aturannya di `js/core/nama-tampil.js` — satu definisi, dipakai semua layar.
+Dipecah dengan `/\s+/`, bukan `split(' ')`: nama yang diketik dengan dua spasi
+("Muhamad  Soleh") menghasilkan elemen **kosong** di posisi pertama pada
+`split(' ')`, dan sapaannya jadi "Halo,  👋" tanpa nama. Data staff ini diketik
+manusia di HP, jadi itu bukan kasus pinggiran.
+
+Inisial avatar tetap diambil dari nama **lengkap**: dua huruf dari nama lengkap
+lebih membedakan orang di daftar ("MS" vs "MR") daripada dua huruf pertama
+panggilan yang sering sama.
+
+### Label yang menyesatkan, ikut dibetulkan
+
+Di halaman Profil, kolom `full_name` diberi label **"Nama Panggilan /
+Tampilan"** — persis kebingungan yang fitur ini pecahkan. Label itu mengundang
+staff memendekkan nama resminya sendiri jadi "Mamad", dan yang rusak adalah
+seluruh dokumen yang memakainya. Sekarang labelnya "Nama Lengkap", dan nama
+panggilan punya kolomnya sendiri di bawahnya.
+
+### Verifikasinya
+
+- `tools/test-nama-tampil.mjs` — 19 pemeriksaan, sebagian besar tentang cara
+  sapaan bisa berakhir kosong.
+- `tools/audit-nama-tampil.cjs` — cadangan ke nama lengkap, `/\s+/`, kolom
+  ikut diambil di ketiga jalur baca, isian tetap opsional, dan larangan
+  melabeli `full_name` sebagai "Panggilan" lagi.
+- `tools/sabotase-nama-tampil.mjs` — 12 kerusakan, semuanya tertangkap.

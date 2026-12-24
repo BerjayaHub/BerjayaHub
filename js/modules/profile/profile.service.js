@@ -18,6 +18,7 @@ export const MARITAL_LABEL = { kawin: 'Kawin', belum_kawin: 'Belum Kawin' };
 export const PROFILE_FIELDS = [
   'id',
   'full_name',
+  'nickname',
   'phone',
   'is_active',
   'ktp_name',
@@ -60,6 +61,10 @@ export async function getProfile(userId) {
 export async function updateProfileData(userId, values) {
   const payload = {
     full_name: values.full_name,
+    // `|| null`: string kosong tersimpan sebagai nilai yang ADA tapi kosong,
+    // dan aturan cadangan di `nama-tampil.js` jadi bergantung pada trim di
+    // sisi baca. Satu tempat saja yang memutuskan arti "kosong".
+    nickname: values.nickname?.trim() || null,
     phone: values.phone || null,
     ktp_name: values.ktp_name || null,
     ktp_number: values.ktp_number || null,

@@ -62,6 +62,7 @@ export async function renderProfilePage(container, ctx = {}) {
       </div>
 
       <div class="profile-list">
+        ${row('Nama panggilan', profile.nickname)}
         ${row('Nama sesuai KTP', profile.ktp_name)}
         ${row('No. KTP', profile.ktp_number)}
         ${row('Jenis Kelamin', GENDER_LABEL[profile.gender])}
@@ -130,7 +131,24 @@ export async function renderProfilePage(container, ctx = {}) {
       title: 'Data Diri',
       description: 'Lengkapi data berikut. Data ini dipakai untuk keperluan administrasi HR.',
       fields: [
-        { name: 'full_name', label: 'Nama Panggilan / Tampilan', type: 'text', required: true, value: profile.full_name ?? '' },
+        /* LABELNYA DIBETULKAN (0211).
+
+           Kolom ini dulu diberi label "Nama Panggilan / Tampilan" padahal
+           isinya `full_name` — nama yang dipakai rekap presensi, laporan NBM,
+           dan dokumen cetak. Labelnya mengundang orang memendekkan namanya
+           sendiri jadi "Mamad", dan yang rusak adalah seluruh dokumen resmi
+           yang memakainya, berbulan-bulan kemudian.
+
+           Sekarang nama panggilan punya kolomnya sendiri di bawah. */
+        { name: 'full_name', label: 'Nama Lengkap', type: 'text', required: true, value: profile.full_name ?? '' },
+        {
+          name: 'nickname',
+          label: 'Nama Panggilan',
+          type: 'text',
+          value: profile.nickname ?? '',
+          placeholder: 'Opsional',
+          help: 'Dipakai untuk menyapa di aplikasi. Dikosongkan = memakai kata pertama nama lengkap.'
+        },
         { name: 'phone', label: 'No. Telp', type: 'tel', value: profile.phone ?? '' },
         { name: 'ktp_name', label: 'Nama sesuai KTP', type: 'text', value: profile.ktp_name ?? '' },
         { name: 'ktp_number', label: 'No. KTP', type: 'text', value: profile.ktp_number ?? '' },

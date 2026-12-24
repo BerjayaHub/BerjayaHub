@@ -14,7 +14,7 @@ export async function listStaffWithScopes() {
       business_units(name),
       divisions(name),
       outlets(name),
-      user_profiles(id, full_name, phone, email, is_active, cash_account_limit)
+      user_profiles(id, full_name, nickname, phone, email, is_active, cash_account_limit)
     `)
     .order('business_unit_id');
 
@@ -95,13 +95,13 @@ export async function listOutlets(businessUnitId) {
   return data ?? [];
 }
 
-export async function updateProfile(userId, { full_name, phone, is_active, cash_account_limit }) {
+export async function updateProfile(userId, { full_name, nickname, phone, is_active, cash_account_limit }) {
   // .select() WAJIB. PostgREST tidak menganggap penolakan RLS sebagai error:
   // UPDATE yang tidak menyentuh baris apa pun tetap balik "sukses", dan admin
   // melihat toast "Data staff diperbarui" untuk perubahan yang tidak terjadi.
   const { data, error } = await supabase
     .from('user_profiles')
-    .update({ full_name, phone, is_active, cash_account_limit })
+    .update({ full_name, nickname, phone, is_active, cash_account_limit })
     .eq('id', userId)
     .select('id');
   if (error) throw error;

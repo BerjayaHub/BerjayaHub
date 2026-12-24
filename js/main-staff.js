@@ -29,7 +29,8 @@ import { renderReservationPage } from './modules/reservation/reservation.page.js
 import { renderAssetPage } from './modules/asset/asset.page.js';
 import { renderShiftPage } from './modules/shift/shift.page.js';
 import { renderKontenPage } from './modules/konten/konten.page.js';
-import { renderProfilePage, initials } from './modules/profile/profile.page.js';
+import { renderProfilePage } from './modules/profile/profile.page.js';
+import { namaTampil, inisialNama } from './core/nama-tampil.js';
 import { getStaffPhotoUrl } from './modules/profile/profile.service.js';
 import { loadingHtml, sekaliJalan } from './core/loading.js';
 import { pasangPenandaKoneksi } from './core/koneksi.js';
@@ -330,9 +331,12 @@ async function renderShellForBu(context, availableBUs, activeBuId) {
              Yang berubah: blok sapaan besar di bawah topbar dihapus, dan foto
              yang dulu ada di sana pindah ke tempat nama sudah tertulis, supaya
              nama orangnya tidak muncul dua kali di satu layar. -->
-        <div class="topbar-logo hero-avatar" id="hero-avatar">${escapeHtml(initials(context.profile.full_name))}</div>
+        <div class="topbar-logo hero-avatar" id="hero-avatar">${escapeHtml(inisialNama(context.profile))}</div>
         <div class="topbar-info">
-          <div class="topbar-name">Halo, ${escapeHtml((context.profile.full_name || '').split(' ')[0] || 'Halo')} 👋</div>
+          <!-- Nama panggilan kalau diisi, kata pertama nama lengkap kalau tidak
+               (0211). Aturannya di core/nama-tampil.js supaya tidak ada layar
+               yang memotong namanya dengan cara sendiri. -->
+          <div class="topbar-name">Halo, ${escapeHtml(namaTampil(context.profile) || 'Halo')} 👋</div>
           ${buLine}
           ${outletLine}
         </div>
