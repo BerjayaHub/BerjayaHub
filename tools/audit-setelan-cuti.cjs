@@ -119,6 +119,73 @@ if (mig) {
 }
 
 // =====================================================================
+// 1b. Jenis cuti GLOBAL harus ikut kebijakan BU (0212).
+// =====================================================================
+const relMig2 = 'supabase/migrations/0212_jatah_cuti_jenis_global.sql';
+const mig2 = baca(relMig2);
+if (mig2) {
+  /* Komentar SQL dibuang dulu. Berkas 0212 MENGUTIP kode lamanya di dalam
+     komentar untuk menjelaskan kesalahannya — dan pemeriksaan "jangan kembali
+     memakai pola ini" langsung cocok dengan kutipan itu, lalu menuduh berkas
+     yang justru memperbaikinya. */
+  const sql2 = mig2.replace(/--[^\n]*/g, '');
+  /* BU diambil dari BASIS STAFF, bukan dari jenis cutinya.
+
+     `leave_types.business_unit_id` BOLEH NULL — itulah jenis "Global" yang
+     berlaku untuk semua BU, dan bentuk yang dipakai tiga jenis bawaan sejak
+     0013. Versi 0210 mencari setelan BU lewat kolom itu, sehingga untuk jenis
+     global join-nya tidak menghasilkan apa pun dan fungsinya selalu
+     mengembalikan null — mode "ikut setelan BU" tidak berpengaruh pada jenis
+     cuti yang paling banyak dipakai, tanpa galat di mana pun. */
+  if (!/from membership_scopes ms/.test(sql2)) {
+    salah(
+      `${relMig2}: BU tidak lagi diambil dari basis staff. Jenis cuti GLOBAL (business_unit_id null) akan kehilangan ` +
+        'jatah BU-nya, dan tidak ada galat yang menunjukkannya.'
+    );
+  }
+  if (/join business_units bu on bu\.id = t\.business_unit_id/.test(sql2)) {
+    salah(`${relMig2}: kembali mencari BU lewat \`leave_types.business_unit_id\` — itu null untuk jenis Global.`);
+  }
+  // Jenis milik BU LAIN tidak boleh ikut terbaca sebagai jatah orang ini.
+  if (!/t\.business_unit_id is null\s*\n?\s*or t\.business_unit_id = \(select business_unit_id from basis\)/.test(sql2)) {
+    salah(`${relMig2}: jenis cuti milik BU lain tidak disaring — jatahnya bisa terbaca untuk staff BU yang berbeda.`);
+  }
+}
+
+// =====================================================================
+// 1c. Hak cuti di mode BU (Staff App).
+// =====================================================================
+const relSvcHak = 'js/modules/leave/leave.service.js';
+const isiSvcHak = baca(relSvcHak);
+if (isiSvcHak) {
+  const kode = tanpaKomentar(isiSvcHak);
+
+  /* Mode "ikut setelan BU" harus membuka HAKNYA juga, bukan hanya angkanya.
+     Versi pertama 0210 hanya mengubah jatah, sehingga menyalakan mode BU tidak
+     mengubah apa pun yang dilihat staff — layarnya tetap menulis "Kamu belum
+     diberi hak jenis cuti apa pun" tepat setelah admin mengatur jatah untuk
+     seluruh BU. */
+  if (!/async function hakCutiSaya\(uid\)/.test(kode)) {
+    salah(`${relSvcHak}: \`hakCutiSaya\` hilang — hak cuti kembali hanya dari leave_entitlements.`);
+  }
+  if (!/listAllowedLeaveTypes[\s\S]{0,300}hakCutiSaya\(uid\)/.test(kode)) {
+    salah(`${relSvcHak}: daftar jenis cuti yang boleh diajukan tidak lewat \`hakCutiSaya\`.`);
+  }
+  if (!/getMyEntitlementSummary[\s\S]{0,400}hakCutiSaya\(uid\)/.test(kode)) {
+    salah(`${relSvcHak}: ringkasan hak & sisa jatah di Staff App tidak lewat \`hakCutiSaya\`.`);
+  }
+
+  // Jenis GLOBAL wajib ikut terambil, kalau tidak daftarnya kosong untuk BU
+  // yang seluruh jenis cutinya global — keadaan yang justru paling umum.
+  if (!/business_unit_id\.is\.null,business_unit_id\.eq\.\$\{buId\}/.test(kode)) {
+    salah(
+      `${relSvcHak}: jenis cuti GLOBAL tidak ikut diambil di \`hakCutiSaya\`. Untuk BU yang seluruh jenis cutinya ` +
+        'global, daftarnya akan kosong — dan staff tetap melihat "belum diberi hak jenis cuti apa pun".'
+    );
+  }
+}
+
+// =====================================================================
 // 2. Sisi layar: jatah efektif & setelan.
 // =====================================================================
 const relMurni = 'js/modules/leave/sisa-cuti.js';
@@ -141,6 +208,25 @@ if (isiMurni) {
   }
   if (!/modeJatah === 'ikut_bu' && deductsQuota/.test(kode)) {
     salah(`${relMurni}: default BU dipakai tanpa memeriksa mode atau tanpa memeriksa jenis yang memotong jatah.`);
+  }
+  /* `teksSel` memutuskan lewat KEADAAN, bukan `punyaHak`.
+
+     Versi sebelumnya memeriksa `!punyaHak` lebih dulu, dan sejak mode BU ada
+     itu menghasilkan sel yang isinya saling bertentangan: "belum diberi" di
+     baris atas, "jatah BU" di baris bawah — dua jawaban untuk satu pertanyaan,
+     di kotak yang sama. */
+  if (!/if \(sel\.keadaan === KEADAAN\.BERKUOTA\) return `\$\{sel\.sisa\} dari \$\{sel\.kuota\}`;/.test(kode)) {
+    salah(
+      `${relMurni}: \`teksSel\` tidak lagi mendahulukan keadaan BERKUOTA. Sel yang jatahnya sudah berlaku dari BU akan ` +
+        'tertulis "belum diberi" — bertentangan dengan penanda "jatah BU" di sel yang sama.'
+    );
+  }
+  if (!/belumDiatur: sel\.every\(\(c\) => c\.keadaan !== KEADAAN\.BERKUOTA && !c\.punyaHak\)/.test(kode)) {
+    salah(
+      `${relMurni}: "belum diatur" dinilai dari baris Hak & Jatah saja. Staff yang sudah punya jatah penuh dari BU akan ` +
+        'dihitung sebagai pekerjaan yang belum dikerjakan — dan banner yang menyebut pekerjaan yang tidak ada akan ' +
+        'berhenti dibaca.'
+    );
   }
   if (!/sumberJatah/.test(kode)) {
     salah(

@@ -13926,3 +13926,80 @@ panggilan punya kolomnya sendiri di bawahnya.
   ikut diambil di ketiga jalur baca, isian tetap opsional, dan larangan
   melabeli `full_name` sebagai "Panggilan" lagi.
 - `tools/sabotase-nama-tampil.mjs` — 12 kerusakan, semuanya tertangkap.
+
+---
+
+## Mode "ikut setelan BU" berhenti di setengah jalan (0212)
+
+Dilaporkan dari lapangan: admin menyalakan mode BU, mengisi Jatah default 12
+hari, dan staff bernama Subur tetap melihat **"Kamu belum diberi hak jenis cuti
+apa pun"**. Setelannya benar — yang salah tiga hal sekaligus di sisi kami, dan
+ketiganya buah dari satu kesalahan yang sama: 0210 mengubah **angka jatah**
+tanpa mengubah **hak** maupun **tampilannya**.
+
+### 1. Jenis cuti GLOBAL tidak pernah mendapat jatah BU
+
+`jatah_cuti_efektif()` mencari setelan BU lewat jenis cutinya:
+
+```sql
+join business_units bu on bu.id = t.business_unit_id
+```
+
+Padahal `leave_types.business_unit_id` **boleh null** — itulah jenis "Global"
+yang berlaku untuk semua BU, dan bentuk yang dipakai tiga jenis bawaan sejak
+0013 (Cuti Tahunan, Sakit, Izin). Untuk baris itu join-nya tidak menghasilkan
+apa pun, jadi fungsinya selalu mengembalikan `null`.
+
+Artinya mode BU tidak berpengaruh sama sekali pada jenis cuti yang **paling
+banyak dipakai**, dan tidak ada galat di mana pun.
+
+0212 mengambil BU dari **basis staff** (`membership_scopes`), bukan dari jenis
+cutinya. Itu juga lebih benar secara makna: yang menentukan kebijakan cuti
+seseorang adalah BU tempat ia bekerja.
+
+**Kenapa tes tidak menangkapnya:** `test-migrasi-0210.mjs` membuat jenis
+cutinya dengan `business_unit_id` terisi — bentuk yang terlintas saat
+menulisnya. Tesnya menguji satu-satunya bentuk yang kebetulan bekerja. §7
+sekarang menutup celahnya, termasuk jenis milik BU lain yang tidak boleh bocor.
+
+**Yang lebih buruk:** sisi layar tidak pernah memeriksa kepemilikan BU, jadi
+tabel admin menampilkan "12 dari 12 · jatah BU" sementara server menghitung
+"tanpa batas". Dua angka berbeda untuk satu pertanyaan — dan layarnya yang
+meyakinkan.
+
+### 2. Hak masih menunggu didaftarkan satu per satu
+
+`listAllowedLeaveTypes()` hanya membaca `leave_entitlements`, jadi menyalakan
+mode BU tidak mengubah apa pun yang dilihat staff. Sekarang `hakCutiSaya()`
+menggabungkan dua sumber: pada mode `ikut_bu` seluruh jenis cuti **aktif** milik
+BU basis (termasuk yang Global) ikut terbuka, dan baris `leave_entitlements`
+tetap dipakai untuk memberi **angka khusus** serta memberi hak pada mode
+`per_orang`.
+
+### 3. Sel yang isinya saling bertentangan
+
+`teksSel` memeriksa `!punyaHak` lebih dulu, sehingga sel menampilkan **"belum
+diberi"** di baris atas dan **"jatah BU"** di baris bawah — dua jawaban untuk
+satu pertanyaan, di kotak yang sama. Banner di atasnya juga melaporkan "38 staff
+jatahnya belum diatur" padahal mode BU sudah memberi mereka 12 hari; banner yang
+menyebut pekerjaan yang tidak ada akan berhenti dibaca.
+
+Sekarang keadaan yang memutuskan labelnya: kalau jatahnya sudah berlaku — dari
+mana pun asalnya — yang ditampilkan adalah angkanya.
+
+### Verifikasinya
+
+`test-migrasi-0210.mjs` naik jadi 36 pemeriksaan (§7 khusus jenis Global).
+`audit-setelan-cuti.cjs` dan `sabotase-setelan-cuti.mjs` bertambah 7 kerusakan.
+
+**Tiga sabotase lolos pada percobaan pertama:**
+
+- dua di antaranya menyasar `jatah_cuti_efektif` di **0210**, padahal 0212
+  menulis ulang fungsi itu — merusak versi lamanya tidak berpengaruh apa pun.
+  Persis jebakan "berkas basi" yang sudah berulang kali menggigit di repo ini:
+  harness tetap hijau sambil berhenti menguji apa pun. Keduanya diarahkan ke
+  0212;
+- satu lagi memperlihatkan audit yang menuduh berkas yang benar: 0212
+  **mengutip** kode lamanya di dalam komentar untuk menjelaskan kesalahannya,
+  dan pemeriksaan "jangan kembali memakai pola ini" cocok dengan kutipan itu.
+  Auditnya sekarang membuang komentar SQL lebih dulu.

@@ -208,9 +208,15 @@ export function susunSisaCuti({ staff, jenis, entitlements, pengajuan, tahun, mo
       userId: s.user_id,
       nama: s.full_name ?? '-',
       outlet: s.outlet_name ?? s.outlet ?? '',
-      // Staff yang sama sekali belum diberi hak apa pun ditandai, supaya bisa
-      // dicari cepat — ini keadaan yang perlu dikerjakan, bukan sekadar nol.
-      belumDiatur: sel.every((c) => !c.punyaHak),
+      /* "Belum diatur" dinilai dari JATAH YANG BERLAKU, bukan dari ada atau
+         tidaknya baris di Hak & Jatah.
+
+         Sejak mode "ikut setelan BU" (0210), staff tanpa baris apa pun bisa
+         saja sudah punya jatah penuh dari BU — menandainya "belum diatur sama
+         sekali" membuat banner melaporkan 38 staff yang perlu dikerjakan
+         padahal tidak ada yang perlu dikerjakan. Banner yang menyebut
+         pekerjaan yang tidak ada akan berhenti dibaca. */
+      belumDiatur: sel.every((c) => c.keadaan !== KEADAAN.BERKUOTA && !c.punyaHak),
       sel
     };
   });
@@ -222,9 +228,21 @@ export function susunSisaCuti({ staff, jenis, entitlements, pengajuan, tahun, mo
 export function teksSel(sel) {
   if (!sel) return '-';
   if (sel.keadaan === KEADAAN.TIDAK_DIPOTONG) return '—';
+
+  /* KEADAAN yang memutuskan labelnya, bukan `punyaHak`.
+
+     Versi sebelumnya memeriksa `!sel.punyaHak` LEBIH DULU, dan sejak mode
+     "ikut setelan BU" ada (0210) itu menghasilkan sel yang isinya saling
+     bertentangan: tertulis "belum diberi" sementara di bawahnya tertulis
+     "jatah BU" — dua jawaban berbeda untuk satu pertanyaan, di kotak yang
+     sama. Yang benar: kalau jatahnya sudah berlaku (dari mana pun asalnya),
+     yang ditampilkan adalah angkanya. */
+  if (sel.keadaan === KEADAAN.BERKUOTA) return `${sel.sisa} dari ${sel.kuota}`;
+
+  // Sampai sini jatahnya memang tidak ada. Bedanya cuma: sudah didaftarkan
+  // tapi angkanya kosong, atau belum didaftarkan sama sekali.
   if (!sel.punyaHak) return 'belum diberi';
-  if (sel.keadaan === KEADAAN.TANPA_BATAS) return `${sel.terpakai} terpakai`;
-  return `${sel.sisa} dari ${sel.kuota}`;
+  return `${sel.terpakai} terpakai`;
 }
 
 /**

@@ -2,6 +2,7 @@ import { supabase } from '../../config/supabase-client.js';
 import { compressImage } from '../../core/image-compress.js';
 import { ambilSemua, ambilPerPotong } from '../../core/ambil-semua.js';
 import { argumenRpc } from '../../core/rpc-args.js';
+import { getMyBaseScope } from '../../core/base-scope.js';
 
 // ---- Util ----
 
@@ -90,20 +91,95 @@ function tahunBerjalanWIB() {
 }
 
 /** Ringkasan hak & sisa jatah per jenis untuk staff yang login (tahun berjalan). */
+/**
+ * Jenis cuti yang BERLAKU untuk staff yang login, beserta jatahnya.
+ *
+ * ============ DUA SUMBER HAK, BUKAN SATU ============
+ *
+ * Sebelum 0210, hak datang HANYA dari `leave_entitlements`: staff yang belum
+ * didaftarkan admin tidak melihat jenis cuti apa pun. Itu masuk akal selama
+ * jatah memang diatur satu per satu.
+ *
+ * Pada mode "ikut setelan BU" aturannya berbeda, dan sempat tertinggal setengah
+ * jalan: angkanya sudah ikut BU, tetapi HAKNYA masih menunggu didaftarkan —
+ * sehingga menyalakan mode BU tidak mengubah apa pun yang dilihat staff. Yang
+ * terlihat di Staff App adalah "Kamu belum diberi hak jenis cuti apa pun",
+ * tepat setelah admin mengatur jatah untuk seluruh BU.
+ *
+ * Sekarang pada mode `ikut_bu` seluruh jenis cuti AKTIF milik BU basis staff
+ * ikut terbuka, dan baris `leave_entitlements` tetap dipakai untuk dua hal:
+ * memberi angka khusus, dan memberi hak pada mode `per_orang`.
+ */
+async function hakCutiSaya(uid) {
+  const [{ data: rows, error }, basis] = await Promise.all([
+    supabase.from('leave_entitlements').select('leave_type_id, quota_days, leave_types(id, name, deducts_quota, requires_attachment, is_active)').eq('user_id', uid),
+    // Gagal membaca basis bukan alasan menolak semua hak: yang dari
+    // entitlements tetap berlaku. Mode BU-nya saja yang tidak terpakai.
+    getMyBaseScope({}).catch(() => ({}))
+  ]);
+  if (error) throw error;
+
+  const perOrang = new Map();
+  for (const r of rows ?? []) {
+    if (r.leave_types?.is_active) perOrang.set(r.leave_type_id, r);
+  }
+
+  const buId = basis?.business_unit_id ?? null;
+  let modeBu = false;
+  let jenisBu = [];
+  if (buId) {
+    const [{ data: bu }, { data: jenis }] = await Promise.all([
+      supabase.from('business_units').select('leave_quota_mode').eq('id', buId).maybeSingle(),
+      /* GLOBAL IKUT. `business_unit_id` boleh null — itulah jenis cuti yang
+         berlaku untuk semua BU, dan bentuk yang dipakai tiga jenis bawaan
+         sejak 0013 (Cuti Tahunan, Sakit, Izin).
+
+         Versi pertama fungsi ini hanya mengambil `eq('business_unit_id', buId)`
+         dan karena itu mengembalikan daftar KOSONG untuk BU yang jenis cutinya
+         semua global — yaitu keadaan yang sebenarnya paling umum. Tidak ada
+         galat; staff hanya tetap melihat "belum diberi hak jenis cuti apa pun"
+         setelah admin menyalakan mode BU. */
+      supabase
+        .from('leave_types')
+        .select('id, name, deducts_quota, requires_attachment, is_active, default_quota')
+        .or(`business_unit_id.is.null,business_unit_id.eq.${buId}`)
+        .eq('is_active', true)
+    ]);
+    modeBu = (bu?.leave_quota_mode ?? 'per_orang') === 'ikut_bu';
+    jenisBu = jenis ?? [];
+  }
+
+  const hasil = new Map();
+  if (modeBu) {
+    for (const t of jenisBu) {
+      hasil.set(t.id, { leave_type_id: t.id, tipe: t, quota_days: t.deducts_quota ? t.default_quota : null, dariBu: true });
+    }
+  }
+  // Baris per orang ditimpakan BELAKANGAN supaya angkanya menang — aturan yang
+  // sama dengan `jatah_cuti_efektif()` di database (0210).
+  for (const [id, r] of perOrang) {
+    const dasar = hasil.get(id);
+    hasil.set(id, {
+      leave_type_id: id,
+      tipe: r.leave_types,
+      quota_days: r.quota_days !== null && r.quota_days !== undefined ? r.quota_days : (dasar?.quota_days ?? null),
+      dariBu: false
+    });
+  }
+
+  return Array.from(hasil.values()).filter((x) => x.tipe?.is_active);
+}
+
 export async function getMyEntitlementSummary() {
   const uid = await currentUserId();
   if (!uid) return [];
   const year = tahunBerjalanWIB();
-  const [{ data, error }, used] = await Promise.all([
-    supabase.from('leave_entitlements').select('leave_type_id, quota_days, leave_types(name, deducts_quota)').eq('user_id', uid),
-    usedDaysByType(uid, year)
-  ]);
-  if (error) throw error;
-  return (data ?? [])
+  const [hak, used] = await Promise.all([hakCutiSaya(uid), usedDaysByType(uid, year)]);
+  return hak
     .map((e) => ({
       leave_type_id: e.leave_type_id,
-      name: e.leave_types?.name ?? '-',
-      has_quota: !!e.leave_types?.deducts_quota,
+      name: e.tipe?.name ?? '-',
+      has_quota: !!e.tipe?.deducts_quota,
       quota_days: e.quota_days == null ? null : Number(e.quota_days),
       used: used[e.leave_type_id] ?? 0
     }))
@@ -114,14 +190,10 @@ export async function getMyEntitlementSummary() {
 export async function listAllowedLeaveTypes() {
   const uid = await currentUserId();
   if (!uid) return [];
-  const { data, error } = await supabase
-    .from('leave_entitlements')
-    .select('leave_types(id, name, requires_attachment, is_active)')
-    .eq('user_id', uid);
-  if (error) throw error;
-  return (data ?? [])
-    .map((e) => e.leave_types)
-    .filter((t) => t && t.is_active)
+  const hak = await hakCutiSaya(uid);
+  return hak
+    .map((e) => e.tipe)
+    .filter(Boolean)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

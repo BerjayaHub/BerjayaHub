@@ -19,6 +19,7 @@ const P = (rel) => path.join(AKAR, rel);
 
 
 const MIG = 'supabase/migrations/0210_setelan_cuti_per_bu.sql';
+const MIG2 = 'supabase/migrations/0212_jatah_cuti_jenis_global.sql';
 const MURNI = 'js/modules/leave/sisa-cuti.js';
 const SVC = 'js/modules/leave/leave.service.js';
 const ADMIN = 'js/modules/leave/leave.admin.page.js';
@@ -27,7 +28,7 @@ const TANDA = 'js/core/tanda-versi.js';
 const JSONV = 'versi.json';
 
 const asli = new Map();
-for (const rel of [MIG, MURNI, SVC, ADMIN, VERSI, TANDA, JSONV]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [MIG, MIG2, MURNI, SVC, ADMIN, VERSI, TANDA, JSONV]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 // ============ JEJAK "SABOTASE SEDANG TERPASANG" ============
 //
@@ -182,9 +183,16 @@ sabotase(
   TES_MIG
 );
 
+/* SASARANNYA 0212, BUKAN 0210.
+
+   `jatah_cuti_efektif` ditulis ulang oleh 0212, jadi merusak versinya di 0210
+   tidak berpengaruh apa pun — migrasi berikutnya menimpanya. Dua sabotase ini
+   memang lolos pada percobaan pertama karena itu, dan itu persis jebakan
+   "berkas basi" yang sudah berulang kali menggigit di repo ini: harness yang
+   menyasar migrasi LAMA tetap hijau sambil berhenti menguji apa pun. */
 sabotase(
   'angka per orang tidak lagi menang — pengecualian masa kerja terhapus oleh default BU',
-  MIG,
+  MIG2,
   '           when e.quota_days is not null then e.quota_days',
   '           when false then e.quota_days',
   TES_MIG
@@ -192,7 +200,7 @@ sabotase(
 
 sabotase(
   'mode diabaikan — default BU dipakai walau BU memilih atur per orang',
-  MIG,
+  MIG2,
   "           when bu.leave_quota_mode = 'ikut_bu' and t.deducts_quota then t.default_quota",
   '           when t.deducts_quota then t.default_quota',
   TES_MIG
@@ -290,12 +298,74 @@ sabotase(
   AUDIT
 );
 
+console.log('\n== JENIS CUTI GLOBAL (0212) ==');
+
+sabotase(
+  'BU dicari lewat leave_types.business_unit_id lagi — jenis Global (null) kehilangan jatah BU, tanpa galat',
+  MIG2,
+  '    left join business_units bu on bu.id = (select business_unit_id from basis)',
+  '    left join business_units bu on bu.id = t.business_unit_id',
+  TES_MIG
+);
+
+sabotase(
+  'basis staff tidak lagi dicari — mode BU berhenti berlaku untuk semua orang',
+  MIG2,
+  '      from membership_scopes ms',
+  '      from (select null::uuid as business_unit_id, null::uuid as user_id, false as is_primary) ms',
+  AUDIT
+);
+
+sabotase(
+  'jenis cuti milik BU lain ikut terbaca — jatah 30 hari BU sebelah bocor ke staff BU ini',
+  MIG2,
+  "     and (t.business_unit_id is null\n          or t.business_unit_id = (select business_unit_id from basis));",
+  '     ;',
+  TES_MIG
+);
+
+console.log('\n== HAK CUTI DI MODE BU ==');
+
+sabotase(
+  'jenis GLOBAL tidak ikut diambil — staff tetap melihat "belum diberi hak jenis cuti apa pun" setelah mode BU dinyalakan',
+  SVC,
+  '        .or(`business_unit_id.is.null,business_unit_id.eq.${buId}`)',
+  "        .eq('business_unit_id', buId)",
+  AUDIT
+);
+
+sabotase(
+  'daftar jenis cuti kembali hanya dari entitlements — mode BU tidak mengubah apa pun yang dilihat staff',
+  SVC,
+  '  const hak = await hakCutiSaya(uid);',
+  '  const hak = [];',
+  AUDIT
+);
+
+console.log('\n== SEL YANG ISINYA BERTENTANGAN ==');
+
+sabotase(
+  'teksSel memutuskan lewat punyaHak lagi — sel tertulis "belum diberi" sekaligus "jatah BU"',
+  MURNI,
+  '  if (sel.keadaan === KEADAAN.BERKUOTA) return `${sel.sisa} dari ${sel.kuota}`;',
+  "  if (!sel.punyaHak) return 'belum diberi';",
+  AUDIT
+);
+
+sabotase(
+  '"belum diatur" dihitung dari baris Hak & Jatah lagi — banner melaporkan puluhan pekerjaan yang tidak ada',
+  MURNI,
+  '      belumDiatur: sel.every((c) => c.keadaan !== KEADAAN.BERKUOTA && !c.punyaHak),',
+  '      belumDiatur: sel.every((c) => !c.punyaHak),',
+  AUDIT
+);
+
 console.log('\n== TANDA VERSI ==');
 
 sabotase(
   'versi.json meleset dari konstanta — "versi baru tersedia" menyala selamanya sampai diabaikan',
   JSONV,
-  '"versi": "2026.12.24-1"',
+  '"versi": "2026.12.24-3"',
   '"versi": "2026.12.24-9"',
   AUDIT
 );

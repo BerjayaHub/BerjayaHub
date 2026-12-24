@@ -1,4 +1,4 @@
 {
-  "versi": "2026.12.24-2",
+  "versi": "2026.12.24-3",
   "catatan": "Dibaca js/core/versi.js untuk menjawab 'app saya sudah terbaru belum'. WAJIB sama persis dengan konstanta VERSI di berkas itu — dijaga tools/audit-versi.cjs. Naikkan bersama setiap deploy."
 }

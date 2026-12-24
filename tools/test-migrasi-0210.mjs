@@ -50,6 +50,7 @@ await db.exec(`
  create table business_units (id uuid primary key default gen_random_uuid(), name text);
  create table outlets (id uuid primary key default gen_random_uuid(), business_unit_id uuid references business_units(id), name text);
  create table user_profiles (id uuid primary key, full_name text);
+ create table membership_scopes (id uuid primary key default gen_random_uuid(), user_id uuid, business_unit_id uuid, outlet_id uuid, is_primary boolean default false);
  create table leave_types (
    id uuid primary key default gen_random_uuid(),
    business_unit_id uuid references business_units(id),
@@ -75,10 +76,11 @@ await db.exec(`
 
 // Migrasi yang diuji dimuat apa adanya; `notify pgrst` dibuang karena PGlite
 // tidak punya PostgREST untuk diberi tahu.
-const sql = fs
-  .readFileSync(path.join(AKAR, 'supabase/migrations/0210_setelan_cuti_per_bu.sql'), 'utf8')
-  .replace(/notify pgrst[^;]*;/g, '');
-await db.exec(sql);
+for (const berkas of ['0210_setelan_cuti_per_bu.sql', '0212_jatah_cuti_jenis_global.sql']) {
+  await db.exec(
+    fs.readFileSync(path.join(AKAR, 'supabase/migrations', berkas), 'utf8').replace(/notify pgrst[^;]*;/g, '')
+  );
+}
 
 const BU = (await satu(`insert into business_units(name) values('Cafe') returning id`)).id;
 const OUT = (await satu(`insert into outlets(business_unit_id,name) values($1,'Sentul') returning id`, [BU])).id;
@@ -86,6 +88,9 @@ const ADMIN = '11111111-1111-1111-1111-111111111111';
 const STAF = '22222222-2222-2222-2222-222222222222';
 const STAF2 = '33333333-3333-3333-3333-333333333333';
 await q(`insert into user_profiles(id,full_name) values($1,'Admin Satu'),($2,'Budi'),($3,'Siti')`, [ADMIN, STAF, STAF2]);
+// Basis staff: 0212 mengambil BU dari sini, bukan dari jenis cutinya.
+await q(`insert into membership_scopes(user_id,business_unit_id,outlet_id,is_primary)
+         values($1,$4,$5,true),($2,$4,$5,true),($3,$4,$5,true)`, [ADMIN, STAF, STAF2, BU, OUT]);
 
 const TAHUNAN = (
   await satu(`insert into leave_types(business_unit_id,name,deducts_quota,default_quota) values($1,'Cuti Tahunan',true,12) returning id`, [BU])
@@ -245,6 +250,44 @@ benar('§6 bukan admin tidak bisa menyetujui', /tidak berwenang/i.test((await ga
 await jadi(ADMIN);
 await q(`select setujui_cuti($1,'approved')`, [c4]);
 benar('§6 pengajuan yang sudah diproses tidak bisa diproses lagi', /sudah diproses/i.test((await galat(`select setujui_cuti($1,'rejected')`, [c4])) ?? ''));
+
+// ===============================================================
+console.log('§7 Jenis cuti GLOBAL (business_unit_id null)');
+// ===============================================================
+/* Bentuk yang dipakai tiga jenis cuti bawaan sejak 0013 — dan satu-satunya
+   bentuk yang TIDAK diuji saat 0210 ditulis. Akibatnya mode "ikut setelan BU"
+   tidak berpengaruh pada jenis cuti yang paling banyak dipakai, tanpa galat
+   di mana pun. Diperbaiki 0212. */
+const GLOBAL = (
+  await satu(`insert into leave_types(business_unit_id,name,deducts_quota,default_quota) values(null,'Cuti Tahunan Global',true,12) returning id`)
+).id;
+
+await jadi(ADMIN);
+await q(`select atur_setelan_cuti($1,'per_orang',true)`, [BU]);
+cek('§7 mode per_orang: tetap null', num((await satu(`select jatah_cuti_efektif($1,$2) as v`, [STAF, GLOBAL])).v), null);
+
+await q(`select atur_setelan_cuti($1,'ikut_bu',true)`, [BU]);
+cek('§7 mode ikut_bu: jenis global IKUT jatah BU', num((await satu(`select jatah_cuti_efektif($1,$2) as v`, [STAF, GLOBAL])).v), 12);
+
+// Jenis milik BU LAIN tidak boleh ikut terbaca sebagai jatah orang ini.
+const BU2 = (await satu(`insert into business_units(name) values('Bengkel') returning id`)).id;
+const LAIN = (
+  await satu(`insert into leave_types(business_unit_id,name,deducts_quota,default_quota) values($1,'Cuti Khusus Bengkel',true,30) returning id`, [BU2])
+).id;
+cek('§7 jenis milik BU lain tidak memberi jatah', num((await satu(`select jatah_cuti_efektif($1,$2) as v`, [STAF, LAIN])).v), null);
+
+// Staff tanpa basis sama sekali: tidak melempar, dan tidak mengarang jatah.
+const NOMAD = '44444444-4444-4444-4444-444444444444';
+await q(`insert into user_profiles(id,full_name) values($1,'Tanpa Basis')`, [NOMAD]);
+cek('§7 staff tanpa basis tidak melempar', num((await satu(`select jatah_cuti_efektif($1,$2) as v`, [NOMAD, GLOBAL])).v), null);
+
+// Dan penjaga minusnya ikut berlaku untuk jenis global.
+await q(`select atur_setelan_cuti($1,'ikut_bu',false)`, [BU]);
+const g1 = await ajukan(STAF, GLOBAL, '2029-01-01', '2029-01-13');
+benar(
+  '§7 penjaga minus berlaku untuk jenis global',
+  /tidak cukup/i.test((await galat(`select setujui_cuti($1,'approved')`, [g1])) ?? '')
+);
 
 console.log(gagal ? `\n❌ test-migrasi-0210: ${gagal}/${n} GAGAL` : `\n✅ test-migrasi-0210: ${n}/${n} lulus`);
 process.exit(gagal ? 1 : 0);

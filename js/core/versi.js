@@ -27,7 +27,7 @@
  *  dengan isi `versi.json` di akar repo. Dijaga `audit-versi.cjs`: dua angka
  *  yang berbeda membuat setiap orang melihat "versi baru tersedia" selamanya,
  *  dan tanda yang selalu menyala sama saja dengan tanda yang tidak ada. */
-export const VERSI = '2026.12.24-2';
+export const VERSI = '2026.12.24-3';
 
 /** Alamat berkas penanda versi di server. */
 const BERKAS_VERSI = './versi.json';
