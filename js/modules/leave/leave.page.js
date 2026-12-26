@@ -1,5 +1,6 @@
 import { toast, confirmDialog, formDialog, shareDialog } from '../../core/ui.js';
 import { fmtRentang, diubahAdmin } from './pesan-cuti.js';
+import { caraKerjaHtml } from '../../core/cara-kerja.js';
 import {
   getMyEntitlementSummary,
   listAllowedLeaveTypes,
@@ -54,17 +55,26 @@ export async function renderLeavePage(container, { userId, businessUnitId, outle
 
   container.innerHTML = `
     <h1>Pengajuan Cuti</h1>
-    <p style="font-size:0.8rem;color:var(--color-text-muted);margin:0 0 12px">
+    <p class="field-help" style="margin:0 0 12px">
       ${
+        // KE MANA pengajuannya pergi: perlu dibaca SEKARANG, jadi tetap
+        // terlihat dan dipotong jadi satu baris. "Berpindah BU tidak mengubah
+        // tujuannya" adalah latar belakang — turun ke "Cara kerja" di bawah.
         namaBasis
           ? `Pengajuanmu masuk ke <strong>${escapeHtml(namaBasis.name)}</strong>${
               namaBasis.business_unit_name ? ` — ${escapeHtml(namaBasis.business_unit_name)}` : ''
-            }, sesuai tempat kerja utamamu (★). Berpindah BU di menu atas tidak mengubah tujuannya.`
+            }.`
           : adaBasis
             ? 'Pengajuanmu mengikuti tempat kerja utamamu (★), bukan BU yang sedang dibuka.'
-            : '⚠️ Tempat kerja utamamu (★) belum ditetapkan, jadi pengajuan mengikuti BU yang sedang dibuka. Minta admin menandainya di Master User supaya tidak salah tujuan.'
+            : '⚠️ Tempat kerja utamamu (★) belum ditetapkan — minta admin menandainya di Master User supaya tidak salah tujuan.'
       }
     </p>
+    ${caraKerjaHtml(
+      'Kenapa tujuannya tidak ikut BU yang sedang dibuka',
+      `<p class="report-note">Pengajuan cuti selalu mengikuti <strong>tempat kerja utamamu (★)</strong>, bukan BU yang
+       sedang dipilih di menu atas. Berpindah BU di sana tidak mengubah ke mana pengajuanmu dikirim — supaya atasan
+       yang memutuskan tetap orang yang sama, apa pun yang sedang kamu buka.</p>`
+    )}
     <div class="inline-card">
       <h3 style="margin-top:0">Hak &amp; Sisa Jatah Cuti ${year}</h3>
       ${

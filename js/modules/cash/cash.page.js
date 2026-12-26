@@ -2,6 +2,7 @@ import { toast, formDialog, confirmDialog, infoDialog, escapeHtml } from '../../
 import { formatRupiah, formatNum } from '../../core/format.js';
 import { listMyOutletsAllBu } from '../../core/my-outlets.js';
 import { exportTablePDF, imageToDataUrl } from '../../core/pdf.js';
+import { caraKerjaHtml } from '../../core/cara-kerja.js';
 import {
   ENTRY_LABEL,
   listCashCategories,
@@ -128,8 +129,19 @@ export async function renderCashPage(container, { userId, businessUnitId }) {
   // kali — dan saldo yang tidak terlihat saat menekan "Kas Keluar" adalah
   // justru angka yang sedang dipertimbangkan orangnya.
   container.innerHTML = `
-    <div class="kas-header">
+    <!-- JUDUL DI LUAR .kas-header.
+
+         (Komentar ini ada DI DALAM template literal: tidak boleh memuat
+         backtick sama sekali — satu saja menutup literalnya lebih awal dan
+         seluruh berkas gagal di-parse.)
+
+         .kas-header menempel di atas dengan latar SOLID var(--color-bg)
+         supaya baris riwayat tidak terlihat menembus kartu saldo. Selama
+         judulnya di dalam sana, ia membawa latar terang itu ikut naik ke pita
+         gradasi — dan judul putih di atas latar terang tidak terbaca sama
+         sekali. Kebalikan persis dari keluhan sebelumnya, sebabnya sama. -->
     <h1>Kas</h1>
+    <div class="kas-header">
     <div class="inline-card" style="max-width:460px">
       <h3 style="margin-top:0;font-size:0.95rem">Saldo Kas Saya</h3>
       <p id="cash-balance" style="font-size:1.6rem;font-weight:700;margin:4px 0">—</p>
@@ -1020,11 +1032,13 @@ export async function renderCashPage(container, { userId, businessUnitId }) {
             ? ''
             : '<p style="font-size:0.76rem;color:var(--color-text-muted);margin:6px 0 0">Jatah kantongmu sudah penuh. Admin bisa menambahnya lewat Master User.</p>'
         }
-        <p style="font-size:0.76rem;color:var(--color-text-muted);margin:8px 0 0">
-          Mengubah nama kantong ikut mengubah <strong>seluruh laporan</strong>, termasuk periode yang sudah lewat —
-          namanya dibaca langsung dari sini, tidak disalin ke tiap transaksi.
-          Menghapus kantong <strong>tidak menghilangkan uangnya</strong>: isinya dipindahkan ke kantong yang kamu pilih.
-        </p>
+        ${caraKerjaHtml(
+          'Kalau nama kantong diubah atau kantongnya dihapus',
+          `<p class="report-note">Mengubah nama kantong ikut mengubah <strong>seluruh laporan</strong>, termasuk periode
+           yang sudah lewat — namanya dibaca langsung dari sini, tidak disalin ke tiap transaksi.</p>
+           <p class="report-note">Menghapus kantong <strong>tidak menghilangkan uangnya</strong>: isinya dipindahkan ke
+           kantong yang kamu pilih.</p>`
+        )}
       </div>
     `;
 

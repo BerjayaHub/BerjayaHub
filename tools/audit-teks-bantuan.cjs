@@ -40,11 +40,29 @@ const salah = (pesan) => {
   console.error(`❌ ${pesan}`);
 };
 
+// Daftar awalnya cuma empat berkas — yang sedang dikerjakan saat aturan ini
+// dibuat. Survei berikutnya menemukan dua paragraf panjang lagi di layar
+// staff yang TIDAK ada di daftar itu (Kas dan Cuti), dan auditnya hijau
+// selama itu. Daftar yang ditulis tangan hanya menjaga yang sempat diingat.
 const BERKAS_STAFF = [
   'js/modules/sales/sales.page.js',
   'js/modules/inventory/inventory.page.js',
   'js/modules/inventory/nota-staff.js',
-  'js/modules/dispatch/dispatch.page.js'
+  'js/modules/dispatch/dispatch.page.js',
+  'js/modules/cash/cash.page.js',
+  'js/modules/leave/leave.page.js',
+  'js/modules/asset/asset.page.js',
+  'js/modules/attendance/attendance.page.js',
+  'js/modules/attendance/kartu-presensi.js',
+  'js/modules/cleaning/cleaning.page.js',
+  'js/modules/konten/konten.page.js',
+  'js/modules/menu/menu.page.js',
+  'js/modules/production/production.page.js',
+  'js/modules/profile/profile.page.js',
+  'js/modules/reservation/reservation.page.js',
+  'js/modules/shift/shift.page.js',
+  'js/modules/sparepart/sparepart.page.js',
+  'js/modules/sparepart/penjualan-bengkel.page.js'
 ];
 
 const MURNI = 'js/core/cara-kerja.js';

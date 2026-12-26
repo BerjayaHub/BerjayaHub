@@ -128,7 +128,7 @@ if (!/classList\.remove\('layar-modul'\)/.test(main)) {
 if (!/<div id="module-body">/.test(main)) {
   salah(`${MAIN}: \`#module-body\` tidak ada lagi — selektor pita modul kehilangan sasarannya.`);
 }
-for (const pola of [/\.layar-modul\s+#module-body\s*>\s*h1/, /\.layar-modul\s+#module-body\s*>\s*\.panel-lengket-atas/]) {
+for (const pola of [/\.layar-modul\s+#module-body\s+h1/, /\.layar-modul\s+#module-body\s*>\s*\.panel-lengket-atas/]) {
   if (!pola.test(css)) {
     salah(`${CSS}: selektor pita modul tidak lewat \`#module-body\`. Anak langsung dari \`.layar-modul\` cuma \`.module-header\` dan \`#module-body\` — aturannya tidak akan pernah kena.`);
   }
@@ -139,8 +139,56 @@ if (/\.layar-modul\s*>\s*(h1|\.panel-lengket-atas|\.tab-bar)/.test(css)) {
 
 // Judul & tombol Beranda WAJIB putih saat berdiri di atas pita. Tanpa itu,
 // teks gelap di atas warna BU yang gelap — keluhan aslinya, persis.
-if (!/\.layar-modul\s+#module-body\s*>\s*h1,\s*\n\.layar-modul\s+\.module-header-title\s*\{\s*\n\s*color:\s*#fff;/.test(css)) {
+if (!/\.layar-modul\s+#module-body\s+h1,\s*\n\.layar-modul\s+\.module-header-title\s*\{\s*\n\s*color:\s*#fff;/.test(css)) {
   salah(`${CSS}: judul modul & judul di baris Beranda tidak dibuat putih — teks gelap di atas pita gelap adalah keluhan aslinya.`);
+}
+
+// JUDULNYA KETURUNAN, BUKAN ANAK LANGSUNG.
+//
+// `cash.page.js` membungkus judulnya di `<div class="kas-header">`, dan
+// dengan `#module-body > h1` judul "Kas" tetap hitam di atas pita gelap —
+// tidak terbaca, dan tidak ada galat. Ketahuan dari tangkapan layar, lagi.
+if (/\.layar-modul\s+#module-body\s*>\s*h1/.test(css)) {
+  salah(
+    `${CSS}: judul modul dicari sebagai ANAK LANGSUNG \`#module-body\`. Modul yang membungkus judulnya (mis. \`cash.page.js\` ` +
+      'dengan `.kas-header`) akan terlewat — judul hitam di atas pita gelap, tanpa satu pun galat.'
+  );
+}
+
+// ---------------------------------------------------------------
+// 4. JUDUL PUTIH TIDAK BOLEH BERDIRI DI ATAS LATAR SOLID SENDIRI.
+//
+// Kebalikan dari keluhan aslinya, dengan sebab yang sama. `cash.page.js`
+// membungkus judulnya di `.kas-header`, yang punya latar SOLID
+// `--color-bg` supaya baris riwayat tidak terlihat menembus kartu saldo.
+// Begitu judulnya dibuat putih, ia jadi putih di atas latar terang itu —
+// tidak terbaca sama sekali, dan tidak ada satu pun galat.
+//
+// Diperiksa untuk SEMUA layar staff, bukan cuma Kas: pembungkus berlatar
+// seperti ini lahir lagi tiap kali ada kepala layar yang dibuat menempel.
+// ---------------------------------------------------------------
+const latarSolid = new Set();
+for (const m of css.matchAll(/\n\s*\.([a-z][a-z0-9-]*)\s*\{([^}]*)\}/g)) {
+  const isi = m[2];
+  if (!/\bbackground(?:-color)?\s*:/.test(isi)) continue;
+  if (/\bbackground(?:-color)?\s*:\s*(none|transparent)/.test(isi)) continue;
+  latarSolid.add(m[1]);
+}
+
+const layarStaff = (baca(MAIN) ?? '').match(/from '\.\/modules\/([^']+\.js)'/g) ?? [];
+for (const ref of layarStaff) {
+  const rel = 'js/modules/' + ref.match(/modules\/([^']+)/)[1];
+  if (!fs.existsSync(path.join(AKAR, rel))) continue;
+  const isi = fs.readFileSync(path.join(AKAR, rel), 'utf8');
+  for (const m of isi.matchAll(/<div class="([^"]+)"[^>]*>\s*\n?\s*<h1[\s>]/g)) {
+    for (const k of m[1].split(/\s+/)) {
+      if (!latarSolid.has(k)) continue;
+      salah(
+        `${rel}: <h1> dibungkus \`.${k}\`, yang punya latar sendiri di ${CSS}. Judul modul dibuat PUTIH di atas pita — ` +
+          'di atas latar terang itu ia tidak terbaca sama sekali. Keluarkan judulnya dari pembungkus berlatar.'
+      );
+    }
+  }
 }
 
 // Pita modul harus BERWARNA PENUH jauh lebih lama daripada pita Beranda.

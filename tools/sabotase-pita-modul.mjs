@@ -19,9 +19,10 @@ const P = (rel) => path.join(AKAR, rel);
 
 const CSS = 'css/styles.css';
 const MAIN = 'js/main-staff.js';
+const KAS = 'js/modules/cash/cash.page.js';
 
 const asli = new Map();
-for (const rel of [CSS, MAIN]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
+for (const rel of [CSS, MAIN, KAS]) asli.set(rel, fs.readFileSync(P(rel), 'utf8'));
 
 const PENANDA = path.join(AKAR, 'tools/.sabotase-aktif');
 const tandai = (rel) => fs.writeFileSync(PENANDA, `${path.basename(process.argv[1])} merusak ${rel}\n`);
@@ -128,10 +129,18 @@ sabotase(
 );
 
 sabotase(
-  'selektornya jadi anak-langsung — tidak akan pernah kena, karena modul digambar di dalam #module-body',
+  'selektornya jadi anak-langsung <main> — tidak akan pernah kena, karena modul digambar di dalam #module-body',
   CSS,
-  '.layar-modul #module-body > h1,',
+  '.layar-modul #module-body h1,',
   '.layar-modul > h1,',
+  AUDIT
+);
+
+sabotase(
+  'judul dicari sebagai anak langsung #module-body — modul yang membungkus judulnya (Kas) terlewat',
+  CSS,
+  '.layar-modul #module-body h1,',
+  '.layar-modul #module-body > h1,',
   AUDIT
 );
 
@@ -154,8 +163,18 @@ sabotase(
 sabotase(
   'tinggi pita modul dikembalikan ke 260px — masalah aslinya kembali utuh',
   CSS,
-  '  background-size: 100% 150px;\n}\n\n/* `#module-body >`',
-  '  background-size: 100% 260px;\n}\n\n/* `#module-body >`',
+  '  background-size: 100% 150px;\n}\n\n/* `#module-body`',
+  '  background-size: 100% 260px;\n}\n\n/* `#module-body`',
+  AUDIT
+);
+
+console.log('\n== JUDUL PUTIH DI ATAS LATAR SOLID ==');
+
+sabotase(
+  'judul Kas dikembalikan ke dalam `.kas-header` — putih di atas latar terang, tidak terbaca sama sekali',
+  KAS,
+  '    <h1>Kas</h1>\n    <div class="kas-header">',
+  '    <div class="kas-header">\n    <h1>Kas</h1>',
   AUDIT
 );
 

@@ -14366,3 +14366,62 @@ pada jalannya yang pertama, keduanya jenis "cocok karena alasan yang salah":
    disalin masuk — karena `color-mix(in srgb, var(--color-primary) 80%, …)`
    mengandung potongan yang sama persis. Sekarang perhentiannya harus pada
    `var(--color-primary)` telanjang di awal baris.
+
+
+## Survei seluruh layar staff, dan dua kegagalan susulan dari pita modul
+
+### "Modul Kas apakah sudah dipercantik juga?"
+
+Belum. Supaya jawabannya tidak jadi tebakan, seluruh layar yang dipanggil
+`main-staff.js` dihitung — baris, saringan dropdown, tabel, dan paragraf
+bantuan di atas ambang:
+
+| Layar staff | Baris | Keadaan |
+|---|---|---|
+| Penjualan, Bahan | 878 / 1.176 | sudah dirombak |
+| Pengiriman | 2.414 | teks bantuan sudah dirapikan |
+| **Kas** | **1.247** | belum — 5 tombol sebaris, riwayat 9 kolom |
+| Aset | 1.462 | belum — 3 dropdown saringan, 3 tabel |
+| Cleaning | 721 | belum |
+| Menu, Reservasi | 418 / 440 | belum |
+| Shift, Produksi, Sparepart, Konten, Cuti, Profil | < 300 | kecil |
+
+Surveinya langsung membayar: ia menemukan **dua paragraf bantuan panjang** di
+layar staff yang tidak ada di daftar `audit-teks-bantuan.cjs` — Kas (252 huruf)
+dan Cuti (356). Auditnya hijau selama itu, karena daftar berkasnya ditulis
+tangan dan hanya memuat empat layar yang kebetulan sedang dikerjakan. Daftarnya
+sekarang memuat **seluruh 18 layar staff**, dan kedua paragraf itu dirapikan.
+
+### Judul putih yang justru tidak terbaca
+
+Pita layar modul membuat `<h1>` jadi putih. Di Kas judulnya hilang sama sekali
+— dua sebab berlapis:
+
+1. `#module-body > h1` **tidak kena**, karena `cash.page.js` membungkus
+   judulnya di `<div class="kas-header">`. Selektornya diubah jadi keturunan.
+   Aman: tiap layar modul cuma menggambar satu `<h1>`; berkas yang punya
+   beberapa memakainya untuk cabang yang saling meniadakan.
+2. Begitu kena, judulnya jadi **putih di atas latar terang** — `.kas-header`
+   punya `background: var(--color-bg)` sendiri supaya baris riwayat tidak
+   terlihat menembus kartu saldo. Kebalikan persis dari keluhan aslinya, dengan
+   sebab yang sama. Judulnya dikeluarkan dari pembungkus itu.
+
+`audit-pita-modul.cjs` sekarang menolak **pembungkus berlatar apa pun** di
+sekeliling `<h1>` di layar staff, bukan cuma `.kas-header`: pembungkus seperti
+ini lahir lagi tiap kali ada kepala layar yang dibuat menempel.
+
+### Backtick di komentar HTML — tiga kali, dua kali sampai push
+
+Kesalahan yang sama terjadi untuk ketiga kalinya: komentar penjelas **di dalam
+template literal** yang mengutip nama kelas dengan backtick. Backtick itu
+menutup literalnya, sisa HTML-nya dibaca sebagai kode, dan seluruh aplikasi
+gagal dimuat dengan pesan yang menunjuk kata acak (`Unexpected identifier
+'position'`, lalu `Invalid left-hand side expression in postfix operation`).
+
+`audit-syntax.cjs` menangkapnya tiap kali — tapi ia butuh
+`--experimental-vm-modules`, jadi **tidak ikut** saat seluruh `audit-*.cjs`
+dijalankan sekaligus. Itulah kenapa dua di antaranya lolos sampai ke push.
+
+`audit-komentar-backtick.cjs` sekarang memeriksa 54 komentar HTML di 286
+berkas, ikut di sapuan biasa, dan menyebut berkas + barisnya. Komentar di
+ketiga tempat yang pernah kena juga sudah memuat peringatannya sendiri.

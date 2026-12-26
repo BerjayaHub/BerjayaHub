@@ -5047,13 +5047,20 @@ button.primary:hover {
   background-size: 100% 150px;
 }
 
-/* `#module-body >`, BUKAN `.layar-modul >`.
+/* `#module-body`, BUKAN `.layar-modul >`.
    Modulnya digambar ke dalam <div id="module-body">, bukan langsung ke
    <main>. Selektor anak-langsung dari `.layar-modul` tidak akan pernah kena —
    dan kegagalannya senyap: CSS-nya ada, terbaca benar, tidak berpengaruh
    apa-apa. (Persis jenis kesalahan yang sudah dua kali terjadi di berkas ini
-   dengan `.app-nav.open ~ .app-content`.) */
-.layar-modul #module-body > h1,
+   dengan `.app-nav.open ~ .app-content`.)
+
+   KETURUNAN, BUKAN ANAK LANGSUNG — dan itu pun ketahuan dari tangkapan layar.
+   `cash.page.js` membungkus judulnya di `<div class="kas-header">`, jadi
+   `#module-body > h1` melewatkannya dan "Kas" tetap hitam di atas pita gelap.
+   Aman memakai keturunan: tiap layar modul cuma menggambar SATU <h1>; berkas
+   yang punya beberapa memakainya untuk cabang yang saling meniadakan
+   (gagal memuat, belum ada outlet, tampilan normal). */
+.layar-modul #module-body h1,
 .layar-modul .module-header-title {
   color: #fff;
 }
