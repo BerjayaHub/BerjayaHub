@@ -3637,6 +3637,251 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
 }
 
 
+/* =========================================================
+   LAYAR PENJUALAN — BARIS KONTEKS, CHIP, KARTU STEPPER, BAR BAWAH
+
+   Dipasang setelah keluhan staff outlet: susunan lama menumpuk empat kotak
+   isian + tombol + kotak keterangan di atas daftar, dan di 360px separuh
+   layar habis sebelum satu baris menu pun terlihat.
+
+   Semua warna aksen turunan `--color-primary`, yang dipasang per BU sesudah
+   login. Menuliskan warnanya langsung di sini berarti layar ini satu-satunya
+   yang tidak ikut berganti warna saat BU-nya berganti.
+   ========================================================= */
+.pj-konteks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.82rem;
+}
+.pj-konteks b {
+  font-weight: 600;
+}
+.pj-konteks .pj-ubah {
+  margin-left: auto;
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  min-height: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.pj-atur {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-top: 8px;
+}
+
+.pj-cari {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+}
+.pj-cari input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 10px 0;
+  font-size: 0.9rem;
+}
+.pj-cari input:focus {
+  outline: none;
+}
+
+/* Chip kategori: digeser mendatar, TIDAK dibungkus ke baris kedua.
+   Baris chip yang membungkus bisa setinggi tiga baris pada BU dengan banyak
+   kategori — dan tinggi itu dibayar setiap hari oleh daftar di bawahnya. */
+.pj-tab {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.pj-tab::-webkit-scrollbar {
+  display: none;
+}
+.pj-chip {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pj-chip.on {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  font-weight: 600;
+}
+
+/* Satu menu = satu kartu. Bukan baris tabel: yang dibaca staff cuma nama,
+   harga dan angkanya, dan tiga kolom sejajar memaksa nama panjang terperas
+   demi kolom harga yang sebenarnya cuma keterangan. */
+/* Wadah daftar + bar bawah. Ada semata-mata supaya `position: sticky` pada
+   barnya berhenti di sini, bukan di ujung layar — kalau tidak, bar Simpan
+   tetap menempel menutupi rekap hari ini yang justru dibaca sesudah
+   menyimpan. */
+.pj-wadah {
+  position: relative;
+}
+
+.pj-daftar {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pj-baris {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+/* Baris yang sudah diisi ditandai GARIS DI SISI KIRI, bukan latar berwarna:
+   latar berwarna pada 37 baris sekaligus membuat yang BELUM diisi justru
+   terlihat seperti kelainan. */
+.pj-baris.terisi {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.pj-nama {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pj-nama b {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.pj-nama small {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+
+.pj-step {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* 36px: cukup untuk jempol tanpa menjadikan tiap baris setinggi 60px.
+   Tombol dipilih daripada kotak ketik saja karena jumlah yang diisi biasanya
+   satu digit — tapi kotaknya TETAP ADA dan tetap bisa diketik, karena 19
+   gelas es teh tidak akan diketuk sembilan belas kali. */
+.pj-b {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.pj-b.pj-tambah {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+.pj-q {
+  width: 52px;
+  max-width: 52px;
+  height: 36px;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0 4px;
+}
+/* Panah naik-turun bawaan peramban dibuang: di kotak selebar 52px keduanya
+   memakan separuh lebarnya, dan tombol − / + sudah melakukan tugas yang sama
+   dengan target yang jauh lebih besar. */
+.pj-q::-webkit-outer-spin-button,
+.pj-q::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.pj-q {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.pj-kosong {
+  padding: 18px 4px;
+  color: var(--color-text-muted);
+  font-size: 0.84rem;
+}
+
+/* Bar bawah: jumlah terisi, omzet sementara, dan tombol Simpan. */
+.pj-bawah {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pj-ring {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+.pj-ring b {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+/* BILAH BAWAH STAFF APP ADA DI ATASNYA.
+
+   `.mobile-footer` berposisi fixed di bottom:0 dengan z-index 40. Bar yang
+   ikut menempel di bottom:0 akan tersembunyi persis di belakangnya — dan
+   yang hilang adalah tombol Simpan. Tingginya dinaikkan setinggi bilah itu,
+   memakai variabel yang sama supaya tingginya tidak pernah berbeda. */
+@media (max-width: 768px) {
+  .pj-bawah {
+    bottom: calc(var(--footer-mobile-h) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.pj-ring .pj-lihat {
+  margin-left: auto;
+  min-height: 30px;
+  padding: 4px 14px;
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* Kotak isian angka di dalam tabel `baris-sejajar`.
    Lebarnya diatur di sini, BUKAN sebagai gaya inline di JS — gaya inline menang
    atas stylesheet, jadi selama `style="max-width:90px"` masih menempel, aturan

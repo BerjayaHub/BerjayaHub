@@ -14055,3 +14055,128 @@ penolakan di mode `per_orang` **beserta bukti bahwa tidak satu angka pun
 berubah saat ditolak**, baris yang tetap ada sesudah perataan, staff BU lain
 yang tidak ikut tersentuh, dan dijalankan ulang yang menghasilkan nol baris
 alih-alih galat.
+
+
+## Layar Penjualan dirombak, dan rekap WA dikelompokkan per kategori
+
+### Keluhannya bukan "ada yang error"
+
+> "di modul penjualan staff app, pertimbangkan UI UX nya … user akan kesulitan
+> untuk input penjualan"
+
+Fotonya memperlihatkan layar yang berfungsi sempurna dan tetap tidak bisa
+dipakai. Susunan lama menumpuk enam hal **di atas** daftar menu: kotak Outlet,
+kotak Tanggal, dropdown Kategori, kotak Cari, tombol Simpan, lalu sebuah kotak
+keterangan. Di layar 360px keenamnya menghabiskan separuh tinggi layar sebelum
+satu baris menu pun terlihat.
+
+Kotak keterangannya lebih buruk. `renderInfo()` mencetak **seluruh** nama isian
+yang sedang tersembunyi oleh saringan sebagai satu paragraf. Dengan 37 isian —
+jumlah yang biasa di cafe — hasilnya blok merah setinggi sepertiga layar, tidak
+terbaca siapa pun, dan justru menutupi daftar yang sedang diisi. Niatnya benar
+(isian tersembunyi memang harus diakui ada); ongkosnya tidak pernah dihitung
+ulang setelah jumlah menunya tumbuh.
+
+Tidak satu pun dari ini muncul di log. Yang rusak cuma kecepatan orang yang
+memakainya setiap tutup shift.
+
+### Yang berubah
+
+- **Outlet & tanggal jadi satu baris konteks** (`📍 AB Gading Serpong · Jum, 26
+  Des` + "Ubah"). Kotaknya tidak dibuang, cuma dilipat: keduanya menentukan ke
+  mana angka yang diketik mendarat, jadi keduanya harus tetap bisa diubah —
+  yang salah dulu bukan keberadaannya, melainkan ongkos layarnya setiap hari.
+- **Dropdown kategori jadi chip yang digeser**, ditambah chip **"Terisi · N"**.
+  Dropdown menyembunyikan pilihannya: staff harus membukanya untuk tahu
+  kategori apa yang ada, dan sesudah memilih, layarnya tidak lagi menunjukkan
+  saringan mana yang aktif. Chip "Terisi" menyaring **di atas** kategori &
+  pencarian, bukan menggantikannya.
+- **Tiap menu jadi kartu dengan tombol − / +** (36px) dan kotak ketik di
+  tengahnya. Keduanya, bukan salah satunya: tombol saja berarti 19 gelas es teh
+  diketuk sembilan belas kali, kotak saja adalah keadaan yang dikeluhkan.
+  Tombolnya menulis ke `state.qty` **lebih dulu**, bukan ke kotaknya — kalau ia
+  mengisi kotak lalu memicu `input`, ada dua jalur yang masing-masing
+  memutuskan apa arti "kosong", dan keduanya akan bercabang.
+- **Baris terisi ditandai garis di sisi kiri**, bukan latar berwarna: latar
+  berwarna pada 37 baris sekaligus membuat yang *belum* diisi justru terlihat
+  seperti kelainan.
+- **Jumlah terisi, omzet sementara, dan tombol Simpan pindah ke bar bawah yang
+  menetap.** Daftar nama yang dulu dicetak ke layar pindah ke dialog di balik
+  tombol "Lihat"; jumlahnya tetap disebut di barnya.
+
+### Pembalikan yang disengaja: Simpan turun ke bawah
+
+Komentar lama di `sales.page.js` menyebutkan alasan tombol Simpan ditaruh di
+atas: daftar menunya bisa dua ratus baris, dan tombol yang cuma ada di bawahnya
+berarti staff harus menggulir seluruh daftar untuk menyimpan — lalu lupa.
+
+Alasan itu masih benar. Yang berubah adalah cara memenuhinya. Bar yang
+**menetap** menyelesaikan hal yang sama tanpa memakan layar bagian atas, dan
+meletakkan tombolnya di jangkauan jempol.
+
+`audit-baris-sejajar.cjs` ikut diperbarui, karena aturannya di sana tertulis
+sebagai urutan di berkas ("`#sl-save` harus sebelum `#sl-rows`"). Yang
+*dimaksud* aturan itu bukan urutannya melainkan "tombolnya tidak boleh ikut
+tergulir pergi" — jadi sekarang yang diperiksa adalah pembungkusnya
+(`panel-lengket-bawah` atau `panel-lengket-atas`), bukan posisinya.
+
+### Bar bawah vs bilah navigasi
+
+`.mobile-footer` berposisi `fixed` di `bottom:0` dengan `z-index:40`. Bar yang
+ikut menempel di `bottom:0` hilang persis di belakangnya — dan yang hilang
+adalah tombol Simpan. Di DOM ia tetap "ada", jadi tidak ada satu pun
+pemeriksaan otomatis yang bisa menyebutnya rusak. `.pj-bawah` dinaikkan
+setinggi `--footer-mobile-h`, memakai variabel yang sama supaya tingginya tidak
+pernah bercabang; `audit-penjualan-ui.cjs` menolak kalau angkanya ditulis mati.
+
+### Rekap WhatsApp: dikelompokkan, bukan satu daftar abjad
+
+Rekapnya dibaca orang yang **bukan** pembuatnya: dapur mencocokkan bagian
+makanan, bar mencocokkan bagian minuman. Daftar campur urut abjad memaksa
+keduanya membaca lima puluh baris dan memilah sendiri mana bagiannya.
+
+`js/modules/sales/rekap-wa.js` mengelompokkannya per `products.category` —
+kategori diurut abjad, isi tiap kelompok diurut abjad, total di bawah.
+
+Kategorinya **sengaja tidak** dipaksa jadi dua kelompok makanan/minuman. Itu
+teks bebas yang diisi pemilik usaha, dan BU lain memakai nama yang berbeda
+("Snack", "Frozen"); memetakannya di modul ini berarti kategori baru yang
+dibuat admin besok jatuh ke kelompok yang salah tanpa ada yang memberi tahu.
+Menu yang kategorinya kosong masuk kelompok **"Lainnya"** dan ditaruh paling
+bawah — bukan dibuang: yang hilang dari rekap tidak akan pernah dipertanyakan
+siapa pun.
+
+Dua jebakan yang sudah pernah menggigit di tempat lain, dijaga di sini:
+
+- **`filter(Boolean)`.** Baris kosong antar kelompok *adalah* pemisahnya.
+  Menyaringnya — kebiasaan yang pernah merusak pesan cuti — membuat seluruh
+  rekap menempel jadi satu blok. Auditnya menolak kalau polanya muncul.
+- **Total yang datang dari luar.** `teksRekapWa()` menghitung totalnya dari
+  daftar yang sama dengan yang dicetak, bukan menerimanya sebagai parameter.
+  Total dari perhitungan lain adalah total yang suatu hari tidak cocok dengan
+  daftar di atasnya — dan pembacanya tidak punya cara menebak mana yang benar.
+
+### Verifikasinya
+
+`test-rekap-wa.mjs` (25 pemeriksaan): urutan kelompok & isinya, "Lainnya" yang
+tetap di bawah walau ada kategori berhuruf S, kategori berspasi yang digabung,
+`qty`/`revenue` bukan angka yang jadi nol alih-alih NaN, baris kosong yang
+tepat sebelum tiap judul kelompok, dan total yang dicocokkan ulang dengan
+jumlah barisnya.
+
+`audit-penjualan-ui.cjs`: stepper + kotak ketik keduanya ada, tombol menulis ke
+`state.qty` dan menjaga batas nol, `renderInfo()` tidak lagi mencetak nama
+isian ke layar, chip & stepper disadap lewat satu pendengar di wadahnya, bar
+bawah dinaikkan setinggi `--footer-mobile-h`, tiap kelas `pj-*` punya aturan
+CSS-nya, tidak ada warna mati di aturan `.pj-*`, dan kategori benar-benar ikut
+dikirim ke `teksRekapWa()`.
+
+`sabotase-penjualan-ui.mjs` (23 sabotase) menemukan **dua lubang** di audit itu
+pada jalannya yang pertama:
+
+1. `/inputmode="numeric"/` tetap hijau untuk `data-inputmode="numeric"` —
+   atribut yang tidak berpengaruh apa-apa pada papan ketik. Diperbaiki dengan
+   batas kiri `[^-\w]`.
+2. `/sl-lihat/` tetap hijau untuk `id="sl-lihat-x"` — tombolnya ada di layar,
+   tidak ada yang mendengarkannya, dan tidak ada satu pun galat. Sekarang id
+   **dan** pengambilnya dicocokkan utuh.

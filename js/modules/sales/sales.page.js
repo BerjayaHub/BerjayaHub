@@ -1,4 +1,4 @@
-import { toast, shareDialog, confirmDialog, formDialog } from '../../core/ui.js';
+import { toast, shareDialog, confirmDialog, formDialog, infoDialog } from '../../core/ui.js';
 import { formatNum, formatRupiah } from '../../core/format.js';
 import { listProducts } from '../product/product.service.js';
 import { listMenuAktifOutlet } from '../menu/menu-outlet.service.js';
@@ -16,6 +16,7 @@ import { listMyOutlets } from '../../core/my-outlets.js';
 import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { saringMenu, ringkasIsian, isianTerkirim } from './saring-menu.js';
 import { BATAS_MUNDUR_HARI, mundurHari, bolehPilihTanggal, pesanTanggal } from './tanggal-penjualan.js';
+import { teksRekapWa } from './rekap-wa.js';
 
 export async function renderSalesPage(container, { businessUnitId, outletId }) {
   container.innerHTML = loadingHtml('Memuat penjualan…');
@@ -54,6 +55,9 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
     // harus dipilih dengan sengaja, dan layarnya berteriak kalau bukan hari ini.
     tanggal: hariIni,
     category: '',
+    // Chip "Terisi": tampilkan hanya menu yang sudah diisi. Bukan kategori
+    // ketujuh — saringannya menumpuk di atas kategori & pencarian.
+    hanyaTerisi: false,
     q: '',
     summary: new Map(),
     // Baris penjualan hari ini, satu per transaksi — bahan untuk Edit & Hapus.
@@ -77,52 +81,83 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
     ref: null
   };
 
+  // =====================================================================
+  // SUSUNAN LAYAR — DIROMBAK SETELAH KELUHAN STAFF OUTLET.
+  //
+  // Yang lama menumpuk empat kotak isian (outlet, tanggal, kategori, cari) +
+  // tombol Simpan + kotak keterangan DI ATAS daftar. Di layar 360px keenamnya
+  // menghabiskan separuh layar sebelum satu baris menu pun terlihat, dan
+  // keterangan "37 menu sudah diisi" menuliskan seluruh namanya sebagai satu
+  // paragraf merah yang tidak mungkin dibaca.
+  //
+  // Yang sekarang:
+  //   - outlet & tanggal jadi SATU BARIS KONTEKS; kotak isiannya baru muncul
+  //     saat "Ubah" ditekan. Keduanya hampir tidak pernah diubah — yang
+  //     diubah tiap hari cuma angkanya.
+  //   - kategori jadi CHIP yang digeser, ditambah chip "Terisi" supaya isian
+  //     yang sedang tersembunyi bisa dilihat tanpa menggulir daftar penuh.
+  //   - tiap menu jadi kartu dengan tombol − / + sebesar jempol. Kotak angka
+  //     tetap ada dan tetap bisa diketik: 19 gelas es teh tidak akan diketuk
+  //     sembilan belas kali.
+  //   - jumlah terisi, omzet sementara, dan tombol Simpan pindah ke BAR BAWAH
+  //     YANG MENETAP. Tombol di atas dulu dipasang supaya tidak perlu
+  //     menggulir dua ratus baris; bar yang menetap menyelesaikan hal yang
+  //     sama tanpa memakan layar bagian atas, dan letaknya di jangkauan jempol.
+  // =====================================================================
   container.innerHTML = `
     <h1 style="margin-bottom:4px">Penjualan</h1>
-    <p style="color:var(--color-text-muted);font-size:0.82rem;margin:0 0 8px">Isi jumlah terjual tiap menu, lalu Simpan. Stok bahan otomatis berkurang sesuai resep, omzet tercatat pada tanggal yang dipilih.</p>
 
     <div class="panel-lengket-atas">
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div class="pj-konteks" id="pj-konteks"></div>
+
+      <!-- Kotak outlet & tanggal TIDAK DIBUANG, cuma dilipat. Keduanya
+           menentukan ke mana angka yang diketik akan mendarat, jadi keduanya
+           harus tetap bisa dilihat dan diubah — yang salah dulu bukan
+           keberadaannya, melainkan ongkos layarnya setiap hari. -->
+      <div class="pj-atur" id="pj-atur" hidden>
         <div class="field" style="margin:0;min-width:130px"><label>Outlet</label>
           <select id="sl-outlet">${myOutlets.map((o) => `<option value="${o.id}"${o.id === state.outletId ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
         </div>
-        <!-- TANGGALNYA DI SEBELAH OUTLET, bukan disembunyikan di bawah.
-             Keduanya menentukan ke mana angka yang diketik akan mendarat, dan
-             yang satu sudah lama ada di situ. -->
         <div class="field" style="margin:0;min-width:140px"><label>Tanggal penjualan</label>
           <input type="date" id="sl-tanggal" value="${hariIni}" min="${tanggalPalingAwal}" max="${hariIni}" />
         </div>
-        <div class="field" style="margin:0;min-width:120px"><label>Kategori</label>
-          <select id="sl-cat"><option value="">Semua</option>${categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
-        </div>
-        <div class="field" style="margin:0;flex:1;min-width:150px"><label>Cari menu</label>
-          <input type="search" id="sl-q" placeholder="mis. nasi goreng" autocomplete="off" enterkeyhint="search" />
-        </div>
       </div>
 
-      <!-- TOMBOL SIMPAN DI ATAS, bukan di bawah daftar.
-
-           Daftar menunya bisa dua ratus baris. Tombol yang hanya ada di
-           bawahnya berarti staff yang mengisi lima menu di bagian atas harus
-           menggulir melewati seluruh daftar untuk menyimpan — dan yang paling
-           sering terjadi, ia lupa lalu pindah layar. -->
-      <!-- PERINGATAN TANGGAL DI ATAS TOMBOL, dan tombolnya ikut menyebut
-           tanggalnya. Satu kotak tanggal di antara dua dropdown terlalu mudah
-           terlewat; yang tidak terlewat adalah tombol yang bunyinya berubah
-           tepat sebelum ditekan. -->
+      <!-- PERINGATAN TANGGAL tetap di atas, dan tombol Simpan di bar bawah
+           ikut menyebut tanggalnya. Satu kotak tanggal yang sedang terlipat
+           terlalu mudah terlewat; yang tidak terlewat adalah tombol yang
+           bunyinya berubah tepat sebelum ditekan. -->
       <div id="sl-tgl-warning"></div>
-      <button class="primary" id="sl-save" style="max-width:100%;margin-top:8px">Simpan Penjualan</button>
-      <div id="sl-info" style="margin-top:8px"></div>
+
+      <div class="pj-cari">
+        <span aria-hidden="true">🔍</span>
+        <input type="search" id="sl-q" placeholder="Cari menu…" autocomplete="off" enterkeyhint="search" aria-label="Cari menu" />
+      </div>
+
+      <div class="pj-tab" id="sl-cat" role="tablist" aria-label="Saringan kategori"></div>
     </div>
 
-    <div class="table-scroll gulir-baris" style="margin-top:8px">
-      <table class="data-table baris-sejajar">
-        <thead><tr><th>Menu</th><th>Harga</th><th>Jumlah terjual</th></tr></thead>
-        <tbody id="sl-rows"></tbody>
-      </table>
+    <!-- DAFTAR DAN BAR BAWAH DIBUNGKUS SATU WADAH.
+
+         `position: sticky; bottom: 0` berhenti di ujung INDUKNYA. Tanpa wadah
+         ini induknya adalah seluruh layar, jadi bar Simpan akan tetap
+         menempel menutupi rekap hari ini di bawahnya — rekap yang justru
+         dibaca sesudah menyimpan.
+
+         Daftarnya SENGAJA tidak memakai `gulir-baris`: kotak yang menggulir
+         sendiri di dalam halaman yang juga menggulir membuat bar lengket
+         berhenti di tengah daftar, dan di layar sentuh gulirannya sering
+         tertangkap wadah yang salah. -->
+    <div class="pj-wadah">
+      <div class="pj-daftar" id="sl-rows"></div>
+
+      <div class="panel-lengket-bawah pj-bawah">
+        <div id="sl-info"></div>
+        <button class="primary" id="sl-save" style="max-width:100%">Simpan Penjualan</button>
+      </div>
     </div>
 
-    <div class="panel-lengket-bawah" id="sl-summary"></div>
+    <div id="sl-summary" style="margin-top:14px"></div>
   `;
 
   const outletSel = container.querySelector('#sl-outlet');
@@ -151,7 +186,49 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
   /** Menu milik outlet ini, sebelum saringan kategori & pencarian. */
   const menuOutlet = () => (menuAktif ? menus.filter((m) => menuAktif.has(m.id)) : menus);
 
-  const menuTersaring = () => saringMenu(menuOutlet(), { kategori: state.category, q: state.q });
+  const menuTersaring = () => {
+    const dasar = saringMenu(menuOutlet(), { kategori: state.category, q: state.q });
+    // Chip "Terisi" menyaring DI ATAS saringan yang lain, bukan menggantikannya.
+    // Yang dicari staff saat menekannya adalah "apa saja yang sudah saya isi",
+    // dan jawabannya tidak boleh berubah karena kotak cari masih ada isinya.
+    return state.hanyaTerisi ? dasar.filter((m) => state.qty.has(m.id)) : dasar;
+  };
+
+  /** Baris konteks: outlet & tanggal yang sedang dipakai, satu baris saja. */
+  function renderKonteks() {
+    const nama = myOutlets.find((o) => o.id === state.outletId)?.name ?? '-';
+    const buka = !container.querySelector('#pj-atur').hidden;
+    container.querySelector('#pj-konteks').innerHTML = `
+      <span aria-hidden="true">📍</span>
+      <b>${esc(nama)}</b><span>·</span><b>${esc(fmtDate(state.tanggal))}</b>
+      <button type="button" class="pj-ubah" id="pj-ubah" aria-expanded="${buka}">${buka ? 'Tutup' : 'Ubah'}</button>`;
+    container.querySelector('#pj-ubah').addEventListener('click', () => {
+      const kotak = container.querySelector('#pj-atur');
+      kotak.hidden = !kotak.hidden;
+      renderKonteks();
+    });
+  }
+
+  /**
+   * Chip kategori + chip "Terisi".
+   *
+   * Dropdown kategori diganti chip karena dropdown menyembunyikan pilihannya:
+   * staff harus membukanya untuk tahu kategori apa saja yang ada, dan setelah
+   * memilih, layarnya tidak lagi menunjukkan saringan mana yang sedang aktif
+   * kecuali ia membacanya lagi.
+   */
+  function renderChips() {
+    const kotak = container.querySelector('#sl-cat');
+    const jumlahTerisi = state.qty.size;
+    const chip = (nilai, label, aktif, extra = '') =>
+      `<button type="button" role="tab" class="pj-chip${aktif ? ' on' : ''}"${extra} aria-selected="${aktif}">${label}</button>`;
+
+    kotak.innerHTML = [
+      chip('', 'Semua', !state.hanyaTerisi && state.category === '', ' data-kat=""'),
+      jumlahTerisi ? chip('', `Terisi · ${jumlahTerisi}`, state.hanyaTerisi, ' data-terisi="1"') : '',
+      ...categories.map((c) => chip(c, esc(c), !state.hanyaTerisi && state.category === c, ` data-kat="${esc(c)}"`))
+    ].join('');
+  }
 
   /**
    * Beri tahu kalau ada isian yang sedang TERSEMBUNYI oleh saringan.
@@ -161,6 +238,12 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
    * keterangan ini, tombol Simpan terlihat seperti hanya akan menyimpan yang
    * satu itu. Yang lebih buruk: ia bisa mengira empat isian sebelumnya hilang
    * dan mengetiknya ulang.
+   *
+   * NAMA-NAMANYA TIDAK LAGI DICETAK DI LAYAR. Versi sebelumnya menuliskan
+   * seluruh isian tersembunyi sebagai satu paragraf; dengan 37 isian hasilnya
+   * blok merah setinggi sepertiga layar yang tidak terbaca siapa pun — dan
+   * yang justru menutupi daftar yang sedang diisi. Jumlahnya tetap disebut,
+   * daftarnya pindah ke tombol "Lihat".
    */
   function renderInfo() {
     const box = container.querySelector('#sl-info');
@@ -170,47 +253,80 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
       return;
     }
 
+    // Omzet sementara dihitung dari harga outlet yang sedang terpasang. Menu
+    // yang belum punya harga sengaja dihitung nol di sini — angka karangan
+    // akan membuat totalnya tidak pernah cocok dengan rekap sesudah disimpan.
+    let omzet = 0;
+    for (const t of terisi) omzet += (state.harga.get(t.id) ?? 0) * t.qty;
+
     box.innerHTML = `
-      <p class="report-note" style="margin:0">
-        <strong>${terisi.length} menu</strong> sudah diisi dan akan ikut tersimpan.
-        ${
-          tersembunyi.length
-            ? `<strong>${tersembunyi.length} di antaranya sedang tidak terlihat</strong> karena saringan —
-               isiannya tetap aman: ${tersembunyi.map((t) => `${esc(t.nama)} (${formatNum(t.qty)})`).join(', ')}.`
-            : ''
-        }
-      </p>`;
+      <div class="pj-ring">
+        <span>${terisi.length} menu terisi${tersembunyi.length ? ` · ${tersembunyi.length} tersembunyi` : ''}</span>
+        <b>${formatRupiah(omzet)}</b>
+        <button type="button" class="pj-lihat" id="sl-lihat">Lihat</button>
+      </div>`;
+
+    box.querySelector('#sl-lihat').addEventListener('click', () => {
+      const baris = terisi
+        .map(
+          (t) => `<tr><td>${esc(t.nama)}</td><td style="text-align:right">${formatNum(t.qty)}</td><td style="text-align:right">${
+            state.harga.has(t.id) ? formatRupiah(state.harga.get(t.id) * t.qty) : '<span class="error-text">belum ada harga</span>'
+          }</td></tr>`
+        )
+        .join('');
+      infoDialog({
+        title: `${terisi.length} menu sudah diisi`,
+        bodyHtml: `
+          <p class="report-note" style="margin:0 0 8px">Semuanya akan ikut tersimpan — termasuk yang sedang tidak terlihat karena saringan.</p>
+          <div class="table-scroll"><table class="data-table">
+            <thead><tr><th>Menu</th><th style="text-align:right">Jumlah</th><th style="text-align:right">Omzet</th></tr></thead>
+            <tbody>${baris}</tbody>
+          </table></div>`
+      });
+    });
   }
 
   function renderRows() {
-    const tbody = container.querySelector('#sl-rows');
+    const kotak = container.querySelector('#sl-rows');
     const list = menuTersaring();
-    tbody.innerHTML = list
-      .map(
-        (m) => `<tr>
-          <td>${esc(m.name)}</td>
-          <td>${
-            // HARGA OUTLET, bukan `products.sale_price`.
-            //
-            // Sejak 0099 harga transaksi diambil dari daftar harga outlet, dan
-            // menu tanpa harga outlet DITOLAK seluruh transaksinya. Kalau layar
-            // ini tetap menampilkan harga acuan BU, staff akan melihat angka
-            // yang wajar lalu ditolak saat menyimpan — tanpa tahu kenapa.
-            state.harga.has(m.id)
-              ? formatRupiah(state.harga.get(m.id))
-              : '<span class="error-text" style="font-size:0.78rem">belum ada harga</span>'
-          }</td>
-          <td><input type="number" class="sl-qty sl-qty-input" data-id="${m.id}" min="0" placeholder="0"
-            inputmode="numeric" value="${state.qty.get(m.id) ?? ''}" /></td>
-        </tr>`
-      )
-      .join('') ||
-      `<tr><td colspan="3">${
-        state.q
-          ? `Tidak ada menu yang cocok dengan "${esc(state.q)}"${state.category ? ' di kategori ini' : ''}.`
-          : 'Tidak ada menu di kategori ini.'
-      }</td></tr>`;
+    kotak.innerHTML =
+      list
+        .map((m) => {
+          const qty = state.qty.get(m.id);
+          const adaHarga = state.harga.has(m.id);
+          return `<div class="pj-baris${qty ? ' terisi' : ''}">
+          <div class="pj-nama">
+            <b>${esc(m.name)}</b>
+            <small>${
+              // HARGA OUTLET, bukan `products.sale_price`.
+              //
+              // Sejak 0099 harga transaksi diambil dari daftar harga outlet, dan
+              // menu tanpa harga outlet DITOLAK seluruh transaksinya. Kalau layar
+              // ini tetap menampilkan harga acuan BU, staff akan melihat angka
+              // yang wajar lalu ditolak saat menyimpan — tanpa tahu kenapa.
+              adaHarga
+                ? formatRupiah(state.harga.get(m.id))
+                : '<span class="error-text">belum ada harga</span>'
+            }</small>
+          </div>
+          <div class="pj-step">
+            <button type="button" class="pj-b pj-kurang" data-id="${m.id}" aria-label="Kurangi ${esc(m.name)}">−</button>
+            <input type="number" class="sl-qty pj-q" data-id="${m.id}" min="0" placeholder="0"
+              inputmode="numeric" aria-label="Jumlah terjual ${esc(m.name)}" value="${qty ?? ''}" />
+            <button type="button" class="pj-b pj-tambah" data-id="${m.id}" aria-label="Tambah ${esc(m.name)}">+</button>
+          </div>
+        </div>`;
+        })
+        .join('') ||
+      `<p class="pj-kosong">${
+        state.hanyaTerisi
+          ? 'Belum ada menu yang diisi.'
+          : state.q
+            ? `Tidak ada menu yang cocok dengan "${esc(state.q)}"${state.category ? ' di kategori ini' : ''}.`
+            : 'Tidak ada menu di kategori ini.'
+      }</p>`;
 
+    renderChips();
     renderInfo();
   }
 
@@ -298,23 +414,20 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
 
     box.querySelector('#sl-share')?.addEventListener('click', () => {
       const outletName = myOutlets.find((o) => o.id === state.outletId)?.name ?? '-';
-      let qtyTotal = 0;
-      const lines = menus
-        .filter((m) => state.summary.has(m.id))
-        .map((m) => {
-          const s = state.summary.get(m.id);
-          qtyTotal += s.qty;
-          return `• ${m.name}: ${formatNum(s.qty)} — ${formatRupiah(s.revenue)}`;
-        });
-      const text = [
-        `*Rekap Penjualan — ${outletName}*`,
-        fmtDate(state.tanggal),
-        '',
-        ...lines,
-        '',
-        `Total terjual: ${formatNum(qtyTotal)} menu`,
-        `*Total omzet: ${formatRupiah(total)}*`
-      ].join('\n');
+      // Dikelompokkan per kategori di `rekap-wa.js` — dapur dan bar memeriksa
+      // bagiannya masing-masing, bukan satu daftar abjad campur.
+      const text = teksRekapWa({
+        outlet: outletName,
+        tanggalTeks: fmtDate(state.tanggal),
+        items: menus
+          .filter((m) => state.summary.has(m.id))
+          .map((m) => ({
+            nama: m.name,
+            kategori: m.category,
+            qty: state.summary.get(m.id).qty,
+            revenue: state.summary.get(m.id).revenue
+          }))
+      });
       shareDialog({
         title: 'Kirim Rekap Penjualan',
         helper: 'Teks bisa diedit dulu sebelum dikirim ke WhatsApp/chat.',
@@ -439,6 +552,9 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
     // Harga menempel pada OUTLET, jadi berganti outlet berarti seluruh kolom
     // harga berubah. Tanpa ini, layarnya menampilkan harga outlet sebelumnya.
     await loadHarga();
+    // Baris konteks menyebut nama outletnya — tanpa ini, layarnya menampilkan
+    // menu & harga outlet baru dengan nama outlet lama di barisnya.
+    renderKonteks();
     renderRows();
     await loadSummary();
   });
@@ -510,12 +626,23 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
     // baru berlaku hari ini tidak boleh dipakai untuk penjualan tiga hari lalu.
     await loadHarga();
     renderTanggal();
+    renderKonteks();
     renderRows();
     await loadSummary();
   });
 
-  catSel.addEventListener('change', () => {
-    state.category = catSel.value;
+  // Chip disadap lewat SATU pendengar di wadahnya, bukan satu per tombol:
+  // chip digambar ulang tiap kali jumlah isian berubah (label "Terisi · N"),
+  // dan pendengar per-tombol akan ikut hilang bersama gambar sebelumnya.
+  catSel.addEventListener('click', (e) => {
+    const chip = e.target.closest('.pj-chip');
+    if (!chip) return;
+    if (chip.dataset.terisi) {
+      state.hanyaTerisi = !state.hanyaTerisi;
+    } else {
+      state.hanyaTerisi = false;
+      state.category = chip.dataset.kat ?? '';
+    }
     renderRows();
   });
 
@@ -555,8 +682,44 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
     // supaya tidak ikut terhitung sebagai menu yang sudah diisi.
     if (inp.value === '' || !Number.isFinite(n) || n <= 0) state.qty.delete(inp.dataset.id);
     else state.qty.set(inp.dataset.id, n);
+    tandaiBaris(inp);
+    renderChips();
     renderInfo();
   });
+
+  /**
+   * Tombol − dan +.
+   *
+   * MENGUBAH `state.qty` DULU, kotaknya belakangan — urutannya sengaja sama
+   * dengan jalur ketik di atas, supaya cuma ada satu tempat yang memutuskan
+   * apa arti "kosong". Kalau tombolnya menulis ke kotak lalu memicu `input`,
+   * dua jalur berbeda akan menafsirkan nol dengan caranya masing-masing.
+   *
+   * Barisnya ditandai di tempat, TIDAK menggambar ulang seluruh daftar:
+   * menggambar ulang pada tiap ketukan + membuat tombol yang baru saja
+   * disentuh hilang dari bawah jari — dan pada daftar 200 menu, tersendat.
+   */
+  container.querySelector('#sl-rows').addEventListener('click', (e) => {
+    const tbl = e.target.closest('.pj-kurang, .pj-tambah');
+    if (!tbl) return;
+    const id = tbl.dataset.id;
+    const kotak = container.querySelector(`.sl-qty[data-id="${id}"]`);
+    const sekarang = state.qty.get(id) ?? 0;
+    const baru = tbl.classList.contains('pj-tambah') ? sekarang + 1 : sekarang - 1;
+    if (baru <= 0) state.qty.delete(id);
+    else state.qty.set(id, baru);
+    if (kotak) {
+      kotak.value = baru > 0 ? String(baru) : '';
+      tandaiBaris(kotak);
+    }
+    renderChips();
+    renderInfo();
+  });
+
+  /** Garis warna di sisi kiri baris yang sudah diisi. */
+  function tandaiBaris(inp) {
+    inp.closest('.pj-baris')?.classList.toggle('terisi', state.qty.has(inp.dataset.id));
+  }
 
   /**
    * Katakan menu mana yang TIDAK memotong stok.
@@ -645,7 +808,17 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
       // karena kirimannya memang berbeda.
       state.qty.clear();
       container.querySelectorAll('.sl-qty').forEach((inp) => (inp.value = ''));
-      renderInfo();
+      container.querySelectorAll('.pj-baris.terisi').forEach((b) => b.classList.remove('terisi'));
+      // Chip "Terisi" hilang bersama isiannya. Kalau saringannya sedang aktif,
+      // daftarnya akan jadi kosong tanpa penjelasan — jadi saringannya ikut
+      // dilepas dan daftarnya digambar ulang.
+      if (state.hanyaTerisi) {
+        state.hanyaTerisi = false;
+        renderRows();
+      } else {
+        renderChips();
+        renderInfo();
+      }
 
       toast(
         hasil?.diproses === false
@@ -689,6 +862,7 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
   await loadMenuAktif();
   await loadHarga();
   renderTanggal();
+  renderKonteks();
   renderRows();
   await loadSummary();
 }

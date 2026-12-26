@@ -1,0 +1,339 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sampel POS Bengkel — gaya Turboly</title>
+<style>
+/* ============================================================
+   SAMPEL TAMPILAN SAJA — tidak tersambung ke database mana pun.
+   Semua angka di bawah ini ditulis tangan. Tombol Simpan tidak
+   mengirim apa-apa ke mana pun.
+
+   Gaya diambil dari Turboly (live.turboly.com) supaya kasir tidak
+   perlu belajar ulang: nav biru tua, bilah filter rapat, tabel
+   bergaris tipis, lencana hijau, label KAPITAL abu rata kanan,
+   angka tanpa "Rp" dengan pemisah titik.
+   ============================================================ */
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:#333;background:#fff}
+a{color:#2a6ebb;text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* --- nav --- */
+.nav{background:#2b3a55;color:#fff;display:flex;align-items:center;padding:0 10px;font-size:13px}
+.nav a{color:#dfe5ef;padding:9px 11px;display:inline-block}
+.nav a.on{background:#3d5party;background:#46597c;color:#fff}
+.nav .sp{flex:1}
+.nav .mini{background:#1f2b40;border-radius:3px;padding:3px 8px;font-size:11px;color:#c7d0e0;margin-right:10px}
+.sub{background:#f4f5f7;border-bottom:1px solid #dcdfe4;padding:5px 14px;font-size:12.5px;color:#444}
+
+/* --- halaman --- */
+.wrap{padding:12px 16px 40px}
+h1{font-size:17px;font-weight:600;color:#2a6ebb;margin:4px 0 12px}
+.btn{border:1px solid #c6cbd3;background:#fff;border-radius:3px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn:hover{background:#f3f5f8}
+.btn-pri{background:#2b7cd3;border-color:#2b7cd3;color:#fff}
+.btn-pri:hover{background:#2468b4}
+.btn-row{display:flex;gap:6px;flex-wrap:wrap}
+
+/* --- filter --- */
+.filter{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px;margin-bottom:10px}
+.filter input,.filter select{border:1px solid #ccd1d9;border-radius:3px;padding:6px 8px;font:inherit;font-size:12.5px;width:100%;background:#fff}
+
+/* --- tab --- */
+.tabs{display:flex;gap:2px;border-bottom:1px solid #d7dbe0;margin:10px 0 0}
+.tab{border:1px solid transparent;border-bottom:none;background:none;padding:6px 14px;font:inherit;font-size:12.5px;cursor:pointer;color:#2a6ebb;border-radius:3px 3px 0 0}
+.tab.on{background:#2b3a55;color:#fff}
+
+/* --- tabel --- */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:600;color:#555;border-bottom:2px solid #d7dbe0;padding:7px 8px;white-space:nowrap}
+td{border-bottom:1px solid #eceef1;padding:7px 8px;vertical-align:middle}
+tr:hover td{background:#fafbfc}
+.r{text-align:right}
+.badge{display:inline-block;background:#5cb85c;color:#fff;border-radius:2px;padding:1px 7px;font-size:10.5px;font-weight:600}
+.pill{display:inline-block;background:#e8eaee;border-radius:9px;padding:1px 8px;font-size:11px;color:#444}
+
+/* --- detail --- */
+.wf{display:flex;align-items:center;gap:8px;border:1px solid #e1e4e8;border-radius:3px;padding:9px 12px;margin-bottom:10px}
+.wf .step{background:#e8eaee;color:#777;border-radius:2px;padding:2px 10px;font-size:10.5px;font-weight:600}
+.wf .step.on{background:#5cb85c;color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}
+.row{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid #f2f3f5}
+.row .lab{width:150px;flex:none;text-align:right;color:#777;font-size:11px;text-transform:uppercase;padding-top:2px}
+.row .val{flex:1;font-size:13px}
+
+/* --- kasir --- */
+.kasir{display:grid;grid-template-columns:1fr 340px;gap:14px;align-items:start}
+.panel{border:1px solid #e1e4e8;border-radius:3px}
+.panel h3{margin:0;font-size:12.5px;font-weight:600;padding:8px 10px;background:#f4f5f7;border-bottom:1px solid #e1e4e8}
+.panel .isi{padding:10px}
+.cari{display:flex;gap:6px;margin-bottom:8px}
+.cari input{flex:1;border:1px solid #ccd1d9;border-radius:3px;padding:8px 10px;font:inherit}
+.katalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;max-height:210px;overflow:auto}
+.item{border:1px solid #dfe3e8;border-radius:3px;background:#fff;padding:8px;text-align:left;cursor:pointer;font:inherit}
+.item:hover{border-color:#2b7cd3;background:#f5f9ff}
+.item b{display:block;font-size:12px;font-weight:600}
+.item small{color:#777;font-size:11px}
+.item .hrg{display:block;margin-top:3px;font-size:12px;color:#2a6ebb;font-weight:600}
+.qty{width:52px;border:1px solid #ccd1d9;border-radius:3px;padding:3px 5px;font:inherit;text-align:right}
+.disk{width:46px;border:1px solid #ccd1d9;border-radius:3px;padding:3px 5px;font:inherit;text-align:right}
+.hapus{border:none;background:none;color:#c0392b;cursor:pointer;font-size:14px}
+.sum .row{border:none;padding:3px 0}
+.sum .lab{width:auto;flex:1;text-align:left;text-transform:uppercase;font-size:11px}
+.sum .val{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.sum .besar .lab,.sum .besar .val{font-size:15px;font-weight:700;color:#111}
+.bayar{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:8px 0}
+.bayar button{border:1px solid #ccd1d9;background:#fff;border-radius:3px;padding:7px 4px;font:inherit;font-size:12px;cursor:pointer}
+.bayar button.on{background:#2b3a55;border-color:#2b3a55;color:#fff}
+.catatan{background:#fffbe6;border:1px solid #f0e2b6;border-radius:3px;padding:8px 10px;font-size:11.5px;color:#7a6320;margin-bottom:12px}
+
+/* --- struk --- */
+.strukwrap{position:fixed;inset:0;background:rgba(20,26,38,.55);display:none;align-items:flex-start;justify-content:center;padding:24px;overflow:auto;z-index:9}
+.strukwrap.on{display:flex}
+.struk{background:#fff;width:302px;padding:14px 16px;font:12px/1.4 "Courier New",monospace;color:#000}
+.struk .c{text-align:center}
+.struk hr{border:none;border-top:1px dashed #999;margin:7px 0}
+.struk table{font:inherit}
+.struk td{border:none;padding:1px 0}
+.sembunyi{display:none}
+@media print{body *{visibility:hidden}.struk,.struk *{visibility:visible}.strukwrap{position:static;background:none;padding:0}.struk{width:auto}}
+</style></head><body>
+
+<div class="nav">
+  <a>Dashboard</a><a class="on">Sales</a><a>Customers</a><a>Suppliers</a><a>Products</a>
+  <a>Inventory</a><a>Finance</a><a>Reports</a><a>Setup</a>
+  <span class="sp"></span>
+  <span class="mini">&#128269; Cari &nbsp;Ctrl K</span><a>&#128276;</a><a>IKO &mdash; Otonix &#9662;</a>
+</div>
+<div class="sub">Service &#9662;</div>
+
+<div class="wrap">
+  <p class="catatan">
+    <strong>Sampel tampilan.</strong> Halaman ini berdiri sendiri dan tidak tersambung ke database mana pun —
+    seluruh angkanya ditulis tangan, dan tombol Simpan tidak mengirim apa pun. Tujuannya hanya satu:
+    menunjukkan bentuknya supaya Anda bisa menilai sebelum ada kode sungguhan yang ditulis.
+  </p>
+
+  <!-- ================= DAFTAR ================= -->
+  <div id="layar-daftar">
+    <div style="display:flex;align-items:center;gap:10px">
+      <h1 style="flex:1">Service Invoices</h1>
+      <button class="btn btn-pri" onclick="keKasir()">+ New Service Invoice</button>
+    </div>
+
+    <div class="filter">
+      <input placeholder="Document Number"><input placeholder="Created Date">
+      <input placeholder="From Date"><input placeholder="To Date">
+      <select><option>Store</option><option>Otonix Cibubur</option></select>
+      <input placeholder="Registration"><input placeholder="Customer"><input placeholder="Phone">
+    </div>
+    <button class="btn">&#128269; Search</button>
+
+    <div class="tabs"><button class="tab">Direct Sales</button><button class="tab on">Service Sales</button></div>
+    <table>
+      <thead><tr>
+        <th>Document Number</th><th>Customer</th><th>Vehicle No</th><th>Brand/Model</th>
+        <th>Store</th><th>Invoice Date</th><th>Status</th><th class="r">Total</th><th>Order#</th>
+      </tr></thead>
+      <tbody>
+        <tr><td><a href="#" onclick="return false">SRI/OTXCB/26120058</a></td><td>MISWAR</td><td><a href="#" onclick="return false">B27771EVL</a></td><td>ISUZU - PANTHER</td><td>Otonix Cibubur</td><td>24-Dec-2026</td><td><span class="badge">COMPLETED</span></td><td class="r">216.000</td><td><span class="pill">1</span></td></tr>
+        <tr><td><a href="#" onclick="return false">SRI/OTXCB/26120056</a></td><td>FAJAR</td><td><a href="#" onclick="return false">B2015SBQ</a></td><td>MERCEDES-BENZ - E200</td><td>Otonix Cibubur</td><td>24-Dec-2026</td><td><span class="badge">COMPLETED</span></td><td class="r">1.340.000</td><td><span class="pill">1</span></td></tr>
+        <tr><td><a href="#" onclick="return false">SRI/OTXCB/26120055</a></td><td>ZEHAN</td><td><a href="#" onclick="return false">B2207TMD</a></td><td>SUZUKI - ERTIGA</td><td>Otonix Cibubur</td><td>23-Dec-2026</td><td><span class="badge">COMPLETED</span></td><td class="r">485.000</td><td><span class="pill">1</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================= KASIR ================= -->
+  <div id="layar-kasir" class="sembunyi">
+    <h1>Service Invoice &mdash; Baru</h1>
+
+    <div class="wf">
+      <span style="font-size:11px;color:#777;text-transform:uppercase">Workflow</span>
+      <span class="step on">DRAFT</span><span class="step">COMPLETED</span>
+      <span class="sp" style="flex:1"></span>
+      <button class="btn" onclick="kembali()">&#8249; Batal</button>
+    </div>
+
+    <div class="kasir">
+      <div>
+        <div class="panel" style="margin-bottom:12px">
+          <h3>Details</h3>
+          <div class="isi grid2">
+            <div>
+              <div class="row"><span class="lab">Document Number</span><span class="val"><b>SRI/OTXCB/26120059</b></span></div>
+              <div class="row"><span class="lab">Store</span><span class="val">Otonix Cibubur</span></div>
+              <div class="row"><span class="lab">Customer</span><span class="val"><input class="qty" style="width:170px" value="MISWAR"></span></div>
+              <div class="row"><span class="lab">Registration No</span><span class="val"><input class="qty" style="width:120px" value="B27771EVL"></span></div>
+            </div>
+            <div>
+              <div class="row"><span class="lab">Vehicle</span><span class="val">ISUZU &mdash; PANTHER</span></div>
+              <div class="row"><span class="lab">Odometer</span><span class="val"><input class="qty" style="width:90px" value="0"></span></div>
+              <div class="row"><span class="lab">Service Advisor</span><span class="val">LUTFAN</span></div>
+              <div class="row"><span class="lab">Invoice Date</span><span class="val">24 December 2026</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-bottom:12px">
+          <h3>Tambah Item</h3>
+          <div class="isi">
+            <div class="cari"><input id="q" placeholder="Ketik kode / nama sparepart atau jasa&hellip;" oninput="gambarKatalog()"><button class="btn">Scan</button></div>
+            <div class="katalog" id="katalog"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Services &amp; Spareparts</h3>
+          <div class="isi" style="padding:0">
+            <table>
+              <thead><tr><th style="width:34px">No</th><th>Item</th><th style="width:78px" class="r">Qty</th><th style="width:100px" class="r">Price Ex Tax</th><th style="width:74px" class="r">Disc %</th><th style="width:104px" class="r">Total</th><th style="width:34px"></th></tr></thead>
+              <tbody id="baris"></tbody>
+            </table>
+            <p id="kosong" style="padding:14px;color:#888;margin:0">Belum ada item. Pilih dari katalog di atas.</p>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel" style="margin-bottom:12px">
+          <h3>Payments</h3>
+          <div class="isi sum">
+            <div class="row"><span class="lab">Spareparts</span><span class="val" id="s-part">0</span></div>
+            <div class="row"><span class="lab">Services</span><span class="val" id="s-jasa">0</span></div>
+            <div class="row"><span class="lab">Discount</span><span class="val" id="s-disk">(0)</span></div>
+            <div class="row"><span class="lab">Subtotal</span><span class="val" id="s-sub">0</span></div>
+            <div class="row"><span class="lab">Rounding</span><span class="val" id="s-bulat">0</span></div>
+            <div class="row besar"><span class="lab">Total</span><span class="val" id="s-total">0</span></div>
+
+            <div class="bayar">
+              <button class="on" onclick="pilihBayar(this)">Cash</button>
+              <button onclick="pilihBayar(this)">Transfer</button>
+              <button onclick="pilihBayar(this)">EDC</button>
+            </div>
+            <div class="row"><span class="lab">Dibayar</span><span class="val"><input class="qty" style="width:120px;text-align:right" id="dibayar" value="0" oninput="hitung()"></span></div>
+            <div class="row besar"><span class="lab">Kembali</span><span class="val" id="s-kembali">0</span></div>
+
+            <button class="btn btn-pri" style="width:100%;margin-top:10px;padding:10px" onclick="simpan()">Simpan &amp; Cetak Struk</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="strukwrap" id="strukwrap" onclick="if(event.target.id==='strukwrap')tutupStruk()">
+  <div>
+    <div class="struk" id="struk"></div>
+    <div class="btn-row" style="margin-top:10px;justify-content:center">
+      <button class="btn btn-pri" onclick="window.print()">Cetak</button>
+      <button class="btn" onclick="tutupStruk()">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Katalog contoh — meniru penamaan Turboly: JAS#### untuk jasa,
+   SPR#### untuk sparepart. Di versi sungguhan ini datang dari tabel
+   produk Berjaya Hub yang sudah ada. */
+const KATALOG = [
+  { kode:'JAS0002', nama:'SPOORING', jenis:'jasa', harga:150000 },
+  { kode:'JAS0009', nama:'BALANCING RODA R15 - R16', jenis:'jasa', harga:30000 },
+  { kode:'JAS0011', nama:'GANTI OLI MESIN', jenis:'jasa', harga:50000 },
+  { kode:'JAS0014', nama:'TUNE UP RINGAN', jenis:'jasa', harga:250000 },
+  { kode:'SPR0101', nama:'OLI SHELL HX7 10W-40 4L', jenis:'part', harga:385000 },
+  { kode:'SPR0107', nama:'FILTER OLI DENSO', jenis:'part', harga:65000 },
+  { kode:'SPR0132', nama:'KAMPAS REM DEPAN BENDIX', jenis:'part', harga:420000 },
+  { kode:'SPR0150', nama:'AKI GS ASTRA NS60', jenis:'part', harga:980000 }
+];
+let keranjang = [];
+const rp = (n) => Number(n||0).toLocaleString('id-ID');
+
+function gambarKatalog(){
+  const q = (document.getElementById('q').value||'').toLowerCase();
+  document.getElementById('katalog').innerHTML = KATALOG
+    .filter(k => !q || (k.kode+' '+k.nama).toLowerCase().includes(q))
+    .map(k => `<button class="item" onclick="tambah('${k.kode}')">
+        <b>${k.nama}</b><small>${k.kode} &middot; ${k.jenis==='jasa'?'Jasa':'Sparepart'}</small>
+        <span class="hrg">${rp(k.harga)}</span></button>`).join('')
+    || '<p style="color:#888;margin:6px">Tidak ada yang cocok.</p>';
+}
+function tambah(kode){
+  const k = KATALOG.find(x=>x.kode===kode);
+  const ada = keranjang.find(x=>x.kode===kode);
+  if (ada) ada.qty += 1; else keranjang.push({...k, qty:1, disk:0});
+  gambar();
+}
+function ubah(i,bidang,nilai){ keranjang[i][bidang] = Math.max(0, Number(nilai)||0); hitung(); }
+function hapus(i){ keranjang.splice(i,1); gambar(); }
+
+function gambar(){
+  document.getElementById('kosong').style.display = keranjang.length ? 'none':'block';
+  document.getElementById('baris').innerHTML = keranjang.map((b,i)=>`
+    <tr>
+      <td>${i+1}</td>
+      <td>${b.kode} - ${b.nama}<div style="font-size:11px;color:#888">${b.jenis==='jasa'?'Jasa':'Sparepart'}</div></td>
+      <td class="r"><input class="qty" value="${b.qty}" onchange="ubah(${i},'qty',this.value)"></td>
+      <td class="r">${rp(b.harga)}</td>
+      <td class="r"><input class="disk" value="${b.disk}" onchange="ubah(${i},'disk',this.value)"></td>
+      <td class="r">${rp(b.harga*b.qty*(1-b.disk/100))}</td>
+      <td><button class="hapus" onclick="hapus(${i})" title="Hapus">&times;</button></td>
+    </tr>`).join('');
+  hitung();
+}
+function hitung(){
+  let part=0, jasa=0, kotor=0;
+  for (const b of keranjang){
+    const bruto = b.harga*b.qty;
+    kotor += bruto;
+    const net = bruto*(1-b.disk/100);
+    if (b.jenis==='part') part += net; else jasa += net;
+  }
+  const sub = part+jasa, disk = kotor-sub;
+  /* Pembulatan ke 100 terdekat — kebiasaan kasir bengkel, dan harus
+     TERLIHAT sebagai barisnya sendiri, bukan diam-diam masuk ke total. */
+  const total = Math.round(sub/100)*100, bulat = total - sub;
+  const dibayar = Number(document.getElementById('dibayar').value)||0;
+  document.getElementById('s-part').textContent  = rp(part);
+  document.getElementById('s-jasa').textContent  = rp(jasa);
+  document.getElementById('s-disk').textContent  = disk ? '('+rp(disk)+')' : '0';
+  document.getElementById('s-sub').textContent   = rp(sub);
+  document.getElementById('s-bulat').textContent = rp(bulat);
+  document.getElementById('s-total').textContent = rp(total);
+  document.getElementById('s-kembali').textContent = rp(Math.max(0, dibayar-total));
+  return { part, jasa, disk, sub, bulat, total, dibayar };
+}
+function pilihBayar(b){ [...b.parentNode.children].forEach(x=>x.classList.remove('on')); b.classList.add('on'); }
+
+function simpan(){
+  if (!keranjang.length) return alert('Belum ada item.');
+  const t = hitung();
+  const cara = document.querySelector('.bayar .on').textContent;
+  document.getElementById('struk').innerHTML = `
+    <div class="c"><b>OTONIX CIBUBUR</b><br>Jl. Alternatif Cibubur<br>0812-0000-0000</div>
+    <hr>
+    <table style="width:100%">
+      <tr><td>No</td><td class="r">SRI/OTXCB/26120059</td></tr>
+      <tr><td>Tanggal</td><td class="r">24-Dec-2026 14:05</td></tr>
+      <tr><td>Kendaraan</td><td class="r">B27771EVL</td></tr>
+      <tr><td>Customer</td><td class="r">MISWAR</td></tr>
+    </table>
+    <hr>
+    ${keranjang.map(b=>`<div>${b.nama}<br>&nbsp;&nbsp;${b.qty} x ${rp(b.harga)}${b.disk?' -'+b.disk+'%':''}
+      <span style="float:right">${rp(b.harga*b.qty*(1-b.disk/100))}</span></div>`).join('')}
+    <hr>
+    <table style="width:100%">
+      <tr><td>Subtotal</td><td class="r">${rp(t.sub)}</td></tr>
+      <tr><td>Pembulatan</td><td class="r">${rp(t.bulat)}</td></tr>
+      <tr><td><b>TOTAL</b></td><td class="r"><b>${rp(t.total)}</b></td></tr>
+      <tr><td>${cara}</td><td class="r">${rp(t.dibayar)}</td></tr>
+      <tr><td>Kembali</td><td class="r">${rp(Math.max(0,t.dibayar-t.total))}</td></tr>
+    </table>
+    <hr>
+    <div class="c">Terima kasih<br>Barang yang sudah dibeli<br>tidak dapat ditukar</div>`;
+  document.getElementById('strukwrap').classList.add('on');
+}
+function tutupStruk(){ document.getElementById('strukwrap').classList.remove('on'); }
+function keKasir(){ document.getElementById('layar-daftar').classList.add('sembunyi'); document.getElementById('layar-kasir').classList.remove('sembunyi'); }
+function kembali(){ document.getElementById('layar-kasir').classList.add('sembunyi'); document.getElementById('layar-daftar').classList.remove('sembunyi'); }
+gambarKatalog(); gambar();
+</script>
+</body></html>

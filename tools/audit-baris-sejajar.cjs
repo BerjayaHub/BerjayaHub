@@ -171,18 +171,44 @@ for (const rel of berkas) {
 }
 
 // ---------------------------------------------------------------
-// 5. Penjualan: tombol Simpan ada DI ATAS tabel, bukan di bawahnya.
+// 5. Penjualan: tombol Simpan SELALU TERLIHAT.
+//
+// Versi pertama aturan ini berbunyi "Simpan harus digambar di ATAS daftar",
+// karena tombol yang cuma ada di bawah dua ratus baris menu berarti staff
+// harus menggulir seluruh daftar untuk menyimpan — dan biasanya lupa.
+//
+// Yang DIMAKSUD aturan itu bukan urutannya di berkas, melainkan: tombolnya
+// tidak boleh ikut tergulir pergi. Sejak perombakan UI, Simpan pindah ke bar
+// bawah yang MENETAP — letaknya di DOM sesudah daftar, tapi di layar ia tidak
+// pernah hilang, dan sekarang berada di jangkauan jempol.
+//
+// Jadi yang diperiksa adalah pembungkusnya, bukan urutannya.
 // ---------------------------------------------------------------
 const sales = baca('js/modules/sales/sales.page.js');
 const posTombol = sales.indexOf('id="sl-save"');
-const posTabel = sales.indexOf('id="sl-rows"');
-if (posTombol === -1 || posTabel === -1) {
+const posDaftar = sales.indexOf('id="sl-rows"');
+if (posTombol === -1 || posDaftar === -1) {
   salah('js/modules/sales/sales.page.js: tidak menemukan #sl-save atau #sl-rows — audit kehilangan sasarannya.');
-} else if (posTombol > posTabel) {
-  salah('js/modules/sales/sales.page.js: tombol Simpan digambar SESUDAH tabel menu. Dengan dua ratus baris menu, staff harus menggulir melewati seluruh daftar untuk menyimpan — dan biasanya lupa.');
+} else {
+  // Pembungkus terdekat sebelum tombolnya harus membawa `panel-lengket-bawah`
+  // (bar menetap) ATAU `panel-lengket-atas` (susunan lama). Jendela 400 huruf
+  // ke belakang: cukup untuk melewati komentar pendek, tidak cukup untuk
+  // menjangkau panel lain yang kebetulan ada di berkas yang sama.
+  const sebelum = sales.slice(Math.max(0, posTombol - 400), posTombol);
+  if (!/panel-lengket-(bawah|atas)/.test(sebelum)) {
+    salah(
+      'js/modules/sales/sales.page.js: tombol Simpan tidak berada di dalam panel yang menetap. ' +
+        'Dengan dua ratus baris menu, tombol yang ikut tergulir pergi berarti staff mengisi lalu pindah layar tanpa menyimpan.'
+    );
+  }
 }
 
-for (const kelas of ['panel-lengket-atas', 'panel-lengket-bawah', 'gulir-baris']) {
+// `gulir-baris` TIDAK ADA di daftar ini sejak perombakan UI. Daftar menunya
+// sekarang menggulir bersama halaman, bukan di dalam kotaknya sendiri: kotak
+// yang menggulir sendiri di dalam halaman yang juga menggulir membuat bar
+// lengket berhenti di tengah daftar, dan di layar sentuh gulirannya sering
+// tertangkap wadah yang salah. Kelasnya tetap dipakai layar lain.
+for (const kelas of ['panel-lengket-atas', 'panel-lengket-bawah']) {
   if (!sales.includes(kelas)) {
     salah(`js/modules/sales/sales.page.js: kelas "${kelas}" hilang — header/footer tidak lagi tetap saat daftar digulir.`);
   }
@@ -257,6 +283,6 @@ if ((dispatch.match(/class="sel-isian"/g) ?? []).length < 2) {
 }
 
 if (gagal === 0) {
-  console.log('Tabel berjajar: CSS di media query yang benar, tabel-responsif melewatinya, tidak ada kelas bentrok, tidak ada max-width inline, tombol Simpan di atas. ✅');
+  console.log('Tabel berjajar: CSS di media query yang benar, tabel-responsif melewatinya, tidak ada kelas bentrok, tidak ada max-width inline, tombol Simpan di panel menetap. ✅');
 }
 process.exit(gagal === 0 ? 0 : 1);

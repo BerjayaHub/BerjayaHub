@@ -1,0 +1,238 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sampel POS Kafe — gaya ESB</title>
+<style>
+/* ============================================================
+   SAMPEL TAMPILAN SAJA — tidak tersambung ke database mana pun.
+   Menu & meja di bawah ini ditulis tangan.
+
+   Tata letaknya meniru ESB POS: denah meja berwarna menurut
+   status, lalu layar order dengan grid menu di kiri, panel bill
+   di kanan, dan bilah aksi meja/bill di bawah.
+   ============================================================ */
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 "Segoe UI",Roboto,Arial,sans-serif;background:#eceff3;color:#222}
+button{font:inherit;cursor:pointer}
+
+/* --- bilah atas --- */
+.top{background:#1a73c7;color:#fff;display:flex;align-items:center;gap:10px;padding:7px 12px;font-size:12.5px}
+.top .sync{background:#2e9e4a;border-radius:3px;padding:2px 9px;font-size:11px;font-weight:600}
+.top .sp{flex:1}
+.top b{font-weight:600}
+
+/* --- tab area --- */
+.area{display:flex;gap:6px;padding:9px 12px;background:#f7f9fb;border-bottom:1px solid #dde2e8}
+.area button{border:1px solid #c9d2dc;background:#fff;border-radius:3px;padding:7px 18px;font-size:13px}
+.area button.on{background:#1a73c7;border-color:#1a73c7;color:#fff}
+
+/* --- denah meja --- */
+.denah{padding:16px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px}
+.meja{height:74px;border:none;border-radius:4px;color:#fff;font-weight:600;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.meja small{font-weight:400;font-size:10.5px;opacity:.9}
+.meja.bulat{border-radius:50%}
+.kosong{background:#1a73c7}
+.isi{background:#e8a33d}
+.bill{background:#d9534f}
+.pesan{background:#6f42c1}
+.legenda{display:flex;gap:16px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid #dde2e8;background:#f7f9fb;font-size:12px}
+.legenda span{display:flex;align-items:center;gap:6px}
+.legenda i{width:14px;height:14px;border-radius:2px;display:inline-block}
+
+/* --- layar order --- */
+.order{display:grid;grid-template-columns:1fr 330px;gap:0;height:calc(100vh - 86px)}
+.kiri{display:flex;flex-direction:column;background:#fff;border-right:1px solid #dde2e8;min-height:0}
+.bar{display:flex;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid #e6eaef;background:#f7f9fb}
+.bar input{flex:1;border:1px solid #c9d2dc;border-radius:3px;padding:8px 10px;font:inherit}
+.kat{display:flex;gap:6px;padding:9px 12px 0;flex-wrap:wrap}
+.kat button{border:1px solid #c9d2dc;background:#fff;border-radius:3px;padding:6px 14px;font-size:12.5px}
+.kat button.on{background:#374a5e;border-color:#374a5e;color:#fff}
+.menu{flex:1;overflow:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px;align-content:start}
+.m{border:none;border-radius:4px;background:#e8a33d;color:#fff;padding:12px 9px;text-align:left;min-height:78px;display:flex;flex-direction:column;justify-content:space-between}
+.m.biru{background:#1a73c7}
+.m b{font-size:12.5px;font-weight:600;line-height:1.25}
+.m span{font-size:12px;font-weight:700;margin-top:6px}
+.m small{display:block;font-size:10.5px;opacity:.85;font-weight:400}
+
+/* --- panel bill --- */
+.kanan{display:flex;flex-direction:column;background:#fff;min-height:0}
+.kanan .hd{padding:9px 12px;border-bottom:1px solid #e6eaef;background:#f7f9fb;font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:8px}
+.kanan .hd button{margin-left:auto;border:1px solid #1a73c7;color:#1a73c7;background:#fff;border-radius:3px;padding:3px 9px;font-size:11.5px}
+.isi-bill{flex:1;overflow:auto;padding:4px 0}
+.brs{display:flex;gap:8px;padding:7px 12px;border-bottom:1px solid #f1f3f6;align-items:flex-start}
+.brs .n{flex:1}
+.brs .n b{display:block;font-size:12.5px;font-weight:600}
+.brs .n small{color:#777;font-size:11px}
+.brs .h{text-align:right;font-variant-numeric:tabular-nums;font-size:12.5px;white-space:nowrap}
+.brs .x{border:none;background:none;color:#c0392b;font-size:15px;padding:0 2px}
+.qbtn{border:1px solid #c9d2dc;background:#fff;width:22px;height:22px;border-radius:3px;font-size:13px;line-height:1}
+.hampa{padding:40px 12px;text-align:center;color:#9aa3ad;font-size:12.5px}
+.tot{border-top:1px solid #e6eaef;padding:9px 12px;font-size:12.5px}
+.tot .r{display:flex;justify-content:space-between;padding:2px 0}
+.tot .r.b{font-size:16px;font-weight:700;padding-top:6px;margin-top:4px;border-top:1px solid #e6eaef}
+
+/* --- bilah aksi bawah --- */
+.aksi{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px 12px;background:#f7f9fb;border-top:1px solid #dde2e8}
+.aksi button{border:none;border-radius:3px;padding:11px 4px;color:#fff;font-size:12px;font-weight:600;background:#1a73c7}
+.aksi button.merah{background:#d9534f}
+.aksi button.hijau{background:#2e9e4a}
+.aksi button.abu{background:#8a95a1}
+
+.catatan{background:#fffbe6;border-bottom:1px solid #f0e2b6;padding:9px 14px;font-size:11.5px;color:#7a6320}
+.sembunyi{display:none}
+</style></head><body>
+
+<div class="catatan">
+  <strong>Sampel tampilan.</strong> Tidak tersambung ke database mana pun; menu dan meja ditulis tangan.
+  Tombol <em>Merge / Split / Move Table</em> sengaja dibuat tidak aktif — lihat catatan di bawah layar order.
+</div>
+
+<div class="top">
+  <b>&#9776;</b><b>Berjaya POS</b><span class="sync">&#10003; Tersinkron</span>
+  <span class="sp"></span>
+  <span>Kam, 24 Des 2026 14:05</span><span>&middot;</span><span>Kasir: Amalia</span><span>&middot;</span><b>Keluar</b>
+</div>
+
+<!-- ================= DENAH MEJA ================= -->
+<div id="layar-meja">
+  <div class="area">
+    <button class="on">Indoor</button><button>Outdoor</button><button>VIP Lounge</button>
+    <span style="flex:1"></span>
+    <button>Take Away</button>
+  </div>
+  <div class="denah" id="denah"></div>
+  <div class="legenda">
+    <span><i class="kosong"></i> Kosong</span>
+    <span><i class="isi"></i> Terisi</span>
+    <span><i class="pesan"></i> Reservasi</span>
+    <span><i class="bill"></i> Minta bill</span>
+  </div>
+</div>
+
+<!-- ================= LAYAR ORDER ================= -->
+<div id="layar-order" class="sembunyi">
+  <div class="area">
+    <button onclick="keMeja()">&#8249; Denah Meja</button>
+    <button class="on" id="judul-meja">Meja 4</button>
+    <span style="flex:1"></span>
+    <span style="align-self:center;font-size:12px;color:#5a6673">Tamu: 2 &middot; Dibuka 13:40</span>
+  </div>
+
+  <div class="order">
+    <div class="kiri">
+      <div class="bar"><input id="q" placeholder="Cari menu&hellip;" oninput="gambarMenu()"></div>
+      <div class="kat" id="kat"></div>
+      <div class="menu" id="menu"></div>
+    </div>
+
+    <div class="kanan">
+      <div class="hd">Pesanan <button>+ Promo</button></div>
+      <div class="isi-bill" id="bill"></div>
+      <div class="tot">
+        <div class="r"><span>Subtotal</span><span id="t-sub">0</span></div>
+        <div class="r"><span>Service 5%</span><span id="t-svc">0</span></div>
+        <div class="r"><span>PPN 10%</span><span id="t-ppn">0</span></div>
+        <div class="r b"><span>Total</span><span id="t-tot">0</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="aksi">
+    <button class="abu" title="Belum ada di Berjaya Hub">Merge Table</button>
+    <button class="abu" title="Belum ada di Berjaya Hub">Move Table</button>
+    <button class="abu" title="Belum ada di Berjaya Hub">Split Bill</button>
+    <button>Print Bill</button>
+    <button class="hijau" onclick="alert('Sampel — tidak menyimpan apa pun.')">Simpan Order</button>
+    <button class="merah">Batal</button>
+    <button class="abu" title="Belum ada di Berjaya Hub">Link Table</button>
+    <button>Checker</button>
+    <button>Diskon</button>
+    <button class="hijau" onclick="alert('Sampel — tidak menyimpan apa pun.')">Bayar</button>
+  </div>
+</div>
+
+<script>
+/* Menu contoh diambil dari katalog Anda sendiri supaya langsung terbaca.
+   Di versi sungguhan ini datang dari `menu_pos()` yang sudah ada. */
+const MENU = [
+  {k:'Makanan', n:'Ayam Kecombrang Nasi Daun Jeruk', h:43000, sisa:0},
+  {k:'Makanan', n:'Ayam Sambal Matah Nasi Daun Jeruk', h:42000, sisa:0},
+  {k:'Makanan', n:'Beef Teriyaki Omelet', h:75000, sisa:0},
+  {k:'Makanan', n:'Crispy Honey Chicken', h:42000, sisa:-33},
+  {k:'Makanan', n:'Cumi Chan Chan Nasi Daun Jeruk', h:43000, sisa:0},
+  {k:'Makanan', n:'Nasi Goreng Merah', h:38000, sisa:12},
+  {k:'Minuman', n:'Es Kopi Susu', h:25000, sisa:null},
+  {k:'Minuman', n:'Americano', h:22000, sisa:null},
+  {k:'Minuman', n:'Matcha Latte', h:30000, sisa:null},
+  {k:'Dessert', n:'Pisang Caramel', h:28000, sisa:7}
+];
+const MEJA = [
+  {no:'1',st:'kosong'},{no:'2',st:'isi',ket:'2 tamu'},{no:'3',st:'kosong'},
+  {no:'4',st:'isi',ket:'2 tamu'},{no:'5',st:'bill',ket:'minta bill'},{no:'6',st:'kosong'},
+  {no:'7',st:'pesan',ket:'19.00 Dhea'},{no:'8',st:'kosong'},{no:'9',st:'kosong',bulat:1},
+  {no:'10',st:'isi',ket:'4 tamu',bulat:1},{no:'11',st:'kosong',bulat:1},{no:'12',st:'kosong'}
+];
+let katAktif = 'Semua', keranjang = [];
+const rp = n => Number(n||0).toLocaleString('id-ID');
+
+document.getElementById('denah').innerHTML = MEJA.map(m=>`
+  <button class="meja ${m.st} ${m.bulat?'bulat':''}" onclick="keOrder('${m.no}')">
+    ${m.no}<small>${m.ket||'kosong'}</small></button>`).join('');
+
+function gambarKat(){
+  const ks = ['Semua', ...new Set(MENU.map(m=>m.k))];
+  document.getElementById('kat').innerHTML = ks.map(k=>
+    `<button class="${k===katAktif?'on':''}" onclick="katAktif='${k}';gambarKat();gambarMenu()">${k}</button>`).join('');
+}
+function gambarMenu(){
+  const q=(document.getElementById('q').value||'').toLowerCase();
+  document.getElementById('menu').innerHTML = MENU
+    .filter(m=>(katAktif==='Semua'||m.k===katAktif) && (!q||m.n.toLowerCase().includes(q)))
+    .map((m,i)=>`<button class="m ${m.k==='Minuman'?'biru':''}" onclick="tambah('${m.n.replace(/'/g,"\\'")}')">
+        <b>${m.n}</b>
+        <span>${rp(m.h)}
+          ${m.sisa===null?'' : m.sisa>0 ? `<small>sisa ${m.sisa} porsi</small>`
+            : `<small>&#9888; sisa ${m.sisa}</small>`}
+        </span></button>`).join('');
+}
+function tambah(n){
+  const m = MENU.find(x=>x.n===n);
+  const a = keranjang.find(x=>x.n===n);
+  if(a) a.q++; else keranjang.push({...m,q:1});
+  gambarBill();
+}
+function ubahQ(i,d){ keranjang[i].q+=d; if(keranjang[i].q<1) keranjang.splice(i,1); gambarBill(); }
+function gambarBill(){
+  const el=document.getElementById('bill');
+  el.innerHTML = keranjang.length ? keranjang.map((b,i)=>`
+    <div class="brs">
+      <div class="n"><b>${b.n}</b><small>${rp(b.h)}</small></div>
+      <div style="display:flex;gap:4px;align-items:center">
+        <button class="qbtn" onclick="ubahQ(${i},-1)">&minus;</button>
+        <span style="min-width:18px;text-align:center">${b.q}</span>
+        <button class="qbtn" onclick="ubahQ(${i},1)">+</button>
+      </div>
+      <div class="h">${rp(b.h*b.q)}</div>
+    </div>`).join('') : '<div class="hampa">Belum ada pesanan.<br>Pilih menu di sebelah kiri.</div>';
+
+  const sub = keranjang.reduce((s,b)=>s+b.h*b.q,0);
+  /* Service & PPN ditampilkan sebagai BARIS TERPISAH, bukan dilebur ke
+     harga. S&K reservasi Anda menyebut keduanya terpisah, dan tamu yang
+     melihat total tanpa rinciannya akan menanyakannya di kasir. */
+  const svc = Math.round(sub*0.05), ppn = Math.round((sub+svc)*0.10);
+  document.getElementById('t-sub').textContent = rp(sub);
+  document.getElementById('t-svc').textContent = rp(svc);
+  document.getElementById('t-ppn').textContent = rp(ppn);
+  document.getElementById('t-tot').textContent = rp(sub+svc+ppn);
+}
+function keOrder(no){
+  document.getElementById('judul-meja').textContent = 'Meja '+no;
+  document.getElementById('layar-meja').classList.add('sembunyi');
+  document.getElementById('layar-order').classList.remove('sembunyi');
+}
+function keMeja(){
+  document.getElementById('layar-order').classList.add('sembunyi');
+  document.getElementById('layar-meja').classList.remove('sembunyi');
+}
+gambarKat(); gambarMenu(); gambarBill();
+</script>
+</body></html>
