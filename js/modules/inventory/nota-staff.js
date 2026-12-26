@@ -41,6 +41,7 @@ import { listKantongBisaKubebani } from '../cash/cash.service.js';
 import { statusTempo, bolehDibayar, kelompokPerSupplier } from './hutang-nota.js';
 import { karenaBucketHilang } from './pesan-unggah.js';
 import { pesanGagalFoto, PESAN_GAGAL_UMUM } from '../../core/tautan-foto.js';
+import { caraKerjaHtml } from '../../core/cara-kerja.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -64,10 +65,11 @@ export function renderNotaStaff(wadah, { businessUnitId, outletId, products, daf
         <h3 style="margin:0;font-size:1rem">Terima dari Supplier</h3>
         <button id="nota-tutup">Tutup</button>
       </div>
-      <p style="font-size:0.82rem;color:var(--color-text-muted);margin:0 0 10px">
-        Satu nota bisa berisi banyak barang. Nomor terima dibuat otomatis setelah disimpan.
-        <br />Foto nota boleh dikosongkan dulu dan ditambahkan belakangan lewat riwayat di bawah.
-      </p>
+      <!-- PARAGRAF PEMBUKA DIBUANG, bukan dipindah utuh.
+           Separuhnya memang duplikat: kalimat "foto boleh dikosongkan" sudah
+           ada persis di bawah kotak fotonya, sepuluh baris lebih ke bawah.
+           Separuh sisanya (nomor dibuat otomatis) latar belakang, jadi turun
+           ke "Cara kerja terima nota" di bawah kartu ini. -->
 
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <div class="field" style="margin:0;min-width:150px;flex:1 1 150px">
@@ -108,41 +110,67 @@ export function renderNotaStaff(wadah, { businessUnitId, outletId, products, daf
         </div>
       </div>
 
-      <div id="nota-picker" style="margin-top:8px"></div>
-
-      <div class="field" style="margin-top:10px">
-        <label>Foto nota (opsional)</label>
-        <input type="file" id="nota-foto" accept="image/*" capture="environment" />
-        <span class="field-help">Boleh dilewati kalau notanya belum ada — tambahkan nanti dari riwayat.</span>
-      </div>
-      <div class="field" style="margin-top:6px">
-        <label>Catatan (opsional)</label>
-        <input type="text" id="nota-catatan" placeholder="mis. sebagian barang menyusul" autocomplete="off" />
+      <!-- ISIANNYA DIKELOMPOKKAN BERNAMA, bukan delapan kotak sejajar.
+           Tiga hal yang berbeda sifatnya — apa yang dibeli, bagaimana
+           dibayar, dan lampiran yang boleh kosong — sebelumnya mengalir jadi
+           satu kolom panjang tanpa batas, dan yang opsional terlihat sama
+           wajibnya dengan yang bukan. -->
+      <div class="grup-isian">
+        <div class="grup-judul">Barang</div>
+        <div id="nota-picker"></div>
       </div>
 
-      <div id="nota-total" class="nota-total"></div>
+      <div class="grup-isian">
+        <div class="grup-judul">Pembayaran</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <div class="field" style="margin:0;min-width:150px;flex:1 1 150px">
+            <label>Cara bayar</label>
+            <select id="nota-bayar-cara">
+              <option value="tempo">Tempo — bayar nanti</option>
+              <option value="tunai">Tunai — langsung dari kas outlet</option>
+            </select>
+          </div>
+          <div class="field" id="nota-tempo-box" style="margin:0;min-width:150px;flex:1 1 150px">
+            <label>Jatuh tempo (opsional)</label>
+            <input type="date" id="nota-tempo" />
+          </div>
+          <div class="field" id="nota-kas-box" hidden style="margin:0;min-width:190px;flex:1 1 190px">
+            <label>Bayar dari kas</label>
+            <select id="nota-kas"><option value="">memuat…</option></select>
+          </div>
+        </div>
+        <p class="field-help" id="nota-bayar-ket" style="margin:4px 0 0"></p>
+      </div>
 
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
-        <div class="field" style="margin:0;min-width:150px;flex:1 1 150px">
-          <label>Pembayaran</label>
-          <select id="nota-bayar-cara">
-            <option value="tempo">Tempo — bayar nanti</option>
-            <option value="tunai">Tunai — langsung dari kas outlet</option>
-          </select>
+      <div class="grup-isian">
+        <div class="grup-judul">Lampiran <span class="grup-opsional">boleh kosong</span></div>
+        <div class="field" style="margin:0">
+          <label>Foto nota</label>
+          <input type="file" id="nota-foto" accept="image/*" capture="environment" />
+          <span class="field-help">Boleh dilewati kalau notanya belum ada — tambahkan nanti dari riwayat.</span>
         </div>
-        <div class="field" id="nota-tempo-box" style="margin:0;min-width:150px;flex:1 1 150px">
-          <label>Jatuh tempo (opsional)</label>
-          <input type="date" id="nota-tempo" />
-        </div>
-        <div class="field" id="nota-kas-box" hidden style="margin:0;min-width:190px;flex:1 1 190px">
-          <label>Bayar dari kas</label>
-          <select id="nota-kas"><option value="">memuat…</option></select>
+        <div class="field" style="margin:8px 0 0">
+          <label>Catatan</label>
+          <input type="text" id="nota-catatan" placeholder="mis. sebagian barang menyusul" autocomplete="off" />
         </div>
       </div>
-      <p class="field-help" id="nota-bayar-ket" style="margin:4px 0 0"></p>
 
-      <button class="primary" id="nota-simpan" style="max-width:220px;margin-top:8px">Simpan Nota</button>
-      <p class="error-text" id="nota-error"></p>
+      ${caraKerjaHtml(
+        'Cara kerja terima nota',
+        `<p class="report-note">Satu nota bisa berisi banyak barang, dan <strong>nomor terimanya dibuat otomatis</strong>
+         sesudah disimpan. Stok bahannya langsung bertambah di outlet ini begitu notanya tersimpan.</p>`
+      )}
+
+      <!-- TOTAL & SIMPAN DI BAR YANG MENETAP.
+           Daftar barangnya bisa belasan baris, dan tombol Simpan yang ikut
+           tergulir pergi berarti nota yang sudah lengkap ditinggalkan begitu
+           saja. Totalnya ditempelkan ke tombolnya karena keduanya dibaca pada
+           detik yang sama: "benar segini? ya, simpan". -->
+      <div class="panel-lengket-bawah pj-bawah">
+        <div id="nota-total" class="nota-total"></div>
+        <button class="primary" id="nota-simpan" style="max-width:100%">Simpan Nota</button>
+        <p class="error-text" id="nota-error" style="margin:0"></p>
+      </div>
 
       <div class="tab-bar" style="margin-top:18px">
         <button class="tab-btn active" data-nota-tab="riwayat">Nota terakhir</button>
@@ -711,14 +739,16 @@ export function renderNotaStaff(wadah, { businessUnitId, outletId, products, daf
 
     const totalSemua = grup.reduce((s, g) => s + g.total, 0);
     box.innerHTML = `
-      <p style="font-size:0.82rem;color:var(--color-text-muted);margin:0 0 8px">
-        Total hutang outlet ini: <strong>${formatRupiah(totalSemua)}</strong>.
-        Centang nota yang dibayar lalu tekan <strong>Bayar</strong> — beberapa nota yang dibayar bersama
-        menghasilkan <strong>satu</strong> baris di buku kas.
-        <br />Barangnya dihitung sebagai biaya pada <strong>tanggal notanya</strong>, sedangkan kas berkurang pada
-        <strong>tanggal pembayaran</strong>. Untuk nota Agustus yang dibayar September, dua tanggal itu memang berbeda —
-        dan keduanya benar.
+      <p class="field-help" style="margin:0 0 8px">
+        Total hutang outlet ini: <strong>${formatRupiah(totalSemua)}</strong>. Centang nota yang dibayar, lalu tekan <strong>Bayar</strong>.
       </p>
+      ${caraKerjaHtml(
+        'Kenapa tanggal biaya dan tanggal kas berbeda',
+        `<p class="report-note">Beberapa nota yang dibayar bersama menghasilkan <strong>satu</strong> baris di buku kas.</p>
+         <p class="report-note">Barangnya dihitung sebagai biaya pada <strong>tanggal notanya</strong>, sedangkan kas
+         berkurang pada <strong>tanggal pembayaran</strong>. Untuk nota Agustus yang dibayar September, dua tanggal itu
+         memang berbeda — dan keduanya benar.</p>`
+      )}
       ${grup
         .map(
           (g) => `<div class="inline-card" style="margin-bottom:10px">

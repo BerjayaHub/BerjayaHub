@@ -3293,11 +3293,16 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
    paling mudah dipercaya dan paling salah — orang yang mencocokkannya dengan
    tagihan supplier akan menyimpulkan supplier-nya yang keliru. */
 .nota-total {
-  margin-top: 10px;
+  margin-top: 0;
   font-size: 0.86rem;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+/* Kosong saat belum ada barang — tanpa ini bar bawah menyisakan celah kosong
+   setinggi satu baris sebelum satu barang pun dimasukkan. */
+.nota-total:empty {
+  display: none;
 }
 .nota-total-kurang {
   font-size: 0.76rem;
@@ -3634,6 +3639,92 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
   .panel-lengket-bawah {
     max-height: 32vh;
   }
+}
+
+
+/* =========================================================
+   KELOMPOK ISIAN BERNAMA
+
+   Form panjang yang mengalir jadi satu kolom membuat yang opsional terlihat
+   sama wajibnya dengan yang bukan. Judul kelompok lebih murah daripada
+   memecahnya jadi beberapa langkah: tidak ada tombol "Lanjut" baru, dan
+   seluruh isinya tetap bisa dibaca sekaligus sebelum menekan Simpan.
+   ========================================================= */
+.grup-isian {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.grup-judul {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+}
+
+/* "boleh kosong" ditulis DI JUDUL KELOMPOKNYA, sekali, bukan diulang sebagai
+   "(opsional)" di tiap label di dalamnya. */
+.grup-opsional {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+
+/* =========================================================
+   "CARA KERJA …" — PENJELASAN LATAR BELAKANG YANG DILIPAT
+
+   Aturannya ada di `js/core/cara-kerja.js`: cuma penjelasan tingkat 3 (latar
+   belakang & alasan) yang boleh masuk ke sini. Yang perlu untuk memutuskan
+   ketukan berikutnya tetap terlihat sebagai `field-help`, dan akibat sebuah
+   tindakan pindah ke dialog konfirmasinya.
+
+   DITARUH DI BAWAH KARTU, bukan di atas — judulnya pun dibuat kecil dan tidak
+   berwarna mencolok. Yang dilipat di sini bukan sesuatu yang harus dibaca
+   sebelum bertindak; ia jawaban untuk "kenapa begini?" yang muncul sesudahnya.
+   ========================================================= */
+.cara-kerja {
+  margin-top: 10px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+}
+
+.cara-kerja > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  /* Target ketukan 36px tanpa menambah kotak terlihat: padding vertikal,
+     bukan tinggi tetap. Ringkasan setinggi 18px di layar sentuh meleset
+     sesering ia kena. */
+  padding: 8px 0;
+}
+.cara-kerja > summary::-webkit-details-marker {
+  display: none;
+}
+.cara-kerja > summary::after {
+  content: ' ▾';
+}
+.cara-kerja[open] > summary::after {
+  content: ' ▴';
+}
+
+.cara-kerja-isi {
+  padding-bottom: 4px;
+}
+/* Paragraf di dalamnya tidak perlu kotak abu-abunya lagi — wadah yang dilipat
+   sudah menandai bahwa ini keterangan, dan kotak di dalam kotak membuatnya
+   terlihat seperti peringatan. */
+.cara-kerja-isi .report-note {
+  margin: 0 0 8px;
+  background: none;
+  border: none;
+  padding: 0;
 }
 
 

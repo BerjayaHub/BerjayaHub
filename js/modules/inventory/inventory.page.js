@@ -1,4 +1,5 @@
 import { toast, formDialog, confirmDialog, fuzzyMatch } from '../../core/ui.js';
+import { caraKerjaHtml } from '../../core/cara-kerja.js';
 import { bandingHarga, perluDitinjau } from './biaya-rata.js';
 import { formatNum, formatRupiah } from '../../core/format.js';
 import { listProducts, listRecipesFull, computeCosts } from '../product/product.service.js';
@@ -78,8 +79,19 @@ export async function renderInventoryPage(container, { userId, businessUnitId, o
          Yang menggulir hanya daftar bahannya. Daftar stok satu outlet bisa
          ratusan baris, dan tanpa ini "Terima dari Supplier" hilang dari layar
          begitu orangnya menggulir sedikit untuk memeriksa satu angka. -->
+    <!-- ENAM TOMBOL SEJAJAR MEMBUNGKUS JADI TIGA BARIS DI 390px.
+         Ditambah tiga kotak saringan di atasnya, daftar stoknya baru mulai di
+         sekitar sepertiga layar.
+
+         Sekarang: satu aksi utama lebar penuh, sisanya jadi chip yang DIGESER
+         mendatar. TIDAK ADA YANG DISEMBUNYIKAN — keenamnya tetap terlihat
+         dalam satu gerakan. Menyembunyikannya di balik "Lainnya" akan lebih
+         hemat lagi, tapi pemisahan "tampil vs sembunyi" seharusnya berdasar
+         data pemakaian, dan data itu belum ada; menyembunyikan tombol yang
+         ternyata dipakai tiap hari jauh lebih mahal daripada satu geseran. -->
     <div class="panel-lengket-atas">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <div class="pj-konteks" id="inv-konteks"></div>
+      <div class="pj-atur" id="inv-atur" hidden>
         <div class="field" style="margin:0;flex:1;min-width:150px">
           <label>Outlet</label>
           <select id="inv-outlet">${outlets.map((o) => `<option value="${o.id}"${o.id === state.outletId ? ' selected' : ''}>${escapeHtml(o.name)}</option>`).join('')}</select>
@@ -91,18 +103,21 @@ export async function renderInventoryPage(container, { userId, businessUnitId, o
             .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
             .join('')}</select>
         </div>
-        <div class="field" style="margin:0;flex:1.3;min-width:140px">
-          <label>Cari nama</label>
-          <input type="search" id="inv-q" placeholder="ketik nama bahan…" autocomplete="off" enterkeyhint="search" />
-        </div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-        <button class="primary" id="inv-receive">📥 Terima dari Supplier</button>
-        <button id="inv-waste">🗑️ Waste / Spoil</button>
-        ${allowOpname ? '<button id="inv-opname">📋 Stok Opname</button>' : ''}
-        <button id="inv-resep">📖 Resep</button>
-        <button id="inv-menipis">⚠️ Bahan Menipis</button>
-        <button id="inv-bongkar">🔧 Bongkar Bahan</button>
+
+      <div class="pj-cari">
+        <span aria-hidden="true">🔍</span>
+        <input type="search" id="inv-q" placeholder="Cari bahan…" autocomplete="off" enterkeyhint="search" aria-label="Cari bahan" />
+      </div>
+
+      <button class="primary" id="inv-receive" style="max-width:100%;margin-top:8px">📥 Terima dari Supplier</button>
+
+      <div class="pj-tab" aria-label="Tindakan lain">
+        ${allowOpname ? '<button class="pj-chip" id="inv-opname">📋 Opname</button>' : ''}
+        <button class="pj-chip" id="inv-menipis">⚠️ Menipis</button>
+        <button class="pj-chip" id="inv-waste">🗑️ Waste</button>
+        <button class="pj-chip" id="inv-resep">📖 Resep</button>
+        <button class="pj-chip" id="inv-bongkar">🔧 Bongkar</button>
       </div>
     </div>
 
@@ -115,8 +130,34 @@ export async function renderInventoryPage(container, { userId, businessUnitId, o
   `;
 
   const outletSelect = container.querySelector('#inv-outlet');
+
+  /**
+   * Baris konteks: outlet yang sedang dilihat, dan kategori KALAU sedang
+   * disaring.
+   *
+   * Kategori ikut disebut di sini justru karena kotaknya dilipat. Saringan
+   * yang aktif tapi tidak terlihat adalah cara tercepat membuat orang
+   * menyimpulkan "stoknya hilang" — dan yang hilang cuma barisnya.
+   */
+  function renderKonteksBahan() {
+    const nama = outlets.find((o) => o.id === state.outletId)?.name ?? '-';
+    const kat = container.querySelector('#inv-cat')?.value ?? '';
+    const buka = !container.querySelector('#inv-atur').hidden;
+    container.querySelector('#inv-konteks').innerHTML = `
+      <span aria-hidden="true">📍</span>
+      <b>${escapeHtml(nama)}</b>
+      ${kat ? `<span>·</span><b>${escapeHtml(kat)}</b>` : ''}
+      <button type="button" class="pj-ubah" id="inv-ubah" aria-expanded="${buka}">${buka ? 'Tutup' : 'Ubah'}</button>`;
+    container.querySelector('#inv-ubah').addEventListener('click', () => {
+      const kotak = container.querySelector('#inv-atur');
+      kotak.hidden = !kotak.hidden;
+      renderKonteksBahan();
+    });
+  }
+
   outletSelect.addEventListener('change', async () => {
     state.outletId = outletSelect.value;
+    renderKonteksBahan();
 
     // PANEL YANG MEMEGANG OUTLET DITUTUP SAAT OUTLETNYA BERGANTI.
     //
@@ -284,7 +325,13 @@ export async function renderInventoryPage(container, { userId, businessUnitId, o
   }
 
   let stockMap = await refresh();
-  container.querySelector('#inv-cat').addEventListener('change', () => gambarStok(stockMap));
+  renderKonteksBahan();
+  container.querySelector('#inv-cat').addEventListener('change', () => {
+    // Baris konteks ikut diperbarui: kategorinya disebut di sana supaya
+    // saringan yang sedang aktif tidak pernah tak terlihat.
+    renderKonteksBahan();
+    gambarStok(stockMap);
+  });
   container.querySelector('#inv-q').addEventListener('input', () => gambarStok(stockMap));
 
   // BAHAN MENIPIS.
@@ -613,14 +660,14 @@ export async function renderInventoryPage(container, { userId, businessUnitId, o
             <button id="opname-close">Tutup</button>
           </div>
           <p class="error-text" style="margin:0 0 8px">Stok sistem gagal dimuat — opname belum bisa dibuka.</p>
-          <p style="margin:0;font-size:0.85rem;color:var(--color-text-muted)">
-            Hitungan opname disimpan sebagai <strong>selisih terhadap stok sistem</strong>, jadi angka sistemnya
-            harus benar-benar terbaca dulu. Kalau tetap dilanjutkan tanpa itu, selisihnya akan dihitung dari
-            angka nol dan stok akhirmu jadi keliru tanpa ada peringatan apa pun.
-            <br /><br />
-            Periksa koneksi, lalu tekan tombol di bawah.
-          </p>
+          <p class="field-help" style="margin:0">Periksa koneksi, lalu tekan tombol di bawah.</p>
           <button class="primary" id="opname-ulang" style="max-width:220px;margin-top:10px">Muat ulang stok</button>
+          ${caraKerjaHtml(
+            'Kenapa opname tidak boleh dibuka tanpa stok sistem',
+            `<p class="report-note">Hitungan opname disimpan sebagai <strong>selisih terhadap stok sistem</strong>, jadi
+             angka sistemnya harus benar-benar terbaca dulu. Kalau tetap dilanjutkan tanpa itu, selisihnya dihitung
+             dari angka nol dan stok akhirmu jadi keliru tanpa ada peringatan apa pun.</p>`
+          )}
         </div>`;
       panel.querySelector('#opname-close').addEventListener('click', () => {
         opnameState.open = false;

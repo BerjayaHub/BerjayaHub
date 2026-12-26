@@ -1,5 +1,6 @@
 import { listAttendanceOutlets } from '../attendance/attendance.service.js';
 import { toast, shareDialog, formDialog, confirmDialog } from '../../core/ui.js';
+import { caraKerjaHtml } from '../../core/cara-kerja.js';
 import { formatNum } from '../../core/format.js';
 import { listProducts } from '../product/product.service.js';
 import { getOutletStockMap } from '../inventory/inventory.service.js';
@@ -279,11 +280,13 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         </table></div>
 
         <h3 style="font-size:0.95rem;margin:18px 0 6px">Pengiriman (${kiriman.length})</h3>
-        <p class="report-note" style="margin:0 0 8px">
-          Salah alamat? Selama <strong>belum diterima</strong>, kirimannya bisa <strong>dibatalkan</strong> —
-          stoknya belum bergerak. Kalau <strong>sudah diterima</strong>, barangnya sungguhan ada di sana:
-          pakai <strong>Teruskan</strong> supaya berpindah ke tujuan yang benar dengan surat jalan sendiri.
-        </p>
+        ${caraKerjaHtml(
+          'Salah alamat — dibatalkan atau diteruskan?',
+          `<p class="report-note">Selama <strong>belum diterima</strong>, kirimannya bisa <strong>dibatalkan</strong> —
+           stoknya belum bergerak.</p>
+           <p class="report-note">Kalau <strong>sudah diterima</strong>, barangnya sungguhan ada di sana: pakai
+           <strong>Teruskan</strong> supaya berpindah ke tujuan yang benar dengan surat jalan sendiri.</p>`
+        )}
         <div class="table-scroll"><table class="data-table table-freeze-1 kartu-sempit">
           <thead><tr><th>No. Surat Jalan</th><th>Dari</th><th>Ke</th><th>Waktu</th><th>Status</th><th>Aksi</th></tr></thead>
           <tbody>${
@@ -571,16 +574,27 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
     box.innerHTML = `
       <div class="inline-card" style="max-width:640px">
         <h3 style="margin-top:0">Order ke Central Kitchen</h3>
-        <p class="report-note" style="margin:0 0 10px">
-          Order disusun sebagai <strong>draft</strong> dulu. Selama masih draft, siapa pun di outlet ini
-          boleh menambah barangnya — bar mengisi sirup, kitchen menambah daging — dan
-          <strong>CK belum melihatnya sama sekali</strong>. Baru saat ditekan <strong>Kirim ke CK</strong>,
-          ordernya berangkat dan isinya terkunci.
-          <br /><br />
-          Satu outlet hanya punya <strong>satu draft</strong> per Central Kitchen tujuan — dijaga database,
-          bukan cuma kesepakatan. Kalau draftnya sudah ada, tombol di bawah <strong>membukanya</strong>,
-          dan nomornya disebut di tombol itu supaya kamu tahu sebelum menekannya.
-        </p>
+        <!-- PARAGRAF 491 HURUF DI SINI DIBONGKAR JADI TIGA.
+
+             Isinya benar semuanya, tapi ketiganya punya waktu baca yang
+             berbeda dan ditumpuk jadi satu blok setinggi tujuh baris — tepat
+             di tempat tombolnya seharusnya berada.
+
+               "siapa pun boleh menambah selama draft"  -> perlu SEKARANG,
+                   jadi tetap terlihat sebagai satu baris di bawah tombol.
+               "isinya terkunci sesudah Kirim ke CK"    -> itu AKIBAT, dan
+                   pindah ke dialog konfirmasi tombol Kirim di dalam draft.
+                   Di sana ia dibaca tepat ketika berguna.
+               "satu outlet satu draft, dijaga database" -> LATAR BELAKANG,
+                   turun ke "Cara kerja order ke CK" di bawah kartu.
+
+             Yang menggantikannya di atas tombol bukan paragraf, melainkan
+             kartu status draft yang sudah ada di bawah ini — ia menyebut
+             nomor, pembuat dan jumlah isinya.
+
+             (Komentar ini ada DI DALAM template literal: tidak boleh memuat
+             backtick sama sekali, satu saja menutup literalnya lebih awal dan
+             seluruh aplikasi gagal dimuat.) -->
         ${
           ckChoices.length
             ? `<p style="font-size:0.82rem;color:var(--color-text-muted);margin:0 0 10px">
@@ -639,7 +653,16 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                <button class="primary" id="ord-buka-draft" style="max-width:320px"${
                  keadaanOrder.terkunci ? ' disabled' : ''
                }>${esc(labelTombolDraft(keadaanOrder))}</button>
-               <p class="error-text" id="ord-error"></p>`
+               <p class="field-help" style="margin:6px 0 0">Siapa pun di outlet ini boleh menambah barang selama masih draft.</p>
+               <p class="error-text" id="ord-error"></p>
+               ${caraKerjaHtml(
+                 'Cara kerja order ke CK',
+                 `<p class="report-note">Satu outlet hanya punya <strong>satu draft</strong> per Central Kitchen tujuan —
+                  dijaga database, bukan cuma kesepakatan. Kalau draftnya sudah ada, tombol di atas membukanya,
+                  dan nomornya disebut di tombol itu supaya kamu tahu sebelum menekannya.</p>
+                  <p class="report-note">Selama masih draft, <strong>CK belum melihatnya sama sekali</strong>. Isinya baru
+                  terkunci saat ditekan <strong>Kirim ke CK</strong> di dalam draft.</p>`
+               )}`
             : `<p style="color:var(--color-text-muted);font-size:0.88rem;margin:0">Belum ada Central Kitchen di BU ini.</p>`
         }
       </div>
@@ -655,14 +678,8 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         ckChoices.length
           ? `<div class="inline-card" style="max-width:640px;margin-top:14px">
                <h3 style="margin-top:0">🥬 Order Sayur <span style="font-weight:400;font-size:0.8rem;color:var(--color-text-muted)">— dibelikan CK ke supplier</span></h3>
-               <p class="report-note" style="margin:0 0 10px">
-                 Untuk bahan yang <strong>tidak diambil dari stok CK</strong>, melainkan dibelikan ke supplier.
-                 Dokumennya <strong>terpisah</strong> dari order reguler dan boleh berjalan bersamaan — jadi CK
-                 tidak perlu lagi memilah satu daftar campuran.
-                 <br /><br />
-                 Isinya hanya bahan pada sub-kategori yang disetel Admin BU. Sesudah dikirim, CK meneruskannya
-                 ke supplier lewat tombol <strong>Kirim via WhatsApp</strong>; barangnya tetap sampai ke outlet
-                 lewat surat jalan CK seperti biasa.
+               <p class="field-help" style="margin:0 0 10px">
+                 Untuk bahan yang <strong>dibelikan CK ke supplier</strong>, bukan diambil dari stok CK.
                </p>
                ${
                  pesanSayur
@@ -679,6 +696,14 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
                      : '🥬 Buat Order Sayur'
                }</button>
                <p class="error-text" id="sy-error"></p>
+               ${caraKerjaHtml(
+                 'Cara kerja order sayur',
+                 `<p class="report-note">Dokumennya <strong>terpisah</strong> dari order reguler dan boleh berjalan
+                  bersamaan — jadi CK tidak perlu lagi memilah satu daftar campuran.</p>
+                  <p class="report-note">Isinya hanya bahan pada sub-kategori yang disetel Admin BU. Sesudah dikirim, CK
+                  meneruskannya ke supplier lewat tombol <strong>Kirim via WhatsApp</strong>; barangnya tetap sampai ke
+                  outlet lewat surat jalan CK seperti biasa.</p>`
+               )}
              </div>`
           : ''
       }
@@ -1205,19 +1230,26 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
               // yang diminta.
               o.jenis === 'sayur'
                 ? `<p class="report-note" style="margin:0 0 8px">
-                     <strong>Order sayur.</strong> Barangnya <strong>dibeli ke supplier</strong>, bukan diambil dari stok CK —
-                     jadi kolom "Stok CK" di bawah memang tidak relevan.
-                     <br /><br />
-                     Urutannya: tekan <strong>📲 Kirim via WhatsApp</strong> dan teruskan teksnya ke supplier
-                     <strong>lebih dulu</strong>. Baru sesudah barangnya datang dan ditimbang, isi kotak
-                     <strong>Dikirim</strong> sebanyak yang benar-benar berangkat ke outlet, lalu buat draft surat jalannya.
-                     <br />Keterangan dari outlet sudah terisi di kolom paling kanan — biarkan kalau masih benar.
-                   </p>`
+                     <strong>Order sayur</strong> — belanja ke supplier dulu lewat 📲 WhatsApp, baru isi kotak <strong>Dikirim</strong>
+                     sesudah barangnya ditimbang.
+                   </p>
+                   ${caraKerjaHtml(
+                     'Kenapa urutannya belanja dulu',
+                     `<p class="report-note">Barangnya <strong>dibeli ke supplier</strong>, bukan diambil dari stok CK — jadi
+                      kolom "Stok CK" di bawah memang tidak relevan.</p>
+                      <p class="report-note">Kalau kotak Dikirim diisi lebih dulu, belanjanya akan disesuaikan ke angka yang
+                      sudah tertulis — kebalikan dari yang dimaksud. Keterangan dari outlet sudah terisi di kolom paling
+                      kanan; biarkan kalau masih benar.</p>`
+                   )}`
                 : `<p class="report-note" style="margin:0 0 8px">
-                     Kotak <strong>Dikirim</strong> sengaja <strong>kosong</strong> — isi sendiri sebanyak yang benar-benar
-                     berangkat. Yang dikosongkan dihitung <strong>0</strong>, dan barisnya <strong>tetap muncul</strong> di surat
-                     jalan lengkap dengan jumlah yang diminta. Itu yang menjawab "outlet tidak pesan" versus "CK tidak kirim".
-                   </p>`
+                     Kotak <strong>Dikirim</strong> sengaja <strong>kosong</strong> — isi sebanyak yang benar-benar berangkat.
+                   </p>
+                   ${caraKerjaHtml(
+                     'Kalau ada baris yang tidak diisi',
+                     `<p class="report-note">Yang dikosongkan dihitung <strong>0</strong>, dan barisnya <strong>tetap muncul</strong>
+                      di surat jalan lengkap dengan jumlah yang diminta. Itu yang menjawab "outlet tidak pesan" versus
+                      "CK tidak kirim".</p>`
+                   )}`
             }
             ${o.jenis === 'sayur' ? `<div style="margin:0 0 10px">${tombolWaSayur(o)}</div>` : ''}
             ${
@@ -1537,12 +1569,14 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
 
     box.innerHTML = `
       <p class="report-note" style="margin-bottom:12px">
-        <strong>${drafts.length} draft</strong> menunggu dikirim dari <strong>${esc(namaAsal)}</strong>.
-        Selama masih draft, <strong>stoknya belum berkurang</strong> — isinya masih bisa diperiksa & diubah.
-        <br /><br />
-        Stok baru bergeser saat outlet tujuan <strong>mengonfirmasi terima</strong>: stok ${esc(namaAsal)} berkurang
-        sebesar yang dikirim, stok outlet tujuan bertambah sebesar yang diterima.
+        <strong>${drafts.length} draft</strong> menunggu dikirim dari <strong>${esc(namaAsal)}</strong> —
+        stoknya <strong>belum berkurang</strong>, isinya masih bisa diubah.
       </p>
+      ${caraKerjaHtml(
+        'Kapan stoknya benar-benar bergeser',
+        `<p class="report-note">Stok baru bergeser saat outlet tujuan <strong>mengonfirmasi terima</strong>: stok
+         ${esc(namaAsal)} berkurang sebesar yang dikirim, stok outlet tujuan bertambah sebesar yang diterima.</p>`
+      )}
       ${drafts
         .map(
           (d) => `
@@ -1638,13 +1672,16 @@ export async function renderDispatchPage(container, { businessUnitId, outletId }
         <input type="text" class="drf-notes" value="${esc(draft.notes ?? '')}" />
       </div>
 
-      <p class="report-note" style="margin-top:10px">
-        Tekan <strong>+ Tambah Produk</strong> untuk mengirim barang <strong>di luar</strong> yang diminta outlet —
-        stok titipan, barang promo, atau pengganti yang kosong.
-        <br /><br />
-        Angka bertanda <strong>⚠</strong> melebihi stok ${esc(namaAsal)} saat ini. Kiriman tetap bisa dibuat —
-        sistem ini memang mengizinkan stok menembus nol — tapi selisihnya akan muncul di opname.
+      <p class="field-help" style="margin-top:10px">
+        Angka bertanda <strong>⚠</strong> melebihi stok ${esc(namaAsal)} saat ini.
       </p>
+      ${caraKerjaHtml(
+        'Tambah produk & angka yang melebihi stok',
+        `<p class="report-note">Tekan <strong>+ Tambah Produk</strong> untuk mengirim barang <strong>di luar</strong> yang
+         diminta outlet — stok titipan, barang promo, atau pengganti yang kosong.</p>
+         <p class="report-note">Kiriman yang melebihi stok tetap bisa dibuat — sistem ini memang mengizinkan stok
+         menembus nol — tapi selisihnya akan muncul di opname.</p>`
+      )}
 
       ${
         diminta.size

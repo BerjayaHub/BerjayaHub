@@ -17,6 +17,7 @@ import { loadingHtml, sekaliJalan } from '../../core/loading.js';
 import { saringMenu, ringkasIsian, isianTerkirim } from './saring-menu.js';
 import { BATAS_MUNDUR_HARI, mundurHari, bolehPilihTanggal, pesanTanggal } from './tanggal-penjualan.js';
 import { teksRekapWa } from './rekap-wa.js';
+import { caraKerjaHtml } from '../../core/cara-kerja.js';
 
 export async function renderSalesPage(container, { businessUnitId, outletId }) {
   container.innerHTML = loadingHtml('Memuat penjualan…');
@@ -139,12 +140,17 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
 
     <!-- DAFTAR DAN BAR BAWAH DIBUNGKUS SATU WADAH.
 
-         `position: sticky; bottom: 0` berhenti di ujung INDUKNYA. Tanpa wadah
+         CATATAN: komentar ini ada DI DALAM template literal, jadi tidak boleh
+         memuat backtick sama sekali — satu backtick di sini menutup literalnya
+         lebih awal dan SELURUH aplikasi gagal dimuat dengan SyntaxError yang
+         menunjuk kata acak. Itu persis yang terjadi sekali di sini.
+
+         "position: sticky; bottom: 0" berhenti di ujung INDUKNYA. Tanpa wadah
          ini induknya adalah seluruh layar, jadi bar Simpan akan tetap
          menempel menutupi rekap hari ini di bawahnya — rekap yang justru
          dibaca sesudah menyimpan.
 
-         Daftarnya SENGAJA tidak memakai `gulir-baris`: kotak yang menggulir
+         Daftarnya SENGAJA tidak memakai "gulir-baris": kotak yang menggulir
          sendiri di dalam halaman yang juga menggulir membuat bar lengket
          berhenti di tengah daftar, dan di layar sentuh gulirannya sering
          tertangkap wadah yang salah. -->
@@ -389,18 +395,15 @@ export async function renderSalesPage(container, { businessUnitId, outletId }) {
                </table>
              </div>
              <p style="font-weight:600;margin-top:8px">Total omzet: ${formatRupiah(total)}</p>
-             <details style="max-width:560px">
-               <summary style="cursor:pointer;font-size:0.82rem;color:var(--color-text-muted)">Tentang mengubah &amp; menghapus</summary>
-               <p class="report-note" style="max-width:560px">
-                 Salah input bisa dibetulkan di sini. <strong>Stok bahan ikut dikoreksi otomatis</strong> —
-                 mengurangi jumlah mengembalikan bahannya, menghapus mengembalikan seluruhnya.
-                 <br /><br />
-                 Harga tidak ikut berubah walau daftar harga sudah diperbarui: yang dipakai tetap harga saat
-                 transaksi ini dicatat, supaya omzet hari-hari sebelumnya tidak bergeser sendiri.
-                 <br /><br />
-                 Kamu hanya bisa membetulkan yang <strong>kamu catat sendiri hari ini</strong>. Selebihnya lewat Admin BU.
-               </p>
-             </details>`
+             ${caraKerjaHtml(
+               'Tentang mengubah & menghapus',
+               `<p class="report-note">Salah input bisa dibetulkan di sini. <strong>Stok bahan ikut dikoreksi otomatis</strong> —
+                mengurangi jumlah mengembalikan bahannya, menghapus mengembalikan seluruhnya.</p>
+                <p class="report-note">Harga tidak ikut berubah walau daftar harga sudah diperbarui: yang dipakai tetap
+                harga saat transaksi ini dicatat, supaya omzet hari-hari sebelumnya tidak bergeser sendiri.</p>
+                <p class="report-note">Kamu hanya bisa membetulkan yang <strong>kamu catat sendiri hari ini</strong>.
+                Selebihnya lewat Admin BU.</p>`
+             )}`
           : '<p style="color:var(--color-text-muted)">Belum ada penjualan tercatat hari ini.</p>'
       }
     `;

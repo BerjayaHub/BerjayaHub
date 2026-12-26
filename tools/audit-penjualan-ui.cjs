@@ -244,6 +244,59 @@ if (/function teksRekapWa\(\{[^}]*\btotal\b/.test(murni)) {
 }
 
 // ---------------------------------------------------------------
+// 7. BAHAN memakai POLA YANG SAMA, bukan salinannya.
+//
+// Layar Bahan ikut memakai `pj-konteks` / `pj-cari` / `pj-chip` supaya dua
+// layar yang paling sering dibuka staff tidak punya dua tata letak berbeda
+// untuk hal yang sama. Yang dijaga di sini: barisnya ada, DAN isinya
+// digambar — baris konteks kosong jauh lebih buruk daripada dropdown, karena
+// outlet yang sedang aktif jadi tidak terlihat sama sekali.
+// ---------------------------------------------------------------
+const BAHAN = 'js/modules/inventory/inventory.page.js';
+const bahanMentah = baca(BAHAN);
+if (bahanMentah) {
+  const bahan = tanpaKomentar(bahanMentah);
+  for (const [pola, pesan] of [
+    [/id="inv-konteks"/, 'baris konteks tidak ada'],
+    [/class="pj-cari"/, 'kotak cari lebar penuh tidak ada'],
+    [/class="pj-chip" id="inv-/, 'tindakan lain tidak lagi jadi chip — enam tombol sejajar akan membungkus jadi tiga baris di 390px'],
+    [/renderKonteksBahan\(\)\s*\{[\s\S]{0,900}?inv-konteks'\)\.innerHTML/, 'renderKonteksBahan() tidak mengisi #inv-konteks — barisnya ada tapi kosong, dan outlet yang aktif jadi tidak terlihat']
+  ]) {
+    if (!pola.test(bahan)) salah(`${BAHAN}: ${pesan}.`);
+  }
+
+  // DIPANGGIL SAAT LAYARNYA DIBUKA, bukan cuma saat outletnya berganti.
+  //
+  // Barisnya digambar kosong oleh innerHTML di atas; isinya datang dari
+  // fungsi ini. Tanpa panggilan pembuka, layar Bahan terbuka dengan baris
+  // konteks KOSONG sampai orangnya mengganti outlet — dan outlet yang sedang
+  // dilihat jadi tidak tertulis di mana pun. Tidak ada galat, cuma kosong.
+  //
+  // Yang dicek PANGGILAN PEMBUKANYA, bukan jumlah panggilan: menghitung
+  // kemunculan membuat audit ini tetap hijau selama masih ada panggilan di
+  // tempat lain — percobaan pertama memang begitu, dan sabotasenya lolos.
+  if (!/await refresh\(\);\s*\n\s*renderKonteksBahan\(\);/.test(bahan)) {
+    salah(
+      `${BAHAN}: renderKonteksBahan() tidak dipanggil tepat sesudah pemuatan pertama. ` +
+        'Layar Bahan terbuka dengan baris konteks kosong sampai outletnya diganti — tanpa satu pun galat.'
+    );
+  }
+
+  // Kategori ikut disebut di baris konteks justru KARENA kotaknya dilipat.
+  // Saringan yang aktif tapi tidak terlihat adalah cara tercepat membuat
+  // orang menyimpulkan "stoknya hilang" — padahal yang hilang cuma barisnya.
+  //
+  // Dicari DI DALAM badan fungsinya. Mencarinya di seluruh berkas membuat
+  // pemeriksaan ini hijau karena `gambarStok()` membaca kotak yang sama.
+  const badanKonteks = bahan.match(/function renderKonteksBahan\(\)[\s\S]{0,1400}?\n  \}/);
+  if (!badanKonteks) {
+    salah(`${BAHAN}: badan renderKonteksBahan() tidak ketemu — audit kehilangan sasarannya.`);
+  } else if (!/#inv-cat/.test(badanKonteks[0])) {
+    salah(`${BAHAN}: baris konteks tidak menyebut kategori yang sedang disaring. Saringan aktif yang tak terlihat terbaca sebagai stok yang hilang.`);
+  }
+}
+
+// ---------------------------------------------------------------
 if (gagal) {
   console.error(`\n${gagal} masalah ditemukan.`);
   process.exit(1);

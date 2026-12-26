@@ -14180,3 +14180,121 @@ pada jalannya yang pertama:
 2. `/sl-lihat/` tetap hijau untuk `id="sl-lihat-x"` — tombolnya ada di layar,
    tidak ada yang mendengarkannya, dan tidak ada satu pun galat. Sekarang id
    **dan** pengambilnya dicocokkan utuh.
+
+
+## Teks bantuan: aturan tiga tingkat, dan tiga layar yang dirapikan
+
+### Keluhannya
+
+> "ada banyak teks label panjang di atas tombol tombol, bagaimana ide mu …
+> apakah bagusnya hide dan expand saja?"
+
+Jawaban singkatnya: **bukan semuanya**. Layar-layar ini terlanjur memakai satu
+bentuk — paragraf abu-abu di atas tombol — untuk tiga jenis kalimat yang waktu
+bacanya sangat berbeda. Yang perlu diperbaiki bukan "tampil vs sembunyi",
+melainkan **memilah per jenis kalimat**.
+
+Ukuran awalnya, dihitung dari kodenya: `dispatch.page.js` memuat **3.449 huruf**
+teks bantuan dalam 14 paragraf, yang terpanjang **491 huruf** — sekitar tujuh
+baris di layar 390px, tepat di tempat tombolnya seharusnya berada.
+
+### Aturannya, dan dasarnya
+
+| Jenis kalimat | Ke mana | Dasarnya |
+|---|---|---|
+| Perlu untuk memutuskan ketukan berikutnya | Tetap terlihat, **satu baris**, `field-help` di bawah kontrolnya. Tidak pernah tooltip. | Carbon: helper text selalu tampak, karena itu pilihan yang benar untuk informasi wajib-tahu. NN/g: informasi yang dibutuhkan untuk menyelesaikan tugas jangan ditaruh di tooltip — tooltip menghilang. |
+| Akibat dari tindakannya | **Dialog konfirmasi** saat tombolnya ditekan. | Dibaca tepat ketika berguna, bukan lima menit sebelumnya di paragraf yang dilewati. |
+| Latar belakang & alasan aturannya | `caraKerjaHtml()` — dilipat, dan letaknya **di bawah** kartu. | NN/g: maksimal dua tingkat penyembunyian, dan jangan menyembunyikan apa pun yang kritis. |
+
+Hanya tingkat 3 yang dilipat. Itu bukan kompromi malas: dalam studi NN/g,
+menyembunyikan navigasi utama memotong keterlihatannya hampir separuh — biaya
+yang pantas dibayar untuk "kenapa begini?", tidak untuk "apa yang terjadi kalau
+saya tekan ini?".
+
+`js/core/cara-kerja.js` ada supaya aturan itu punya **satu jangkar yang bisa
+diperiksa**. `audit-teks-bantuan.cjs` menghitung paragraf bantuan yang berdiri
+bebas di layar staff dan mengecualikan yang ada di dalam fungsi itu — tanpa
+jangkarnya, auditnya tidak punya cara membedakan "sudah dilipat" dari "masih
+menumpuk di atas tombol". Karena itu menulis `<details class="cara-kerja">`
+dengan tangan juga ditolak auditnya.
+
+Ambangnya (`BATAS_PARAGRAF = 240`) **dibaca audit dari modulnya**, tidak ditulis
+ulang. Ambang yang disalin ke audit adalah ambang yang akan bercabang, dan
+cabangnya tidak terlihat karena keduanya tetap angka yang masuk akal.
+
+Daftar berkas yang diaudit **ditulis, bukan "semua"**. Layar Admin Portal &
+Owner dipakai di komputer sambil duduk, dan penjelasan panjang di sana memang
+dibaca; memaksa aturan HP ke sana akan memotong keterangan yang berguna.
+
+### Hasilnya
+
+| Berkas | Teks bantuan berdiri bebas | Paragraf terpanjang |
+|---|---|---|
+| `dispatch.page.js` | 3.449 → **1.516** huruf | 491 → **231** |
+| `nota-staff.js` | → 248 huruf | → 132 |
+| `inventory.page.js` | → 447 huruf | → 170 |
+| `sales.page.js` | → 216 huruf | → 83 |
+
+Yang hilang dari layar tidak hilang dari aplikasi: semuanya pindah ke
+`caraKerjaHtml()` atau ke dialog konfirmasi yang memang sudah ada.
+
+### Bahan: enam tombol jadi satu aksi + lima chip
+
+Tiga kotak saringan plus enam tombol yang membungkus jadi tiga baris. Sekarang:
+baris konteks (outlet + kategori), kotak cari lebar penuh, satu aksi utama
+(**Terima dari Supplier**), dan lima sisanya jadi chip yang digeser mendatar.
+
+**Tidak ada yang disembunyikan.** Menaruh empat di balik "Lainnya" akan lebih
+hemat lagi, tapi pemisahan "tampil vs sembunyi" seharusnya berdasar data
+pemakaian, dan data itu belum ada — menyembunyikan tombol yang ternyata dipakai
+tiap hari jauh lebih mahal daripada satu geseran.
+
+Kategori ikut disebut di baris konteks justru **karena** kotaknya dilipat.
+Saringan yang aktif tapi tidak terlihat adalah cara tercepat membuat orang
+menyimpulkan "stoknya hilang" — padahal yang hilang cuma barisnya.
+
+### Terima dari Supplier: paragraf yang separuhnya duplikat
+
+Paragraf pembukanya berbunyi "foto nota boleh dikosongkan dulu dan ditambahkan
+belakangan lewat riwayat di bawah" — kalimat yang **sudah ada persis di bawah
+kotak fotonya**, sepuluh baris lebih ke bawah. Separuh sisanya ("nomor dibuat
+otomatis") latar belakang, jadi turun ke "Cara kerja terima nota".
+
+Isiannya dikelompokkan bernama — Barang / Pembayaran / Lampiran — dan "boleh
+kosong" ditulis sekali di judul kelompoknya, bukan diulang sebagai "(opsional)"
+di tiap label. Total nota dan tombol Simpan pindah ke bar bawah yang menetap.
+
+### Verifikasinya
+
+`test-cara-kerja.mjs` (13 uji) — yang terpenting: judul **di-escape**, isi
+**tidak**. Keduanya memang harus berbeda (isi memuat `<strong>` dan `<br />`,
+judul datang dari pemanggil), dan kalau tertukar tidak ada yang melempar galat:
+judul ter-escape cuma tampil aneh, isi ter-escape cuma memperlihatkan tag
+mentah. Diuji juga bahwa `<details>`-nya digambar **tertutup** — satu atribut
+`open` membatalkan seluruh gunanya.
+
+`sabotase-teks-bantuan.mjs` (13 sabotase) menemukan **dua lubang** di audit ini
+pada jalannya yang pertama:
+
+1. Menghitung berapa kali `renderKonteksBahan()` dipanggil tetap hijau saat
+   panggilan pembukanya dihapus — masih ada panggilan di tempat lain. Diganti
+   dengan memeriksa panggilan pembukanya secara spesifik.
+2. Mencari `#inv-cat` di seluruh berkas tetap hijau saat kategori dicopot dari
+   baris konteks, karena `gambarStok()` membaca kotak yang sama. Sekarang
+   dicari di dalam badan fungsinya saja.
+
+### SyntaxError yang membuat seluruh aplikasi gagal dimuat
+
+Push pertama perombakan Penjualan menampilkan layar "Aplikasinya gagal dimuat"
+dengan `Uncaught SyntaxError: Unexpected identifier 'position'`.
+
+Penyebabnya satu **backtick di dalam komentar HTML yang berada di dalam template
+literal** — komentar yang saya tulis sendiri untuk menjelaskan `position:
+sticky`. Backtick itu menutup literalnya lebih awal, dan sisa HTML-nya dibaca
+sebagai kode.
+
+`audit-syntax.cjs` menangkapnya persis, lengkap dengan petunjuknya. Yang gagal
+bukan auditnya melainkan urutan kerja saya: auditnya dijalankan **sebelum**
+suntingan terakhir. Aturannya sekarang: `audit-syntax` dijalankan **paling
+akhir**, sesudah suntingan apa pun. Komentar di kedua tempat itu juga sudah
+diberi peringatan agar tidak memakai backtick lagi.
