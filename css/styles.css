@@ -3772,6 +3772,15 @@ select.sc-cell.shift-w5 { border-style: solid; background-color: #fce7f3; color:
   align-items: flex-end;
   margin-top: 8px;
 }
+/* `display: flex` MENGALAHKAN `[hidden]`.
+   Atribut `hidden` cuma setara `display: none` dari stylesheet bawaan
+   peramban, jadi aturan mana pun yang menyebut `display` di atas menang —
+   dan kotak yang di HTML tertulis `hidden` tetap tampil. Kegagalannya
+   senyap total: JS-nya benar, atributnya benar, layarnya salah. Ketahuan dari
+   tangkapan layar, bukan dari kode. */
+.pj-atur[hidden] {
+  display: none;
+}
 
 .pj-cari {
   display: flex;
@@ -5002,6 +5011,77 @@ button.primary:hover {
      memanjang (peringatan "outlet belum dipilih", misalnya), judulnya hanya
      bergeser lebih jauh ke area terang — tidak pernah ke arah sebaliknya. */
   background-size: 100% 260px;
+}
+
+/* =========================================================
+   PITA DI LAYAR MODUL — PENDEK, DAN KONTENNYA NAIK MENIMPANYA
+
+   Pita 260px di atas dirancang untuk BERANDA: tingginya dihitung supaya habis
+   persis sesudah kartu Presensi. Layar modul tidak punya sapaan maupun kartu
+   itu, jadi pita yang sama jatuh di belakang dua hal yang tidak pernah
+   dimaksudkan berdiri di atas warna gelap:
+
+     - judul <h1> hitam  -> hitam di atas merah tua, nyaris tidak terbaca
+     - panel saringan putih yang lebarnya penuh -> slab putih yang memotong
+       gradasi di tengah jalan, dan dari situlah "tampilannya jadi aneh"
+
+   Keduanya tidak melempar apa pun; yang melaporkannya tangkapan layar.
+
+   Sekarang: pita 150px dengan warna PENUH sampai 70% (bukan proporsi pita
+   Beranda yang sudah pudar di 72% — pada pita sependek ini judul putih akan
+   mendarat tepat di bagian yang sudah pucat), judul & tombol Beranda jadi
+   putih, lalu panel saringan jadi KARTU putih bersudut yang sengaja menimpa
+   ujung pita. Batas antara "kepala layar" dan "isi layar" jadi dinyatakan,
+   bukan kebetulan dari tinggi gradasi.
+   ========================================================= */
+.staff-main.layar-modul {
+  background-image:
+    radial-gradient(120% 90% at 18% 0%, color-mix(in srgb, var(--color-primary) 72%, #fff) 0%, transparent 62%),
+    linear-gradient(
+      180deg,
+      var(--color-primary) 0%,
+      var(--color-primary) 70%,
+      color-mix(in srgb, var(--color-primary) 40%, var(--color-bg)) 90%,
+      var(--color-bg) 100%
+    );
+  background-size: 100% 150px;
+}
+
+/* `#module-body >`, BUKAN `.layar-modul >`.
+   Modulnya digambar ke dalam <div id="module-body">, bukan langsung ke
+   <main>. Selektor anak-langsung dari `.layar-modul` tidak akan pernah kena —
+   dan kegagalannya senyap: CSS-nya ada, terbaca benar, tidak berpengaruh
+   apa-apa. (Persis jenis kesalahan yang sudah dua kali terjadi di berkas ini
+   dengan `.app-nav.open ~ .app-content`.) */
+.layar-modul #module-body > h1,
+.layar-modul .module-header-title {
+  color: #fff;
+}
+.layar-modul .module-header .btn-home {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+
+/* Panel saringan jadi kartu. Sudut & bayangannya yang membuat tumpangan di
+   atas pita terbaca disengaja — tanpa keduanya ia cuma balok putih yang
+   kebetulan menimpa warna.
+
+   `.tab-bar` ikut, dan itu BUKAN hiasan tambahan: tidak semua modul punya
+   panel saringan. Pengiriman, misalnya, menaruh tab persis di tempat ini —
+   dan deretan tab tanpa latar yang mengambang di atas pita separuh pudar
+   adalah persis keluhan yang sedang diperbaiki, cuma dengan unsur lain. */
+.layar-modul #module-body > .panel-lengket-atas,
+.layar-modul #module-body > .tab-bar {
+  background: var(--color-surface);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+.layar-modul #module-body > .tab-bar {
+  border-bottom: none;
+  padding: 4px 6px;
+  gap: 2px;
 }
 
 /* Sapaan berdiri DI ATAS pita berwarna, jadi teksnya putih.

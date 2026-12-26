@@ -404,6 +404,7 @@ async function renderShellForBu(context, availableBUs, activeBuId) {
   const keProfil = () => {
     tandaiFooter('profil');
     const content = document.getElementById('module-content');
+    content.classList.add('layar-modul');
     content.innerHTML = `
       <div class="module-header">
         <button class="btn-home" id="btn-back-home">🏠 Beranda</button>
@@ -505,6 +506,13 @@ async function renderHome(context, modules, moduleCtx) {
   // keluar aplikasi seperti yang diharapkan pengguna Android.
   bersihkanLapis();
   const content = document.getElementById('module-content');
+  // Beranda memakai pita gradasi PANJANG (260px): tingginya dihitung supaya
+  // habis persis sesudah kartu Presensi. Layar modul tidak punya sapaan
+  // maupun kartu itu, jadi pita yang sama jatuh di belakang judul hitam dan
+  // panel putih — hasilnya slab putih yang memotong gradasi di tengah jalan.
+  // Kelasnya dicopot DI SINI, bukan ditambahkan di tiap modul: yang bisa
+  // terlupa adalah menambahkan, bukan mencopot satu baris di satu tempat.
+  content.classList.remove('layar-modul');
   // Hanya tampilkan modul yang punya halaman Staff App + sesuai peran outlet:
   // Produksi hanya di Central Kitchen; Menu hanya di outlet non-CK (yang menjual).
   // Aturannya di `js/core/outlet-aktif.js` — dipisah supaya bisa diuji tanpa
@@ -846,6 +854,7 @@ function openModule(code, context, modules, moduleCtx, { pulihkan = false } = {}
   // membawa orangnya kembali ke Beranda — bukan keluar dari aplikasi.
   dorongLapis(`modul:${code}`, () => renderHome(context, modules, moduleCtx), { penjaga: true });
   const content = document.getElementById('module-content');
+  content.classList.add('layar-modul');
   const mod = modules.find((m) => m.code === code);
   content.innerHTML = `
     <div class="module-header">

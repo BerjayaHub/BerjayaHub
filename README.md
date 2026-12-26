@@ -14298,3 +14298,71 @@ bukan auditnya melainkan urutan kerja saya: auditnya dijalankan **sebelum**
 suntingan terakhir. Aturannya sekarang: `audit-syntax` dijalankan **paling
 akhir**, sesudah suntingan apa pun. Komentar di kedua tempat itu juga sudah
 diberi peringatan agar tidak memakai backtick lagi.
+
+
+## Pita gradasi di layar modul, dan `hidden` yang dikalahkan `display`
+
+Satu tangkapan layar dari layar Bahan menunjukkan dua kegagalan sekaligus —
+keduanya tanpa satu pun galat.
+
+### 1. Pita Beranda dipakai di layar modul
+
+Pita 260px itu **dihitung untuk Beranda**: tingginya pas habis sesudah kartu
+Presensi. Layar modul tidak punya sapaan maupun kartu itu, jadi pita yang sama
+jatuh di belakang dua hal yang tidak pernah dimaksudkan berdiri di atas warna
+gelap: judul `<h1>` hitam, dan panel saringan putih selebar layar yang memotong
+gradasinya di tengah jalan.
+
+Sekarang `#module-content` mendapat kelas `layar-modul` dengan pitanya sendiri:
+**150px, warna penuh sampai 70%**, judul & tombol Beranda putih, dan panel
+saringan jadi **kartu putih bersudut yang sengaja menimpa ujung pita**. Batas
+antara kepala layar dan isi layar jadi dinyatakan, bukan kebetulan dari tinggi
+gradasi.
+
+Tiga keputusan yang mudah salah kalau diulang nanti:
+
+- **Perhentian warnanya bukan salinan pita Beranda.** Pita Beranda sudah pudar
+  di 72%; pada pita 150px itu berarti judul putih mendarat tepat di bagian yang
+  sudah pucat. Auditnya menolak kalau perhentiannya disalin.
+- **Selektornya lewat `#module-body`.** Modul digambar ke dalam
+  `<div id="module-body">`, bukan langsung ke `<main>`, jadi
+  `.layar-modul > h1` tidak akan pernah kena — CSS-nya ada, terbaca benar,
+  tidak berpengaruh apa-apa. Kesalahan yang sama sudah dua kali terjadi di
+  berkas ini (`.app-nav.open ~ .app-content`).
+- **`.tab-bar` ikut dijadikan kartu.** Tidak semua modul punya panel saringan;
+  Pengiriman menaruh tab persis di tempat itu, dan deretan tab tanpa latar yang
+  mengambang di atas pita separuh pudar adalah keluhan yang sama dengan unsur
+  lain.
+
+Kelasnya **dicopot** di `renderHome()` dan **dipasang** di tiap layar yang
+menggambar `.module-header`. Auditnya membandingkan jumlah keduanya: memeriksa
+"ada minimal satu `classList.add`" tidak cukup, karena ada dua layar yang
+menggambar kepala modul dan mencabutnya di salah satu tetap hijau selama yang
+lain masih ada — sabotase pertama lolos persis begitu.
+
+### 2. `display: flex` mengalahkan `[hidden]`
+
+Di tangkapan layar itu, kotak Outlet & Kategori yang seharusnya terlipat
+berdiri **terbuka**. Penyebabnya bukan JS: atribut `hidden` hanya setara
+`display: none` dari stylesheet bawaan peramban, jadi aturan apa pun di
+stylesheet kita yang menyebut `display` untuk kelas yang sama menang.
+`.pj-atur { display: flex }` mengalahkannya. JS-nya benar, atributnya benar,
+layarnya salah.
+
+`audit-pita-modul.cjs` sekarang memeriksa **seluruh** `js/`: tiap elemen yang
+ditulis dengan atribut `hidden` dan membawa kelas yang menyetel `display`
+ditolak kecuali kelas itu punya aturan `[hidden]`-nya sendiri. Aturan seperti
+ini lahir lagi tiap kali ada panel baru yang dilipat, dan yang menemukannya
+selalu tangkapan layar — bukan kode.
+
+### Verifikasinya
+
+`sabotase-pita-modul.mjs` (8 sabotase) menemukan **dua lubang** di audit itu
+pada jalannya yang pertama, keduanya jenis "cocok karena alasan yang salah":
+
+1. Menghitung keberadaan `classList.add('layar-modul')` tetap hijau saat
+   dicabut dari layar modul, karena jalur Profil masih memasangnya.
+2. Mencari `var(--color-primary) 80%` tetap hijau saat perhentian pita Beranda
+   disalin masuk — karena `color-mix(in srgb, var(--color-primary) 80%, …)`
+   mengandung potongan yang sama persis. Sekarang perhentiannya harus pada
+   `var(--color-primary)` telanjang di awal baris.
